@@ -228,10 +228,11 @@ export function ShellMock() {
 
           {/* The call's two controls, at the foot of the panel. Round, 48px,
               with the same soft drop the reference uses. */}
-          {/* The same glow as chat, rising from the panel's own foot: the box
-              hangs 24px below it, which is where the glow cuts itself, so the
-              panel's edge does what the field does in chat. */}
-          <div className="absolute inset-x-0 -bottom-6 mx-auto h-0 w-full max-w-[640px]">
+          {/* The same glow as chat, rising from the panel's own foot. There is
+              no field here to hide its lower part, so the box hangs below the
+              panel by the field's height: what shows over the edge is what
+              shows over the field in chat (Joaquin, 20/nov: it sat too high). */}
+          <div className="absolute inset-x-0 -bottom-[108px] mx-auto h-0 w-full max-w-[640px]">
             <CallGlow shown={mode === "voice"} mic={mic} />
           </div>
           <div className="relative z-10 mt-auto flex items-center gap-11 pb-6">
