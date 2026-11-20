@@ -34,6 +34,7 @@ import { composerAction } from "@/lib/onboarding/outbox";
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
 import { AskBar, AssistantPanel, useAssistant } from "./assistant-mock";
 import { PracticeMock } from "./practice-mock";
+import { Link, usePathname } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 /**
@@ -52,14 +53,15 @@ import { cn } from "@/lib/utils";
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
 const ITEMS = [
-  { icon: NavHomeIcon, label: "Inicio", view: "home" },
-  { icon: BubbleThreeIcon, label: "Práctica", view: "practice" },
-  { icon: MapIcon, label: "Mapa", view: null },
-  { icon: ChartIcon, label: "Progreso", view: null },
+  { icon: NavHomeIcon, label: "Inicio", href: "/onboarding" },
+  { icon: BubbleThreeIcon, label: "Práctica", href: "/practice" },
+  { icon: MapIcon, label: "Mapa", href: null },
+  { icon: ChartIcon, label: "Progreso", href: null },
 ] as const;
 
 /** The screens the panel can show. They are layers of one panel, all
-    mounted, so going from one to another is a fade and never a page load. */
+    mounted, so going from one to another is a fade and never a page load.
+    Each has its own address; the address says which one is shown. */
 type View = "home" | "practice";
 
 const GEARS = [
@@ -70,7 +72,9 @@ const GEARS = [
 
 export function ShellMock() {
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<View>("home");
+  const view: View = usePathname().startsWith("/practice")
+    ? "practice"
+    : "home";
   // Talkeo's side panel, and what has been said in it. Sending from the
   // field at the foot of a screen opens it.
   const assistant = useAssistant();
@@ -192,17 +196,19 @@ export function ShellMock() {
           </div>
 
           <ul className="flex flex-col gap-1 px-3">
-            {ITEMS.map(({ icon: Icon, label, view: target }) => {
-              const active = target === view;
+            {ITEMS.map(({ icon: Icon, label, href }) => {
+              const active =
+                href === (view === "practice" ? "/practice" : "/onboarding");
+              // The screens that do not exist yet lead nowhere.
+              const Row = href ? Link : "a";
               return (
                 <li key={label}>
-                  <a
-                    href="#"
+                  <Row
+                    href={href ?? "#"}
                     aria-current={active ? "page" : undefined}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      if (target) setView(target);
-                    }}
+                    onClick={
+                      href ? undefined : (event) => event.preventDefault()
+                    }
                     className={cn(
                       "flex h-8 items-center gap-2.5 overflow-hidden rounded-xl pr-1 pl-[9px] font-[450] whitespace-nowrap transition-colors duration-150",
                       active
@@ -217,7 +223,7 @@ export function ShellMock() {
                       )}
                     />
                     <Label open={open}>{label}</Label>
-                  </a>
+                  </Row>
                 </li>
               );
             })}
