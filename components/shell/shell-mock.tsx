@@ -855,9 +855,14 @@ function Progress({ done, of }: { done: number; of: number }) {
                   EASE,
                   open ? "scale-y-100 delay-200" : "scale-y-0",
                 )}
-                style={{ height: `${((done - 1) / (of - 1)) * 100}%` }}
+                style={{ height: (done - 1) * ROW }}
               />
             </li>
+            {/* One line per step, and only the one they are on says more: a
+                second line on all five made the card a block of small grey
+                text (Joaquin, 20/nov). Every row starts the same, so the
+                marks stay one row apart and the current one simply runs
+                longer underneath. */}
             {STEPS.map(([step, note], index) => {
               const state =
                 index < done - 1 ? "done" : index === done - 1 ? "now" : "next";
@@ -865,38 +870,39 @@ function Progress({ done, of }: { done: number; of: number }) {
                 <li
                   key={step}
                   style={{
-                    height: ROW,
+                    minHeight: ROW,
                     transitionDelay: open ? `${90 + index * 45}ms` : "0ms",
                   }}
                   className={cn(
-                    "relative flex items-center gap-2.5 pr-4 pl-3 whitespace-nowrap transition-[opacity,translate] duration-300",
+                    "relative flex items-start gap-2.5 pr-4 pl-3 whitespace-nowrap transition-[opacity,translate] duration-300",
                     open ? "opacity-100" : "-translate-y-1 opacity-0",
                   )}
                 >
-                  <StepMark state={state} />
+                  <span
+                    className="flex shrink-0 items-center"
+                    style={{ height: ROW }}
+                  >
+                    <StepMark state={state} />
+                  </span>
                   <span className="relative flex min-w-0 flex-1 flex-col">
                     <span
+                      style={{ height: ROW }}
                       className={cn(
-                        "text-[13px] leading-[18px]",
+                        "flex items-center text-[13px]",
                         state === "now"
                           ? "text-foreground font-[500]"
                           : state === "done"
-                            ? "text-foreground/70"
+                            ? "text-foreground/60"
                             : "text-text-secondary",
                       )}
                     >
                       {step}
                     </span>
-                    <span
-                      className={cn(
-                        "text-[12px] leading-4",
-                        state === "next"
-                          ? "text-text-secondary/60"
-                          : "text-text-secondary",
-                      )}
-                    >
-                      {note}
-                    </span>
+                    {state === "now" ? (
+                      <span className="text-text-secondary -mt-1.5 pb-2 text-[12px] leading-4">
+                        {note}
+                      </span>
+                    ) : null}
                   </span>
                 </li>
               );
@@ -917,9 +923,9 @@ const STEPS = [
   ["Guardá tu progreso", "Con tu mail"],
 ] as const;
 
-const OPEN_WIDTH = 256;
-/** A step's row. */
-const ROW = 44;
+const OPEN_WIDTH = 240;
+/** A step's row, one line tall. */
+const ROW = 34;
 
 /**
  * A step's mark, in the header ring's own 20px box so the column lines up
