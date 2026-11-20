@@ -702,14 +702,9 @@ function ComposerButton({
  * How much of the onboarding is behind them, at the top left, on the switch's
  * own centre line. Placeholder numbers.
  *
- * Built as the switch's mirror image: the same grey pill with the same white
- * raised disc at its near end, here holding the ring. The ring draws in and
- * the figure counts up beside it over the same time, so the two are one
- * movement.
  */
 function Progress({ done, of }: { done: number; of: number }) {
-  const target = Math.round((done / of) * 100);
-  const percent = useCountUp(target, 900, 500);
+  const percent = Math.round((done / of) * 100);
 
   return (
     <div
@@ -718,78 +713,45 @@ function Progress({ done, of }: { done: number; of: number }) {
       aria-valuemax={of}
       aria-valuenow={done}
       aria-label="Progreso"
-      // The switch's twin on the other corner: the same pill, the same height,
-      // the same inset. Segments and a count read as a form wizard (Joaquin,
-      // 20/nov: "feo y anticuado"); a ring and one word read as a status.
-      className="absolute top-4 left-4 z-10 flex h-[42px] items-center gap-2.5 rounded-full bg-black/[0.05] p-[3px] pr-4 dark:bg-white/[0.08]"
+      // Quiet, the way an issue tracker marks a project's progress: no pill
+      // and no disc, a 14px circle that fills like a pie, and small grey
+      // words. The pill with the raised disc drew the eye more than the call
+      // it sits above (Joaquin, 20/nov).
+      className="text-text-secondary absolute top-4 left-5 z-10 flex h-[42px] items-center gap-2 text-[13px]"
     >
-      <span className="bg-background flex size-9 items-center justify-center rounded-full shadow-[0_1px_2px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.06)] dark:bg-white/15">
-        <svg viewBox="0 0 20 20" className="size-5 -rotate-90" aria-hidden>
-          <defs>
-            <linearGradient id="shell-ring-ink" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#1b8fc4" />
-              <stop offset="1" stopColor="#50d0e0" />
-            </linearGradient>
-          </defs>
-          <circle
-            cx="10"
-            cy="10"
-            r={RING_R}
-            fill="none"
-            strokeWidth="2.5"
-            className="stroke-black/[0.08] dark:stroke-white/15"
-          />
-          <circle
-            cx="10"
-            cy="10"
-            r={RING_R}
-            fill="none"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            stroke="url(#shell-ring-ink)"
-            strokeDasharray={RING_LENGTH}
-            // Drawn in from empty when the shell arrives.
-            style={
-              { "--ring-to": RING_LENGTH * (1 - done / of) } as CSSProperties
-            }
-            className="animate-[shell-ring_900ms_cubic-bezier(0.2,0.8,0,1)_500ms_both]"
-          />
-        </svg>
-      </span>
-      <span className="text-foreground text-[13px] font-[500] tracking-[-0.005em]">
-        Conociéndote
-      </span>
-      <span className="bg-text-secondary/40 size-[3px] rounded-full" aria-hidden />
-      <span className="text-text-secondary w-[4ch] text-[13px] tabular-nums">
-        {percent}%
-      </span>
+      <svg viewBox="0 0 14 14" className="size-3.5 -rotate-90" aria-hidden>
+        <circle
+          cx="7"
+          cy="7"
+          r="6"
+          fill="none"
+          strokeWidth="1.5"
+          stroke="#22a6d6"
+        />
+        {/* The wedge: a thick stroke on a small circle, dashed to the share
+            that is done. It sweeps in when the shell arrives. */}
+        <circle
+          cx="7"
+          cy="7"
+          r={PIE_R}
+          fill="none"
+          strokeWidth={PIE_R * 2}
+          stroke="#22a6d6"
+          strokeDasharray={`${PIE_LENGTH} ${PIE_LENGTH}`}
+          style={
+            { "--ring-to": PIE_LENGTH * (1 - done / of) } as CSSProperties
+          }
+          className="animate-[shell-ring_900ms_cubic-bezier(0.2,0.8,0,1)_500ms_both]"
+        />
+      </svg>
+      <span className="text-foreground font-[500]">Conociéndote</span>
+      <span className="tabular-nums">{percent}%</span>
     </div>
   );
 }
 
-const RING_R = 7.5;
-const RING_LENGTH = 2 * Math.PI * RING_R;
-
-/** A figure that climbs to `target`, on the ring's own curve and delay. */
-function useCountUp(target: number, durationMs: number, delayMs: number) {
-  const [value, setValue] = useState(0);
-
-  useEffect(() => {
-    let frame = 0;
-    let start = 0;
-    const tick = (now: number) => {
-      start ||= now + delayMs;
-      const t = Math.min(Math.max((now - start) / durationMs, 0), 1);
-      // The same shape as cubic-bezier(0.2, 0.8, 0, 1): fast out, long settle.
-      setValue(Math.round(target * (1 - (1 - t) ** 4)));
-      if (t < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [target, durationMs, delayMs]);
-
-  return value;
-}
+const PIE_R = 2;
+const PIE_LENGTH = 2 * Math.PI * PIE_R;
 
 /** The first is said once, as the call opens; the rest take turns after it. */
 const STATES = [

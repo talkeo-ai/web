@@ -793,7 +793,8 @@ body[data-scroll-locked] {
 }
 @keyframes shell-ring {
   from {
-    stroke-dashoffset: 47.2;
+    /* The wedge's whole length (2π × 2), so it starts empty. */
+    stroke-dashoffset: 12.566;
   }
   to {
     stroke-dashoffset: var(--ring-to);
