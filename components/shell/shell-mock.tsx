@@ -27,6 +27,9 @@ import { SettingsIcon } from "./icons/generated/settings-icon";
 
 import { OrbWidget } from "@/components/landing/orb-widget";
 import { VoiceGlow } from "@/components/onboarding/voice-glow";
+import { composerAction } from "@/lib/onboarding/outbox";
+
+import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
 import { cn } from "@/lib/utils";
 
 /**
@@ -447,6 +450,15 @@ function ChatMock({
   onCall: () => void;
 }) {
   const live = shown && inCall;
+  const [text, setText] = useState("");
+  const [sent, setSent] = useState<string[]>([]);
+  const action = composerAction({ text, inCall });
+  const send = () => {
+    const words = text.trim();
+    if (!words) return;
+    setSent((messages) => [...messages, words]);
+    setText("");
+  };
   const mic = useMicMeter(live && !muted);
   // Read through a ref-free closure each frame, the way the glow expects
   // Talkeo's meter: for now the mic is drawn in Talkeo's blue, because their
@@ -492,11 +504,23 @@ function ChatMock({
         </div>
       </div>
 
+      {/* What they sent, in order. Nothing answers yet. */}
+      <div className="scroll-quiet mt-4 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-4">
+        {sent.map((message, index) => (
+          <p
+            key={index}
+            className="bg-surface-secondary text-foreground max-w-[80%] animate-[message-in_320ms_var(--ease-entrance)_both] self-end rounded-2xl rounded-br-md px-3.5 py-2 text-[14px] leading-[1.5] whitespace-pre-wrap"
+          >
+            {message}
+          </p>
+        ))}
+      </div>
+
       {/* The call goes on in chat, so the orb's place is taken by the glow the
           onboarding already had: it rises from behind the field with whoever
           is talking, and the field's own row carries mute and hang up. Fed
           their microphone here, so it can be seen moving. */}
-      <div className="relative mt-auto">
+      <div className="relative">
         <VoiceGlow
           shown={live}
           talking={mic !== null}
@@ -508,8 +532,16 @@ function ChatMock({
       <div className="border-border bg-background focus-within:border-border-strong relative z-10 flex flex-col gap-2 rounded-2xl border p-2 pt-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
         <textarea
           rows={2}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") return event.currentTarget.blur();
+            if (event.key !== "Enter" || event.shiftKey) return;
+            event.preventDefault();
+            send();
+          }}
           placeholder="Escribile a Talkeo"
-          className="text-foreground placeholder:text-text-secondary w-full resize-none bg-transparent px-2 text-[14px] leading-[1.5] outline-none"
+          className="text-foreground placeholder:text-text-secondary field-sizing-content max-h-40 min-h-[42px] w-full resize-none bg-transparent px-2 text-[14px] leading-[1.5] outline-none"
         />
         {/* One row of 36px circles on an 8px inset: the logo, attach, and the
             call's two controls at the size of everything else in the row. */}
@@ -564,7 +596,11 @@ function ChatMock({
               type="button"
               aria-label="Cortar"
               onClick={onHangUp}
-              className="flex size-9 cursor-pointer items-center justify-center rounded-full bg-[#e0241b] text-white transition-[background-color,scale] duration-200 hover:bg-[#c81e16] active:scale-95"
+              inert={action === "send"}
+              className={cn(
+                "flex size-9 cursor-pointer items-center justify-center rounded-full bg-[#e0241b] text-white transition-[background-color,scale,opacity] duration-200 hover:bg-[#c81e16] active:scale-95",
+                action === "send" && "scale-75 opacity-0",
+              )}
             >
               <PhoneIcon className="rotate-[135deg]" />
             </button>
@@ -584,11 +620,33 @@ function ChatMock({
                 aria-label="Llamar"
                 title="Llamar"
                 onClick={onCall}
-                className="bg-foreground text-background flex size-9 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95"
+                inert={action === "send"}
+                className={cn(
+                  "bg-foreground text-background flex size-9 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95",
+                  action === "send" && "scale-75 opacity-0",
+                )}
               >
                 <VoiceMidIcon />
               </button>
             </div>
+            {/* The same rule the onboarding's field had (`composerAction`): the
+                last place is one slot. With words in the field it is send,
+                whatever the call is doing; empty, it is hang up in a call and
+                call out of one. Send sits over that place and the other two
+                give way to it. */}
+            <button
+              type="button"
+              aria-label="Enviar"
+              title="Enviar"
+              onClick={send}
+              inert={action !== "send"}
+              className={cn(
+                "bg-foreground text-background col-start-1 row-start-1 flex size-9 cursor-pointer items-center justify-center justify-self-end rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95",
+                action !== "send" && "scale-75 opacity-0",
+              )}
+            >
+              <ArrowUpIcon />
+            </button>
             </div>
           </div>
         </div>
