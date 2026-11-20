@@ -89,7 +89,7 @@ export function ShellMock() {
             />
             <span
               className={cn(
-                "font-heading absolute top-0 left-[52px] text-[15px] leading-8 font-semibold text-[#fcfcfc] transition-opacity duration-200",
+"font-heading absolute top-0 left-[52px] text-[18px] leading-8 font-semibold text-[#fcfcfc] transition-opacity duration-200",
                 !open && "opacity-0",
               )}
             >
