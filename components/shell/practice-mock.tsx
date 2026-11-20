@@ -145,6 +145,7 @@ export function PracticeMock({ shown }: { shown: boolean }) {
         <Arrive shown={shown} order={1 + STEPS.length} className="mt-5">
           <NextButton
             done={done}
+            next={next}
             onNext={() => {
               if (next !== -1) complete(next);
             }}
@@ -261,10 +262,28 @@ function Streak({ days, grown }: { days: number; grown: boolean }) {
  * done. A longer sentence with a link to run the class again stood here and
  * was too much (Joaquin, 20/nov).
  */
-function NextButton({ done, onNext }: { done: number; onNext: () => void }) {
+function NextButton({
+  done,
+  next,
+  onNext,
+}: {
+  done: number;
+  /** The step the button opens, or -1 once they are all done. */
+  next: number;
+  onNext: () => void;
+}) {
   const finished = done === STEPS.length;
-  const labels = ["Comenzar", "Continuar", "Otros ejercicios"] as const;
-  const label = finished ? 2 : done === 0 ? 0 : 1;
+  // The button is as wide as what it says. The width is measured rather
+  // than left to the layout so that it can move from one to the next.
+  const content = useRef<HTMLSpanElement>(null);
+  const [width, setWidth] = useState<number>();
+  useEffect(() => {
+    const element = content.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setWidth(element.offsetWidth));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <div className="flex items-center justify-between gap-4">
@@ -311,33 +330,45 @@ function NextButton({ done, onNext }: { done: number; onNext: () => void }) {
           </span>
         </p>
       </div>
-      {/* Mock: after the last step it opens nothing yet. */}
+      {/* It names what it opens: the number the step carries in the list
+          and the step's name. "Comenzar" alone did not say which one, and
+          the button was as wide as its longest wording whatever it said
+          (Joaquin, 20/nov); now it is as wide as what it says and the
+          width follows when that changes.
+          Mock: after the last step it opens nothing yet. */}
       <button
         type="button"
         onClick={onNext}
+        style={{ width }}
         className={cn(
           // The class's own button is the filled one. What it turns into at
           // the end leads somewhere else, so it is the quiet one.
           finished ? SECONDARY : PRIMARY,
-          "group flex h-9 cursor-pointer items-center gap-1.5 pr-3 pl-3.5 text-[14px] transition-[background-color,color,box-shadow,scale] duration-300 active:scale-[0.97]",
+          "group h-9 shrink-0 cursor-pointer overflow-hidden text-[14px] transition-[width,background-color,color,box-shadow,scale] duration-300 active:scale-[0.97]",
+          EASE,
         )}
       >
-        <span className="grid">
-          {labels.map((text, index) => (
-            <span
-              key={text}
-              aria-hidden={label !== index}
-              className={cn(
-                "col-start-1 row-start-1 text-center transition-[opacity,filter] duration-300",
-                EASE,
-                label !== index && "opacity-0 blur-[3px]",
-              )}
-            >
-              {text}
-            </span>
-          ))}
+        <span
+          ref={content}
+          className="flex h-full w-max items-center gap-2 pr-3 pl-2"
+        >
+          <span
+            key={next}
+            className="flex animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_both] items-center gap-2"
+          >
+            {finished ? (
+              <span className="pl-1.5">Otros ejercicios</span>
+            ) : (
+              <>
+                <span className="flex size-5 items-center justify-center rounded-full bg-white/20 text-[12px] tabular-nums dark:bg-black/15">
+                  {next + 1}
+                </span>
+                {STEPS[next].title}
+              </>
+            )}
+          </span>
+          <ArrowRightIcon className="size-4 transition-[translate] duration-200 group-hover:translate-x-0.5" />
         </span>
-        <ArrowRightIcon className="size-4 transition-[translate] duration-200 group-hover:translate-x-0.5" />
       </button>
     </div>
   );
