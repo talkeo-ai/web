@@ -1,15 +1,15 @@
 "use client";
 
-import {
-  BarChart3,
-  Home,
-  Map,
-  MessageCircle,
-  PanelLeft,
-  Search,
-  Settings,
-} from "lucide-react";
 import { ViewTransition, useState } from "react";
+
+import { BubbleIcon } from "./icons/generated/bubble-icon";
+import { ChartIcon } from "./icons/generated/chart-icon";
+import { MapIcon } from "./icons/generated/map-icon";
+import { NavHomeIcon } from "./icons/generated/nav-home-icon";
+import { NavSidebarCollapseIcon } from "./icons/generated/nav-sidebar-collapse-icon";
+import { NavSidebarExpandIcon } from "./icons/generated/nav-sidebar-expand-icon";
+import { SearchIcon } from "./icons/generated/search-icon";
+import { SettingsIcon } from "./icons/generated/settings-icon";
 
 import { OrbWidget } from "@/components/landing/orb-widget";
 import { cn } from "@/lib/utils";
@@ -30,10 +30,10 @@ import { cn } from "@/lib/utils";
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
 const ITEMS = [
-  { icon: Home, label: "Inicio", active: true },
-  { icon: MessageCircle, label: "Práctica" },
-  { icon: Map, label: "Mapa" },
-  { icon: BarChart3, label: "Progreso" },
+  { icon: NavHomeIcon, label: "Inicio", active: true },
+  { icon: BubbleIcon, label: "Práctica" },
+  { icon: MapIcon, label: "Mapa" },
+  { icon: ChartIcon, label: "Progreso" },
 ] as const;
 
 export function ShellMock() {
@@ -73,13 +73,13 @@ export function ShellMock() {
                 !open && "absolute left-3.5 opacity-0 hover:bg-[#303030] hover:opacity-100 focus-visible:opacity-100",
               )}
             >
-              <PanelLeft className="size-4" />
+              {open ? <NavSidebarCollapseIcon /> : <NavSidebarExpandIcon />}
             </button>
           </div>
 
           <div className="mt-2.5 mb-2.5 px-3.5">
             <div className="flex h-9 items-center gap-2 overflow-hidden rounded-xl bg-[#303030] px-2.5 text-[#a6a6a6]">
-              <Search className="size-4 shrink-0" />
+              <SearchIcon className="shrink-0" />
               <Label open={open}>Buscar</Label>
             </div>
           </div>
@@ -101,7 +101,7 @@ export function ShellMock() {
                   >
                     <Icon
                       className={cn(
-                        "size-4 shrink-0",
+                        "shrink-0",
                         active ? "text-[#fcfcfc]" : "text-[#8c8c8c]",
                       )}
                     />
@@ -118,7 +118,7 @@ export function ShellMock() {
               onClick={(event) => event.preventDefault()}
               className="flex h-[30px] items-center gap-2.5 overflow-hidden rounded-xl pr-1 pl-2 font-[450] whitespace-nowrap text-[#dcdcdc] hover:bg-white/5"
             >
-              <Settings className="size-4 shrink-0 text-[#8c8c8c]" />
+              <SettingsIcon className="shrink-0 text-[#8c8c8c]" />
               <Label open={open}>Configuración</Label>
             </a>
           </div>
