@@ -714,7 +714,7 @@ function Progress({ done, of }: { done: number; of: number }) {
   const percent = Math.round((done / of) * 100);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const head = useRef<HTMLButtonElement>(null);
+  const head = useRef<HTMLSpanElement>(null);
   // The pill's own width, measured: a width can only be animated between two
   // numbers, and "as wide as its words" is not one.
   const [closedWidth, setClosedWidth] = useState<number>();
@@ -765,13 +765,18 @@ function Progress({ done, of }: { done: number; of: number }) {
       )}
     >
     <button
-      ref={head}
       type="button"
       aria-expanded={open}
       aria-label={`Progreso: ${percent}%`}
       onClick={() => setOpen((value) => !value)}
-      className="peer relative z-10 flex h-[42px] w-max cursor-pointer items-center gap-2.5 pr-4 pl-3 outline-none"
+      // As wide as the card, so the whole header answers once it is open; the
+      // words inside are what the closed width is measured from.
+      className="peer relative z-10 block h-[42px] w-full cursor-pointer text-left outline-none"
     >
+      <span
+        ref={head}
+        className="flex h-full w-max items-center gap-2.5 pr-4 pl-3"
+      >
       <svg viewBox="0 0 20 20" className="size-5 -rotate-90" aria-hidden>
         <defs>
           <linearGradient id="shell-ring-ink" x1="0" y1="0" x2="1" y2="1">
@@ -815,6 +820,7 @@ function Progress({ done, of }: { done: number; of: number }) {
       <span className="bg-text-secondary/40 size-[3px] rounded-full" aria-hidden />
       <span className="text-text-secondary text-[13px] tabular-nums">
         {percent}%
+      </span>
       </span>
     </button>
       {/* The header is the one part that answers to the pointer: it darkens
