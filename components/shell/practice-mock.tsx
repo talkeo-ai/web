@@ -74,27 +74,11 @@ export function PracticeMock({
 
   return (
     <div className="relative min-h-full">
-      {/* A glow rising from the foot of the panel, behind the field: three
-          soft lights in the glyphs' colours, blurred into one another and
-          fading out upwards. The top of the page stays plain white, where a
-          straight top-to-bottom wash read as cheap (Joaquin, 20/nov). */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-80 overflow-hidden [mask-image:linear-gradient(to_top,black,rgb(0_0_0/0.55)_35%,rgb(0_0_0/0.15)_65%,transparent)]"
-      >
-        {/* Each light is a radial fade with its centre under the panel's
-            edge, so only the top of its halo shows: saturated at the very
-            foot, gone well before the cards. Solid discs under one blur
-            showed their outline and looked milky. They drift slowly, each at
-            its own pace. */}
-        <div className="absolute inset-x-0 -bottom-44 h-[420px] blur-[28px]">
-          <span className="absolute bottom-0 left-[-6%] h-full w-[52%] animate-[shell-drift_19s_ease-in-out_infinite_alternate] bg-[radial-gradient(closest-side,rgb(34_166_214/0.55),rgb(34_166_214/0.18)_55%,transparent)]" />
-          <span className="absolute bottom-0 left-[22%] h-[92%] w-[46%] animate-[shell-drift_26s_ease-in-out_infinite_alternate-reverse] bg-[radial-gradient(closest-side,rgb(124_92_252/0.5),rgb(124_92_252/0.16)_55%,transparent)]" />
-          <span className="absolute bottom-0 left-[46%] h-[88%] w-[40%] animate-[shell-drift_22s_ease-in-out_infinite_alternate] bg-[radial-gradient(closest-side,rgb(255_95_162/0.4),rgb(255_95_162/0.12)_55%,transparent)]" />
-          <span className="absolute right-[-6%] bottom-0 h-full w-[46%] animate-[shell-drift_30s_ease-in-out_infinite_alternate-reverse] bg-[radial-gradient(closest-side,rgb(255_163_60/0.5),rgb(255_163_60/0.16)_55%,transparent)]" />
-        </div>
-      </div>
-
+      {/* The page is plain white. A top-to-bottom wash and then a drifting
+          glow at the foot were both tried and taken out: this is the screen
+          they open every day, on a phone too, and colour moving behind it
+          was not worth the risk of tiring (Joaquin, 20/nov; the glow is in
+          a522e2f). */}
       <div className="relative mx-auto flex w-full max-w-[720px] flex-col px-6 pt-[max(72px,13vh)] pb-28">
         <Arrive
           shown={shown}
@@ -108,12 +92,11 @@ export function PracticeMock({
               week's days stood here and was more than the title needed. */}
           <p
             aria-label={`Racha de ${STREAK} días`}
-            className="text-text-secondary flex items-center gap-1.5 text-[14px] leading-5"
+            title={`Racha de ${STREAK} días`}
+            className="text-foreground flex items-center gap-1 text-[17px] leading-6 font-[550] tabular-nums"
           >
-            <FlameGlyph className="size-5" />
-            <span>
-              <span className="text-foreground font-[550]">{STREAK}</span> días
-            </span>
+            <FlameGlyph className="size-6" />
+            {STREAK}
           </p>
         </Arrive>
 

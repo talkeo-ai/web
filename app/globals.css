@@ -807,19 +807,6 @@ body[data-scroll-locked] {
     translate: 0 0;
   }
 }
-/* The lights of the glow at the foot of the practice screen: each drifts and
-   swells slowly, back and forth, at its own pace, so the colours keep mixing
-   without anything visibly travelling. */
-@keyframes shell-drift {
-  from {
-    translate: -7% 4%;
-    scale: 1;
-  }
-  to {
-    translate: 7% -6%;
-    scale: 1.15;
-  }
-}
 @keyframes shell-ring {
   from {
     /* The ring's whole length, so it starts empty. */
