@@ -791,9 +791,12 @@ body[data-scroll-locked] {
   background-clip: text;
   animation: shell-sheen 2.6s linear infinite;
 }
-@keyframes shell-step {
-  50% {
-    opacity: 0.35;
+@keyframes shell-ring {
+  from {
+    stroke-dashoffset: 47.2;
+  }
+  to {
+    stroke-dashoffset: var(--ring-to);
   }
 }
 @keyframes shell-sheen {

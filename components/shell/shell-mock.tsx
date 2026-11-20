@@ -5,6 +5,7 @@ import {
   useEffect,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 
@@ -711,26 +712,46 @@ function Progress({ done, of }: { done: number; of: number }) {
       aria-valuemax={of}
       aria-valuenow={done}
       aria-label="Progreso"
-      className="absolute top-4 left-5 z-10 flex h-[42px] items-center gap-3"
+      // The switch's twin on the other corner: the same pill, the same height,
+      // the same inset. Segments and a count read as a form wizard (Joaquin,
+      // 20/nov: "feo y anticuado"); a ring and one word read as a status.
+      className="absolute top-4 left-4 z-10 flex h-[42px] items-center gap-2.5 rounded-full bg-black/[0.05] pr-4 pl-3 dark:bg-white/[0.08]"
     >
-      <div className="flex items-center gap-1">
-        {Array.from({ length: of }, (_, index) => (
-          <span
-            key={index}
-            className={cn(
-              "h-1.5 w-6 rounded-full",
-              index < done ? "bg-foreground" : "bg-black/10 dark:bg-white/15",
-              index === done - 1 && "animate-[shell-step_2.4s_ease-in-out_infinite]",
-            )}
-          />
-        ))}
-      </div>
-      <span className="text-text-secondary text-[12px] font-[450] tabular-nums">
-        {done} de {of}
+      <svg viewBox="0 0 20 20" className="size-5 -rotate-90" aria-hidden>
+        <circle
+          cx="10"
+          cy="10"
+          r={RING_R}
+          fill="none"
+          strokeWidth="2.5"
+          className="stroke-black/10 dark:stroke-white/15"
+        />
+        <circle
+          cx="10"
+          cy="10"
+          r={RING_R}
+          fill="none"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          stroke="#22a6d6"
+          strokeDasharray={RING_LENGTH}
+          // Drawn in from empty when the shell arrives.
+          style={{ "--ring-to": RING_LENGTH * (1 - done / of) } as CSSProperties}
+          className="animate-[shell-ring_900ms_cubic-bezier(0.2,0.8,0,1)_500ms_both]"
+        />
+      </svg>
+      <span className="text-foreground text-[13px] font-[500]">
+        Conociéndote
+      </span>
+      <span className="text-text-secondary text-[13px] tabular-nums">
+        {Math.round((done / of) * 100)}%
       </span>
     </div>
   );
 }
+
+const RING_R = 7.5;
+const RING_LENGTH = 2 * Math.PI * RING_R;
 
 /** The first is said once, as the call opens; the rest take turns after it. */
 const STATES = [
