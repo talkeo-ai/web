@@ -284,8 +284,46 @@ export function ShellMock() {
 
 type Mode = "voice" | "chat";
 
-/** The mockup has no voice behind it: the glow runs on its stand-in. */
-const noMeter = () => null;
+/**
+ * Their microphone as a meter, while `on`. Mockup only: it opens the mic to
+ * drive the glow and sends the audio nowhere. The stream and its context are
+ * closed as soon as `on` goes false, so the browser's mic indicator goes too.
+ */
+function useMicMeter(on: boolean) {
+  const [meter, setMeter] = useState<AnalyserNode | null>(null);
+
+  useEffect(() => {
+    if (!on) return;
+    let cancelled = false;
+    let stream: MediaStream | null = null;
+    let context: AudioContext | null = null;
+
+    void navigator.mediaDevices
+      ?.getUserMedia({ audio: true })
+      .then((opened) => {
+        if (cancelled) {
+          opened.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        stream = opened;
+        context = new AudioContext();
+        const analyser = context.createAnalyser();
+        context.createMediaStreamSource(opened).connect(analyser);
+        setMeter(analyser);
+      })
+      // Denied or no device: the glow simply stays down.
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      stream?.getTracks().forEach((track) => track.stop());
+      void context?.close();
+      setMeter(null);
+    };
+  }, [on]);
+
+  return meter;
+}
 
 /**
  * The one control at the top right: voice or chat. Two segments and a thumb
@@ -356,6 +394,12 @@ function ChatMock({
   muted: boolean;
   onMute: () => void;
 }) {
+  const mic = useMicMeter(live && !muted);
+  // Read through a ref-free closure each frame, the way the glow expects
+  // Talkeo's meter: for now the mic is drawn in Talkeo's blue, because their
+  // own silver does not show on a white panel.
+  const micAsVoice = () => mic;
+
   return (
     <div className="flex w-full max-w-[640px] flex-1 flex-col pt-20 pb-4">
       <p className="text-text-secondary text-center text-[12px]">18:29</p>
@@ -374,15 +418,15 @@ function ChatMock({
 
       {/* The call goes on in chat, so the orb's place is taken by the glow the
           onboarding already had: it rises from behind the field with whoever
-          is talking, and the field's own row carries mute and hang up. Fed a
-          stand-in voice here; nothing is connected. */}
+          is talking, and the field's own row carries mute and hang up. Fed
+          their microphone here, so it can be seen moving. */}
       <div className="relative mt-auto">
         <VoiceGlow
           shown={live}
-          talking
-          talkingAloud={false}
+          talking={mic !== null}
+          talkingAloud={mic !== null}
           micMeter={null}
-          talkeoMeter={noMeter}
+          talkeoMeter={micAsVoice}
         />
       <div className="border-border bg-background focus-within:border-border-strong relative z-10 flex flex-col gap-2 rounded-2xl border p-2 pt-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
         <textarea
