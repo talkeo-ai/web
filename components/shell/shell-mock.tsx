@@ -83,7 +83,10 @@ export function ShellMock() {
               className={cn(
                 "absolute top-0.5 left-4 size-7 rounded-full transition-[opacity,scale] duration-200",
                 !open &&
-                  "group-focus-within/top:scale-90 group-focus-within/top:opacity-0 group-hover/top:scale-90 group-hover/top:opacity-0",
+                  // Keyboard focus only: a mouse click on "collapse" leaves
+                  // focus on that button, and plain focus-within kept the logo
+                  // hidden until a click elsewhere (Joaquin, 20/nov).
+                  "group-has-focus-visible/top:scale-90 group-has-focus-visible/top:opacity-0 group-hover/top:scale-90 group-hover/top:opacity-0",
               )}
             />
             {/* Condensed, the way back out sits over the logo and shows on
@@ -97,7 +100,7 @@ export function ShellMock() {
                 "absolute top-0 left-3.5 flex size-8 cursor-pointer items-center justify-center rounded-lg text-[#dcdcdc] opacity-0 transition-[opacity,background-color] duration-200 hover:bg-white/10",
                 open
                   ? "pointer-events-none"
-                  : "group-focus-within/top:opacity-100 group-hover/top:opacity-100",
+                  : "group-has-focus-visible/top:opacity-100 group-hover/top:opacity-100",
               )}
             >
               <NavSidebarExpandIcon />
