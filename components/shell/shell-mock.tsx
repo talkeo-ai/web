@@ -32,6 +32,7 @@ import { VoiceGlow } from "@/components/onboarding/voice-glow";
 import { composerAction } from "@/lib/onboarding/outbox";
 
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
+import { AskBar, AssistantPanel, useAssistant } from "./assistant-mock";
 import { PracticeMock } from "./practice-mock";
 import { cn } from "@/lib/utils";
 
@@ -70,6 +71,9 @@ const GEARS = [
 export function ShellMock() {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>("home");
+  // Talkeo's side panel, and what has been said in it. Sending from the
+  // field at the foot of a screen opens it.
+  const assistant = useAssistant();
   const [muted, setMuted] = useState(false);
   const [mode, setMode] = useState<Mode>("voice");
   // The call and the mode are two things: the switch changes how a live call
@@ -357,8 +361,20 @@ export function ShellMock() {
               }}
             />
           </div>
+          <AskBar
+            shown={view === "practice" && !assistant.open}
+            onSend={assistant.ask}
+            onOpen={() => assistant.setOpen(true)}
+          />
         </main>
       </ViewTransition>
+      <AssistantPanel
+        open={assistant.open}
+        thread={assistant.thread}
+        waiting={assistant.waiting}
+        onSend={assistant.ask}
+        onClose={() => assistant.setOpen(false)}
+      />
     </div>
   );
 }

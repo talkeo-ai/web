@@ -791,6 +791,22 @@ body[data-scroll-locked] {
   background-clip: text;
   animation: shell-sheen 2.6s linear infinite;
 }
+/* Something new in the shell coming into focus: it starts soft and a few
+   pixels low, and sharpens into place. For what mounts when it appears (a
+   message); what is always mounted and only shown uses the same three
+   properties as a transition. */
+@keyframes shell-arrive {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    translate: 0 4px;
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    translate: 0 0;
+  }
+}
 @keyframes shell-ring {
   from {
     /* The ring's whole length, so it starts empty. */
