@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import {
+  FlameGlyph,
   ListenGlyph,
   PastGlyph,
   PeopleGlyph,
@@ -58,16 +59,8 @@ const CARDS = [
   { Glyph: WordsGlyph, title: "Palabras de trabajo" },
 ] as const;
 
-/** This week: four days practised in a row, and today still open. */
-const WEEK = [
-  { day: "L", name: "Lunes", state: "done" },
-  { day: "M", name: "Martes", state: "done" },
-  { day: "M", name: "Miércoles", state: "done" },
-  { day: "J", name: "Jueves", state: "done" },
-  { day: "V", name: "Viernes", state: "today" },
-  { day: "S", name: "Sábado", state: "ahead" },
-  { day: "D", name: "Domingo", state: "ahead" },
-] as const;
+/** Days practised in a row. */
+const STREAK = 4;
 
 export function PracticeMock({
   shown,
@@ -81,13 +74,20 @@ export function PracticeMock({
 
   return (
     <div className="relative min-h-full">
-      {/* A wash of Talkeo's cyan down from the top of the panel, behind
-          everything: the white cards get a ground to stand on. Light enough
-          to be a tint and not a picture. */}
+      {/* A glow rising from the foot of the panel, behind the field: three
+          soft lights in the glyphs' colours, blurred into one another and
+          fading out upwards. The top of the page stays plain white, where a
+          straight top-to-bottom wash read as cheap (Joaquin, 20/nov). */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[linear-gradient(to_bottom,rgb(34_166_214/0.16),rgb(34_166_214/0.05)_55%,transparent)]"
-      />
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-72 overflow-hidden [mask-image:linear-gradient(to_top,black_10%,transparent)]"
+      >
+        <div className="absolute -bottom-36 left-1/2 h-72 w-[860px] -translate-x-1/2 blur-[64px]">
+          <span className="absolute bottom-0 left-[2%] h-56 w-[44%] rounded-full bg-[#22a6d6]/30" />
+          <span className="absolute bottom-6 left-[30%] h-52 w-[40%] rounded-full bg-[#7c5cfc]/20" />
+          <span className="absolute right-[2%] bottom-0 h-56 w-[40%] rounded-full bg-[#ff8f1f]/[0.16]" />
+        </div>
+      </div>
 
       <div className="relative mx-auto flex w-full max-w-[720px] flex-col px-6 pt-[max(72px,13vh)] pb-28">
         <Arrive
@@ -95,10 +95,20 @@ export function PracticeMock({
           order={0}
           className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4"
         >
-          <h1 className="text-foreground text-[28px] leading-[34px] font-[550] tracking-[-0.02em]">
+          <h1 className="text-foreground text-[30px] leading-9 font-[550] tracking-[-0.02em]">
             Tu práctica de hoy
           </h1>
-          <Week />
+          {/* The streak, said once: a flame and a number. A strip of the
+              week's days stood here and was more than the title needed. */}
+          <p
+            aria-label={`Racha de ${STREAK} días`}
+            className="text-text-secondary flex items-center gap-1.5 text-[14px] leading-5"
+          >
+            <FlameGlyph className="size-5" />
+            <span>
+              <span className="text-foreground font-[550]">{STREAK}</span> días
+            </span>
+          </p>
         </Arrive>
 
         <Arrive shown={shown} order={1} className="mt-6">
@@ -181,50 +191,6 @@ export function PracticeMock({
         </ul>
       </div>
     </div>
-  );
-}
-
-/**
- * The week, for the streak: one row beside the title, in the same tray and
- * tile as the choice in the card under it, and as tall as it. A day
- * practised carries a dot, today is the tile, what is ahead is fainter.
- *
- * It had the date under each day and stood two rows tall: more than the
- * title beside it, once that lost its second line (Joaquin, 20/nov).
- */
-function Week() {
-  return (
-    <ol aria-label="Tu semana" className={cn(TRAY, "flex")}>
-      {WEEK.map(({ day, name, state }) => (
-        <li
-          key={name}
-          aria-label={
-            state === "done"
-              ? `${name}, practicaste`
-              : state === "today"
-                ? `${name}, hoy`
-                : name
-          }
-          aria-current={state === "today" ? "date" : undefined}
-          className={cn(
-            "relative flex h-[30px] w-8 items-center justify-center pb-[3px] text-[12px] font-[500]",
-            state === "today"
-              ? cn(TILE, "text-foreground")
-              : state === "done"
-                ? "text-foreground/75"
-                : "text-text-secondary/50",
-          )}
-        >
-          {day}
-          {state === "done" ? (
-            <span
-              aria-hidden
-              className="absolute bottom-[5px] size-[3px] rounded-full bg-[#22a6d6]"
-            />
-          ) : null}
-        </li>
-      ))}
-    </ol>
   );
 }
 

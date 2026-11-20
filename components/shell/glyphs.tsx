@@ -33,15 +33,43 @@ function Glyph({
 
 type Props = { className?: string };
 
-/** Talking with Talkeo: a voice, in Talkeo's cyan. */
+/** Talking with Talkeo: someone speaking, in Talkeo's cyan. */
 export function VoiceGlyph(props: Props) {
   return (
     <Glyph {...props}>
-      <rect x="1.5" y="9" width="3" height="6" rx="1.5" fill="#8ad6f0" />
-      <rect x="6" y="6" width="3" height="12" rx="1.5" fill="#22a6d6" />
-      <rect x="10.5" y="3" width="3" height="18" rx="1.5" fill="#22a6d6" />
-      <rect x="15" y="7" width="3" height="10" rx="1.5" fill="#22a6d6" />
-      <rect x="19.5" y="9.5" width="3" height="5" rx="1.5" fill="#8ad6f0" />
+      <circle cx="8.5" cy="8" r="3.75" fill="#22a6d6" />
+      <path
+        d="M1.75 19.75c0-4 2.9-6.75 6.75-6.75s6.75 2.75 6.75 6.75a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"
+        fill="#22a6d6"
+      />
+      <path
+        d="M15.75 5.25a4 4 0 0 1 0 5.5"
+        stroke="#22a6d6"
+        strokeWidth="2.25"
+        strokeLinecap="round"
+      />
+      <path
+        d="M19 2.75a8 8 0 0 1 0 10.5"
+        stroke="#8ad6f0"
+        strokeWidth="2.25"
+        strokeLinecap="round"
+      />
+    </Glyph>
+  );
+}
+
+/** The streak: a flame. */
+export function FlameGlyph(props: Props) {
+  return (
+    <Glyph {...props}>
+      <path
+        d="M12.4 2c.5 3.1 2.2 4.6 3.7 6.4 1.5 1.7 2.7 3.6 2.7 6.2a6.8 6.8 0 0 1-13.6 0c0-1.9.7-3.5 1.9-4.8.3 1.4.9 2.3 1.9 2.8C8.600 8.800 9.800 5 12.400 2z"
+        fill="#ff7a1a"
+      />
+      <path
+        d="M12 21.400a3.300 3.300 0 0 1-3.300-3.300c0-1.800 1.500-2.900 3.300-5.100 1.800 2.200 3.300 3.300 3.300 5.100a3.300 3.300 0 0 1-3.300 3.300z"
+        fill="#ffc94a"
+      />
     </Glyph>
   );
 }
@@ -75,44 +103,39 @@ export function PeopleGlyph(props: Props) {
   );
 }
 
-/** A tense of the past: going back. */
+/** Grammar, the language itself: a letter, underlined. */
 export function PastGlyph(props: Props) {
   return (
     <Glyph {...props}>
       <path
-        d="M20.5 6.5 13 12l7.5 5.5z"
-        fill="#b9a8ff"
-        stroke="#b9a8ff"
-        strokeWidth="2.5"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M11.5 6.5 4 12l7.5 5.5z"
-        fill="#7c5cfc"
+        d="M6 16 12 3.500l6 12.500M8.400 11.500h7.200"
         stroke="#7c5cfc"
-        strokeWidth="2.5"
+        strokeWidth="3"
+        strokeLinecap="round"
         strokeLinejoin="round"
       />
+      <rect x="4" y="19.500" width="16" height="3" rx="1.500" fill="#b9a8ff" />
     </Glyph>
   );
 }
 
-/** Listening: a sound and the two waves it sends out. */
+/** Listening: an ear. */
 export function ListenGlyph(props: Props) {
   return (
     <Glyph {...props}>
-      <circle cx="6.5" cy="12" r="3" fill="#ff8f1f" />
       <path
-        d="M12 7a7 7 0 0 1 0 10"
+        d="M6 9.500a6.250 6.250 0 1 1 12.500 0c0 5-5.500 5.250-5.500 9.250a3.250 3.250 0 0 1-6.250.750"
         stroke="#ff8f1f"
         strokeWidth="3"
         strokeLinecap="round"
+        strokeLinejoin="round"
       />
       <path
-        d="M16.5 3.5a12 12 0 0 1 0 17"
+        d="M14.750 9.500a2.500 2.500 0 0 0-5 0c0 1.500 1.750 2 1.750 3.750"
         stroke="#ffc27a"
-        strokeWidth="3"
+        strokeWidth="2.500"
         strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </Glyph>
   );
