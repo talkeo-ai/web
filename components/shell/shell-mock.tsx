@@ -87,6 +87,14 @@ export function ShellMock() {
                 !open && "scale-90 opacity-0",
               )}
             />
+            <span
+              className={cn(
+                "font-heading absolute top-0 left-[52px] text-[15px] leading-8 font-semibold text-[#fcfcfc] transition-opacity duration-200",
+                !open && "opacity-0",
+              )}
+            >
+              Talkeo
+            </span>
             {/* Condensed, the way back out sits where the logo was, so the
                 rail keeps one column. */}
             <button
