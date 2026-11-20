@@ -50,10 +50,12 @@ const STREAK = 4;
 
 export function PracticeMock({ shown }: { shown: boolean }) {
   return (
-    // Centred in the panel's full height: the field at the foot floats over
-    // the page and takes no room from it (Joaquin, 20/nov).
-    <div className="relative flex min-h-full items-center">
-      <div className="relative mx-auto flex w-full max-w-[640px] flex-col px-6 py-10">
+    // A third of the spare height goes above the column and two thirds
+    // below. Pinned near the top it looked stranded on a tall window, and
+    // dead centre it looked sunk, with the field floating at the foot
+    // (Joaquin, 20/nov).
+    <div className="relative flex min-h-full flex-col before:flex-[1] after:flex-[2]">
+      <div className="relative mx-auto flex w-full max-w-[640px] flex-col px-6 pt-12 pb-10">
         <Arrive
           shown={shown}
           order={0}
