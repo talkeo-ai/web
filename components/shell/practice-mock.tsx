@@ -80,12 +80,18 @@ export function PracticeMock({
           straight top-to-bottom wash read as cheap (Joaquin, 20/nov). */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-72 overflow-hidden [mask-image:linear-gradient(to_top,black_10%,transparent)]"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-80 overflow-hidden [mask-image:linear-gradient(to_top,black,rgb(0_0_0/0.55)_35%,rgb(0_0_0/0.15)_65%,transparent)]"
       >
-        <div className="absolute -bottom-36 left-1/2 h-72 w-[860px] -translate-x-1/2 blur-[64px]">
-          <span className="absolute bottom-0 left-[2%] h-56 w-[44%] rounded-full bg-[#22a6d6]/30" />
-          <span className="absolute bottom-6 left-[30%] h-52 w-[40%] rounded-full bg-[#7c5cfc]/20" />
-          <span className="absolute right-[2%] bottom-0 h-56 w-[40%] rounded-full bg-[#ff8f1f]/[0.16]" />
+        {/* Each light is a radial fade with its centre under the panel's
+            edge, so only the top of its halo shows: saturated at the very
+            foot, gone well before the cards. Solid discs under one blur
+            showed their outline and looked milky. They drift slowly, each at
+            its own pace. */}
+        <div className="absolute inset-x-0 -bottom-44 h-[420px] blur-[28px]">
+          <span className="absolute bottom-0 left-[-6%] h-full w-[52%] animate-[shell-drift_19s_ease-in-out_infinite_alternate] bg-[radial-gradient(closest-side,rgb(34_166_214/0.55),rgb(34_166_214/0.18)_55%,transparent)]" />
+          <span className="absolute bottom-0 left-[22%] h-[92%] w-[46%] animate-[shell-drift_26s_ease-in-out_infinite_alternate-reverse] bg-[radial-gradient(closest-side,rgb(124_92_252/0.5),rgb(124_92_252/0.16)_55%,transparent)]" />
+          <span className="absolute bottom-0 left-[46%] h-[88%] w-[40%] animate-[shell-drift_22s_ease-in-out_infinite_alternate] bg-[radial-gradient(closest-side,rgb(255_95_162/0.4),rgb(255_95_162/0.12)_55%,transparent)]" />
+          <span className="absolute right-[-6%] bottom-0 h-full w-[46%] animate-[shell-drift_30s_ease-in-out_infinite_alternate-reverse] bg-[radial-gradient(closest-side,rgb(255_163_60/0.5),rgb(255_163_60/0.16)_55%,transparent)]" />
         </div>
       </div>
 

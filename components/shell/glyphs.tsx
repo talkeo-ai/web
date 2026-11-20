@@ -37,21 +37,21 @@ type Props = { className?: string };
 export function VoiceGlyph(props: Props) {
   return (
     <Glyph {...props}>
-      <circle cx="8.5" cy="8" r="3.75" fill="#22a6d6" />
+      {/* A head in profile, facing what it says. */}
       <path
-        d="M1.75 19.75c0-4 2.9-6.75 6.75-6.75s6.75 2.75 6.75 6.75a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"
+        d="M8.5 2.5C4.9 2.5 2 5.3 2 8.9c0 2.100.9 3.900 2.400 5.100v5.250a1 1 0 0 0 1 1h5.100a1 1 0 0 0 1-1V17.500h1.250a2 2 0 0 0 2-2v-2.100l1.300-.5a.6.6 0 0 0 .3-.85L14.900 9.300C14.900 5.400 12.200 2.500 8.500 2.500z"
         fill="#22a6d6"
       />
       <path
-        d="M15.75 5.25a4 4 0 0 1 0 5.5"
+        d="M18.500 10.250a4.250 4.250 0 0 1 0 5.500"
         stroke="#22a6d6"
-        strokeWidth="2.25"
+        strokeWidth="2"
         strokeLinecap="round"
       />
       <path
-        d="M19 2.75a8 8 0 0 1 0 10.5"
-        stroke="#8ad6f0"
-        strokeWidth="2.25"
+        d="M21 7.750a7.750 7.750 0 0 1 0 10.500"
+        stroke="#22a6d6"
+        strokeWidth="2"
         strokeLinecap="round"
       />
     </Glyph>
@@ -103,18 +103,18 @@ export function PeopleGlyph(props: Props) {
   );
 }
 
-/** Grammar, the language itself: a letter, underlined. */
+/** Grammar, the language itself: an open book. */
 export function PastGlyph(props: Props) {
   return (
     <Glyph {...props}>
       <path
-        d="M6 16 12 3.500l6 12.500M8.400 11.500h7.200"
-        stroke="#7c5cfc"
-        strokeWidth="3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        d="M11.250 6.250C8.500 4.600 5.600 4.250 2.900 4.900A1.200 1.200 0 0 0 2 6.070V17.600a1 1 0 0 0 1.250.970C5.900 17.900 8.600 18.300 11.250 20z"
+        fill="#7c5cfc"
       />
-      <rect x="4" y="19.500" width="16" height="3" rx="1.500" fill="#b9a8ff" />
+      <path
+        d="M12.750 6.250c2.750-1.650 5.650-2 8.350-1.350A1.200 1.200 0 0 1 22 6.070V17.600a1 1 0 0 1-1.250.970c-2.650-.670-5.350-.270-8 1.430z"
+        fill="#b9a8ff"
+      />
     </Glyph>
   );
 }
@@ -126,14 +126,14 @@ export function ListenGlyph(props: Props) {
       <path
         d="M6 9.500a6.250 6.250 0 1 1 12.500 0c0 5-5.500 5.250-5.500 9.250a3.250 3.250 0 0 1-6.250.750"
         stroke="#ff8f1f"
-        strokeWidth="3"
+        strokeWidth="2.250"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
         d="M14.750 9.500a2.500 2.500 0 0 0-5 0c0 1.500 1.750 2 1.750 3.750"
-        stroke="#ffc27a"
-        strokeWidth="2.500"
+        stroke="#ff8f1f"
+        strokeWidth="2.250"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
