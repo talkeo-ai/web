@@ -127,7 +127,6 @@ export function PracticeMock({ shown }: { shown: boolean }) {
           <NextButton
             done={done}
             onNext={() => setDone((count) => Math.min(count + 1, STEPS.length))}
-            onAgain={() => setDone(0)}
           />
         </Arrive>
       </div>
@@ -233,33 +232,35 @@ function Streak({ days, grown }: { days: number; grown: boolean }) {
 
 /**
  * The one button: it starts the class, then carries on with whatever is
- * next. Once everything is done it gives way to a line saying so.
+ * next. It stays once everything is done, offering more practice: finishing
+ * the class does not close anything. A short line beside it says the day is
+ * done. A longer sentence with a link to run the class again stood here and
+ * was too much (Joaquin, 20/nov).
  */
-function NextButton({
-  done,
-  onNext,
-  onAgain,
-}: {
-  done: number;
-  onNext: () => void;
-  /** Mock only: start the class over, to see it again. */
-  onAgain: () => void;
-}) {
+function NextButton({ done, onNext }: { done: number; onNext: () => void }) {
   const finished = done === STEPS.length;
-  const labels = ["Comenzar", "Continuar"] as const;
-  const label = done === 0 ? 0 : 1;
+  const labels = ["Comenzar", "Continuar", "Practicar más"] as const;
+  const label = finished ? 2 : done === 0 ? 0 : 1;
 
   return (
-    <div className="grid justify-items-end">
+    <div className="flex items-center justify-between gap-4">
+      <p
+        aria-hidden={!finished}
+        className={cn(
+          "text-foreground pl-1 text-[14px] font-[550] transition-[opacity,filter,translate] duration-500",
+          EASE,
+          finished ? "delay-200" : "translate-y-1 opacity-0 blur-[4px]",
+        )}
+      >
+        Listo por hoy
+      </p>
+      {/* Mock: after the last step it opens nothing yet. */}
       <button
         type="button"
-        inert={finished}
         onClick={onNext}
         className={cn(
           PRIMARY,
-          "group col-start-1 row-start-1 flex h-9 cursor-pointer items-center gap-1.5 pr-3 pl-3.5 text-[14px] transition-[background-color,scale,opacity,filter] duration-300 active:scale-[0.97]",
-          EASE,
-          finished && "scale-[0.98] opacity-0 blur-[4px]",
+          "group flex h-9 cursor-pointer items-center gap-1.5 pr-3 pl-3.5 text-[14px] transition-[background-color,scale] duration-200 active:scale-[0.97]",
         )}
       >
         <span className="grid">
@@ -279,25 +280,6 @@ function NextButton({
         </span>
         <ArrowRightIcon className="size-4 transition-[translate] duration-200 group-hover:translate-x-0.5" />
       </button>
-
-      <p
-        inert={!finished}
-        className={cn(
-          "text-text-secondary col-start-1 row-start-1 flex h-9 items-center gap-2 text-[14px] transition-[opacity,filter,translate] duration-500",
-          EASE,
-          finished ? "delay-200" : "translate-y-1 opacity-0 blur-[4px]",
-        )}
-      >
-        <span className="text-foreground font-[550]">Listo por hoy.</span>
-        Volvé mañana para seguir la racha.
-        <button
-          type="button"
-          onClick={onAgain}
-          className="hover:text-foreground cursor-pointer underline decoration-black/20 underline-offset-4 transition-colors duration-150 dark:decoration-white/25"
-        >
-          Repetir
-        </button>
-      </p>
     </div>
   );
 }
