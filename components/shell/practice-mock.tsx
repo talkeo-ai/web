@@ -62,15 +62,6 @@ const STEPS = [
   { Glyph: WordsGlyph, title: "Palabras de trabajo", note: null },
 ] as const;
 
-/** What is said beside the progress, by how many steps are done. */
-const CHEERS = [
-  "Cuatro pasos y listo",
-  "Buen arranque",
-  "Vas por la mitad",
-  "Te queda uno",
-  "Listo por hoy",
-] as const;
-
 /** Days practised in a row, before today. */
 const STREAK = 4;
 
@@ -298,46 +289,28 @@ function NextButton({
 
   return (
     <div className="flex items-center justify-between gap-4">
-      {/* How much of today is done, at the left of the button: one short
-          mark per step, of a fixed size so nothing here changes length, and
-          a line that says where they are in words a person would use
-          rather than a count. A bare count read as text from nowhere; a
-          line stretched to the button changed length with the button; a
-          line under the title was liked less than this place (Joaquin,
-          20/nov). */}
-      <div className="flex min-w-0 items-center gap-3 pl-1">
-        <span
-          role="img"
-          aria-label={`${done} de ${STEPS.length} hechos`}
-          className="flex shrink-0 gap-1"
-        >
-          {STEPS.map(({ title }, index) => (
-            <span
-              key={title}
-              className="relative h-1.5 w-5 overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.12]"
-            >
-              <span
-                className={cn(
-                  "absolute inset-0 origin-left rounded-full bg-[#22a6d6] transition-[scale] duration-500",
-                  EASE,
-                  // It counts how many are done, not which: it fills from
-                  // the left even when a step is done out of order.
-                  index >= done && "scale-x-0",
-                )}
-              />
-            </span>
-          ))}
-        </span>
-        <p
-          key={done}
-          className={cn(
-            "animate-[shell-arrive_420ms_cubic-bezier(0.2,0.8,0,1)_both] truncate text-[14px] leading-5",
-            finished ? "text-foreground font-[550]" : "text-text-secondary",
-          )}
-        >
-          {CHEERS[done]}
-        </p>
-      </div>
+      {/* How much of today is done, at the left of the button: the four
+          steps' own glyphs, small, grey until their step is done and in
+          colour once it is. No words: a count read as text from nowhere and
+          a phrase of encouragement was not liked either (Joaquin, 20/nov).
+          Fixed in size, so nothing here moves when the button's wording
+          changes. */}
+      <span
+        role="img"
+        aria-label={`${done} de ${STEPS.length} hechos`}
+        className="flex shrink-0 items-center gap-2.5 pl-1"
+      >
+        {STEPS.map(({ Glyph, title }, index) => (
+          <Glyph
+            key={title}
+            className={cn(
+              "size-[18px] transition-[opacity,filter,scale] duration-500",
+              EASE,
+              !steps[index] && "scale-90 opacity-30 grayscale",
+            )}
+          />
+        ))}
+      </span>
       {/* It names what it opens: the number the step carries in the list
           and the step's name. "Comenzar" alone did not say which one, and
           the button was as wide as its longest wording whatever it said
