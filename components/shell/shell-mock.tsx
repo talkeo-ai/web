@@ -45,7 +45,7 @@ const GEARS = [
 ] as const;
 
 export function ShellMock() {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   // Trying three settings icons side by side: a click on the row cycles them.
   const [gear, setGear] = useState(0);
   const Gear = GEARS[gear % GEARS.length];
