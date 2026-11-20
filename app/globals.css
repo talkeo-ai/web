@@ -774,6 +774,31 @@ body[data-scroll-locked] {
     opacity: 0;
   }
 }
+/* The status line under the orb: the orb's blue, with a lighter band that
+   crosses it slowly, so the line reads as something in progress. */
+.shell-status {
+  color: transparent;
+  background: linear-gradient(
+      100deg,
+      #2f7fb0 0%,
+      #2f7fb0 40%,
+      #8fd6ef 50%,
+      #2f7fb0 60%,
+      #2f7fb0 100%
+    )
+    0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: shell-sheen 2.6s linear infinite;
+}
+@keyframes shell-sheen {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -66% 0;
+  }
+}
 @keyframes shell-fade-out {
   to {
     opacity: 0;

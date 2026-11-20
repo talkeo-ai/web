@@ -1,6 +1,10 @@
 "use client";
 
-import { ViewTransition, useState } from "react";
+import { ViewTransition, useEffect, useState } from "react";
+
+import { MicIcon } from "./icons/generated/mic-icon";
+import { MicrophoneOffIcon } from "./icons/generated/microphone-off-icon";
+import { PhoneIcon } from "./icons/generated/phone-icon";
 
 import { BubbleIcon } from "./icons/generated/bubble-icon";
 import { ChartIcon } from "./icons/generated/chart-icon";
@@ -14,6 +18,7 @@ import { NavConversationalAISettingsIcon } from "./icons/generated/nav-conversat
 import { SettingsIcon } from "./icons/generated/settings-icon";
 
 import { OrbWidget } from "@/components/landing/orb-widget";
+import { Link } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 /**
@@ -46,6 +51,7 @@ const GEARS = [
 
 export function ShellMock() {
   const [open, setOpen] = useState(false);
+  const [muted, setMuted] = useState(false);
   // Trying three settings icons side by side: a click on the row cycles them.
   const [gear, setGear] = useState(0);
   const Gear = GEARS[gear % GEARS.length];
@@ -180,7 +186,7 @@ export function ShellMock() {
       <ViewTransition enter="shell-panel" default="none">
         <main className="bg-background relative m-1 ml-0 flex min-w-0 flex-1 flex-col items-center rounded-2xl">
           <ViewTransition name="talkeo-orb" share="shell-orb" default="none">
-            <div className="bg-surface-secondary border-border shadow-raised relative mt-24 size-28 overflow-hidden rounded-full border">
+            <div className="bg-surface-secondary border-border shadow-raised relative mt-32 size-14 shrink-0 overflow-hidden rounded-full border">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/logo.png"
@@ -192,9 +198,97 @@ export function ShellMock() {
               </div>
             </div>
           </ViewTransition>
+
+          <Status />
+
+          {/* The call's two controls, at the foot of the panel. Round, 48px,
+              with the same soft drop the reference uses. */}
+          <div className="mt-auto flex items-center gap-11 pb-6">
+            <button
+              type="button"
+              aria-label={muted ? "Activar micrófono" : "Silenciar micrófono"}
+              aria-pressed={muted}
+              onClick={() => setMuted((value) => !value)}
+              className={cn(
+                "flex size-12 cursor-pointer items-center justify-center rounded-full shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)] transition-[background-color,color,scale] duration-200 active:scale-95",
+                muted
+                  ? "bg-[#ff8a3e] text-white"
+                  : "bg-[#e3e3e3] text-[#5c5c5c] hover:bg-[#d8d8d8] dark:bg-white/10 dark:text-[#dcdcdc] dark:hover:bg-white/15",
+              )}
+            >
+              {/* Both glyphs stay mounted and cross-fade, so the change is
+                  never a swap. */}
+              <span className="relative size-5">
+                <MicIcon
+                  size={20}
+                  className={cn(
+                    "absolute inset-0 transition-opacity duration-200",
+                    muted && "opacity-0",
+                  )}
+                />
+                <MicrophoneOffIcon
+                  size={20}
+                  className={cn(
+                    "absolute inset-0 transition-opacity duration-200",
+                    !muted && "opacity-0",
+                  )}
+                />
+              </span>
+            </button>
+            <Link
+              href="/"
+              aria-label="Cortar"
+              className="flex size-12 items-center justify-center rounded-full bg-[#e0241b] text-white shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)] transition-[background-color,scale] duration-200 hover:bg-[#c81e16] active:scale-95"
+            >
+              <PhoneIcon size={20} className="rotate-[135deg]" />
+            </Link>
+          </div>
         </main>
       </ViewTransition>
     </div>
+  );
+}
+
+const STATES = [
+  "Conociéndote",
+  "Preparando tu clase",
+  "Eligiendo por dónde empezar",
+] as const;
+
+/**
+ * What Talkeo is doing, said under the orb. Placeholder states on a timer; the
+ * line fades out, changes, and fades back in, and a slow sheen runs across it
+ * while it stands.
+ */
+function Status() {
+  const [index, setIndex] = useState(0);
+  const [shown, setShown] = useState(true);
+
+  useEffect(() => {
+    let swap: ReturnType<typeof setTimeout>;
+    const tick = setInterval(() => {
+      setShown(false);
+      swap = setTimeout(() => {
+        setIndex((value) => (value + 1) % STATES.length);
+        setShown(true);
+      }, 260);
+    }, 3200);
+    return () => {
+      clearInterval(tick);
+      clearTimeout(swap);
+    };
+  }, []);
+
+  return (
+    <p
+      aria-live="polite"
+      className={cn(
+        "shell-status mt-6 text-[14px] leading-5 font-[450] transition-[opacity,translate] duration-250",
+        shown ? "opacity-100" : "translate-y-0.5 opacity-0",
+      )}
+    >
+      {STATES[index]}
+    </p>
   );
 }
 
