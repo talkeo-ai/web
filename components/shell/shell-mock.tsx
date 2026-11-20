@@ -32,6 +32,7 @@ import { VoiceGlow } from "@/components/onboarding/voice-glow";
 import { composerAction } from "@/lib/onboarding/outbox";
 
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
+import { PracticeMock } from "./practice-mock";
 import { cn } from "@/lib/utils";
 
 /**
@@ -50,11 +51,15 @@ import { cn } from "@/lib/utils";
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
 const ITEMS = [
-  { icon: NavHomeIcon, label: "Inicio", active: true },
-  { icon: BubbleThreeIcon, label: "Práctica" },
-  { icon: MapIcon, label: "Mapa" },
-  { icon: ChartIcon, label: "Progreso" },
+  { icon: NavHomeIcon, label: "Inicio", view: "home" },
+  { icon: BubbleThreeIcon, label: "Práctica", view: "practice" },
+  { icon: MapIcon, label: "Mapa", view: null },
+  { icon: ChartIcon, label: "Progreso", view: null },
 ] as const;
+
+/** The screens the panel can show. They are layers of one panel, all
+    mounted, so going from one to another is a fade and never a page load. */
+type View = "home" | "practice";
 
 const GEARS = [
   SettingsIcon,
@@ -64,6 +69,7 @@ const GEARS = [
 
 export function ShellMock() {
   const [open, setOpen] = useState(false);
+  const [view, setView] = useState<View>("home");
   const [muted, setMuted] = useState(false);
   const [mode, setMode] = useState<Mode>("voice");
   // The call and the mode are two things: the switch changes how a live call
@@ -182,13 +188,17 @@ export function ShellMock() {
           </div>
 
           <ul className="flex flex-col gap-1 px-3">
-            {ITEMS.map(({ icon: Icon, label, ...item }) => {
-              const active = "active" in item;
+            {ITEMS.map(({ icon: Icon, label, view: target }) => {
+              const active = target === view;
               return (
                 <li key={label}>
                   <a
                     href="#"
-                    onClick={(event) => event.preventDefault()}
+                    aria-current={active ? "page" : undefined}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      if (target) setView(target);
+                    }}
                     className={cn(
                       "flex h-8 items-center gap-2.5 overflow-hidden rounded-xl pr-1 pl-[9px] font-[450] whitespace-nowrap transition-colors duration-150",
                       active
@@ -198,7 +208,7 @@ export function ShellMock() {
                   >
                     <Icon
                       className={cn(
-                        "shrink-0",
+                        "shrink-0 transition-colors duration-150",
                         active ? "text-[#fcfcfc]" : "text-[#8c8c8c]",
                       )}
                     />
@@ -227,6 +237,14 @@ export function ShellMock() {
 
       <ViewTransition enter="shell-panel" default="none">
         <main className="bg-background relative m-1 ml-0 min-w-0 flex-1 overflow-hidden rounded-2xl">
+          <div
+            inert={view !== "home"}
+            className={cn(
+              "absolute inset-0 transition-[opacity,scale] duration-300",
+              EASE,
+              view !== "home" && "pointer-events-none scale-[0.985] opacity-0",
+            )}
+          >
           <Progress done={2} of={5} />
           <ModeSwitch mode={mode} onChange={changeMode} />
 
@@ -311,13 +329,32 @@ export function ShellMock() {
             )}
           >
             <ChatMock
-              shown={mode === "chat"}
+              shown={view === "home" && mode === "chat"}
               inCall={inCall}
               muted={muted}
               onMute={() => setMuted((value) => !value)}
               onHangUp={hangUp}
               ended={ended}
               onCall={startCall}
+            />
+          </div>
+          </div>
+
+          {/* The practice screen. It is the one layer that scrolls, as a page
+              would: the panel is its whole page. */}
+          <div
+            inert={view !== "practice"}
+            className={cn(
+              "absolute inset-0 overflow-y-auto [scrollbar-width:none] transition-opacity duration-300",
+              view !== "practice" && "pointer-events-none opacity-0",
+            )}
+          >
+            <PracticeMock
+              shown={view === "practice"}
+              onTalk={() => {
+                setView("home");
+                changeMode("voice");
+              }}
             />
           </div>
         </main>
