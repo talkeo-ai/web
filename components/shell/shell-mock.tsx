@@ -9,7 +9,7 @@ import { NavHomeIcon } from "./icons/generated/nav-home-icon";
 import { NavSidebarCollapseIcon } from "./icons/generated/nav-sidebar-collapse-icon";
 import { NavSidebarExpandIcon } from "./icons/generated/nav-sidebar-expand-icon";
 import { SearchIcon } from "./icons/generated/search-icon";
-import { SettingsIcon } from "./icons/generated/settings-icon";
+import { SettingsGearOneIcon } from "./icons/generated/settings-gear-one-icon";
 
 import { OrbWidget } from "@/components/landing/orb-widget";
 import { cn } from "@/lib/utils";
@@ -44,17 +44,17 @@ export function ShellMock() {
       data-slot="shell"
       className="relative flex h-dvh overflow-hidden bg-[#0a0a0a] text-[13px] leading-5"
     >
-      {/* The glow at the foot of the frame, in the accent. */}
+      {/* A faint light from the bottom-left corner, in the orb's blue. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-linear-to-t from-[#50d0e0]/40 via-[#3898c8]/20 to-transparent [mask-image:linear-gradient(90deg,black,transparent_40%)]"
+        className="pointer-events-none absolute bottom-0 left-0 h-80 w-[420px] bg-[radial-gradient(110%_90%_at_0%_100%,rgb(112_184_232/0.16),rgb(112_184_232/0.05)_45%,transparent_70%)]"
       />
 
       <ViewTransition enter="shell-nav" default="none">
         <nav
           data-open={open}
           className={cn(
-            "relative flex shrink-0 flex-col overflow-hidden pt-3.5 transition-[width] duration-250",
+            "relative flex shrink-0 flex-col overflow-hidden pt-4 transition-[width] duration-250",
             EASE,
             open ? "w-[220px]" : "w-[60px]",
           )}
@@ -77,14 +77,14 @@ export function ShellMock() {
             </button>
           </div>
 
-          <div className="mt-3 mb-3 px-3">
+          <div className="mt-4 mb-2 px-3">
             <div className="flex h-8 items-center gap-2.5 overflow-hidden rounded-xl bg-white/[0.08] px-[9px] whitespace-nowrap text-[#a6a6a6]">
               <SearchIcon className="shrink-0" />
               <Label open={open}>Buscar</Label>
             </div>
           </div>
 
-          <ul className="flex flex-col gap-0.5 px-3">
+          <ul className="flex flex-col gap-1 px-3">
             {ITEMS.map(({ icon: Icon, label, ...item }) => {
               const active = "active" in item;
               return (
@@ -112,13 +112,13 @@ export function ShellMock() {
             })}
           </ul>
 
-          <div className="mt-auto px-3 pb-4">
+          <div className="mt-auto px-3 pb-5">
             <a
               href="#"
               onClick={(event) => event.preventDefault()}
               className="flex h-8 items-center gap-2.5 overflow-hidden rounded-xl pr-1 pl-[9px] font-[450] whitespace-nowrap text-[#dcdcdc] hover:bg-white/5"
             >
-              <SettingsIcon className="shrink-0 text-[#8c8c8c]" />
+              <SettingsGearOneIcon className="shrink-0 text-[#8c8c8c]" />
               <Label open={open}>Configuración</Label>
             </a>
           </div>
