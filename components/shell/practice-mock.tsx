@@ -287,49 +287,47 @@ function NextButton({
 
   return (
     <div className="flex items-center justify-between gap-4">
-      {/* How much of today is done: one mark per step, filling as they go,
-          and the count in words. Finished, the count gives way to a line
-          saying so. */}
-      <div className="flex items-center gap-3 pl-1">
-        <span aria-hidden className="flex gap-1">
-          {STEPS.map(({ title }, index) => (
-            <span
-              key={title}
-              className="relative h-1.5 w-5 overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.12]"
-            >
-              <span
-                className={cn(
-                  "absolute inset-0 origin-left rounded-full bg-[#22a6d6] transition-[scale] duration-500",
-                  EASE,
-                  index >= done && "scale-x-0",
-                )}
-              />
-            </span>
-          ))}
+      {/* How much of today is done, as one thing: a ring that closes and
+          the count beside it, the way the home screen's pill says its own
+          progress. Four separate marks with a sentence after them read as
+          two things, and the sentence as coming from nowhere (Joaquin,
+          20/nov). Finishing is said by the ring closing, the streak and the
+          confetti; no extra line. */}
+      <p
+        aria-label={`${done} de ${STEPS.length} hechos`}
+        className="text-text-secondary flex items-center gap-2 pl-1 text-[13px] font-[500] tabular-nums"
+      >
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden className="size-5">
+          <circle
+            cx="10"
+            cy="10"
+            r="7"
+            strokeWidth="2.5"
+            className="stroke-black/[0.08] dark:stroke-white/[0.14]"
+          />
+          <circle
+            cx="10"
+            cy="10"
+            r="7"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            stroke="#22a6d6"
+            pathLength={1}
+            strokeDasharray={1}
+            strokeDashoffset={1 - done / STEPS.length}
+            transform="rotate(-90 10 10)"
+            className={cn(
+              "transition-[stroke-dashoffset,opacity] duration-500",
+              EASE,
+              // A round cap would show as a dot on an empty ring.
+              done === 0 && "opacity-0",
+            )}
+          />
+        </svg>
+        <span aria-hidden>
+          {done} de {STEPS.length}
         </span>
-        <p className="grid text-[14px] leading-5">
-          <span
-            aria-hidden={finished}
-            className={cn(
-              "text-text-secondary col-start-1 row-start-1 tabular-nums transition-[opacity,filter] duration-300",
-              EASE,
-              finished && "opacity-0 blur-[3px]",
-            )}
-          >
-            {Math.min(done, STEPS.length - 1)} de {STEPS.length}
-          </span>
-          <span
-            aria-hidden={!finished}
-            className={cn(
-              "text-foreground col-start-1 row-start-1 font-[550] whitespace-nowrap transition-[opacity,filter] duration-300",
-              EASE,
-              finished ? "delay-150" : "opacity-0 blur-[3px]",
-            )}
-          >
-            Listo por hoy
-          </span>
-        </p>
-      </div>
+      </p>
       {/* It names what it opens: the number the step carries in the list
           and the step's name. "Comenzar" alone did not say which one, and
           the button was as wide as its longest wording whatever it said
