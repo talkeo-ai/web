@@ -28,9 +28,13 @@ import { cn } from "@/lib/utils";
  * That read as "pick one" rather than "this, then these", and a phone would
  * need the column anyway (Joaquin, 20/nov).
  *
- * There is one button, under the list, and it always does what comes next:
- * the list says where they are (done, now, later) and the button moves them
- * on. The button used to live in the first card, which made that card the
+ * There is one button, under the list at its right edge, and it always does
+ * what comes next: the list says where they are and the button moves them on.
+ * A done step keeps its colour and its ink and only trades its number for a
+ * tick: greyed out it looked disabled, and like a penalty for having done it.
+ * The step that is next is not raised either, a heavier shadow on it looked
+ * out of place; its number is in full ink and the button is right under it
+ * (Joaquin, 20/nov). The button used to live in the first card, which made that card the
  * only one that could be started. The rows themselves are not pressed.
  *
  * Mock: pressing the button marks the step as done instead of opening it.
@@ -94,29 +98,12 @@ export function PracticeMock({ shown }: { shown: boolean }) {
                   aria-current={state === "now" ? "step" : undefined}
                   className={cn(
                     SURFACE,
-                    "flex min-h-16 items-center gap-4 px-5 py-4 transition-[box-shadow] duration-400",
-                    EASE,
-                    // What is done now stands a little higher than the rest.
-                    state === "now" &&
-                      "shadow-[0_0_0_1px_rgb(0_0_0/0.09),0_2px_6px_rgb(0_0_0/0.05),0_16px_32px_-14px_rgb(0_0_0/0.22)]",
+                    "flex min-h-16 items-center gap-4 px-5 py-4",
                   )}
                 >
-                  <Glyph
-                    className={cn(
-                      "transition-[opacity,filter] duration-400",
-                      EASE,
-                      state === "done" && "opacity-45 saturate-50",
-                    )}
-                  />
+                  <Glyph />
                   <div className="min-w-0 flex-1">
-                    <h2
-                      className={cn(
-                        "truncate text-[15px] leading-[22px] font-[550] transition-colors duration-400",
-                        state === "done"
-                          ? "text-text-secondary"
-                          : "text-foreground",
-                      )}
-                    >
+                    <h2 className="text-foreground truncate text-[15px] leading-[22px] font-[550]">
                       {title}
                     </h2>
                     {note ? (
@@ -125,7 +112,11 @@ export function PracticeMock({ shown }: { shown: boolean }) {
                       </p>
                     ) : null}
                   </div>
-                  <Place number={index + 1} done={state === "done"} />
+                  <Place
+                    number={index + 1}
+                    done={state === "done"}
+                    now={state === "now"}
+                  />
                 </div>
               </Arrive>
             );
@@ -149,14 +140,24 @@ export function PracticeMock({ shown }: { shown: boolean }) {
  * done, then a tick. Both are mounted; one goes out of focus as the other
  * comes in, and the tick is drawn as it does.
  */
-function Place({ number, done }: { number: number; done: boolean }) {
+function Place({
+  number,
+  done,
+  now,
+}: {
+  number: number;
+  done: boolean;
+  /** The step that is next: its number is in full ink. */
+  now: boolean;
+}) {
   return (
     <span className="relative flex size-6 shrink-0 items-center justify-center">
       <span
         aria-hidden={done}
         className={cn(
-          "text-text-secondary/70 text-[13px] font-[500] tabular-nums transition-[opacity,scale,filter] duration-300",
+          "text-[13px] font-[500] tabular-nums transition-[opacity,scale,filter,color] duration-300",
           EASE,
+          now ? "text-foreground" : "text-text-secondary/70",
           done && "scale-75 opacity-0 blur-[3px]",
         )}
       >
@@ -169,7 +170,7 @@ function Place({ number, done }: { number: number; done: boolean }) {
         aria-label="Hecho"
         aria-hidden={!done}
         className={cn(
-          "absolute inset-0 size-6 transition-[opacity,scale] duration-400",
+          "absolute inset-0.5 size-5 transition-[opacity,scale] duration-400",
           EASE,
           !done && "scale-50 opacity-0",
         )}
@@ -249,14 +250,14 @@ function NextButton({
   const label = done === 0 ? 0 : 1;
 
   return (
-    <div className="grid">
+    <div className="grid justify-items-end">
       <button
         type="button"
         inert={finished}
         onClick={onNext}
         className={cn(
           PRIMARY,
-          "group col-start-1 row-start-1 flex h-11 w-full cursor-pointer items-center justify-center gap-1.5 text-[15px] transition-[background-color,scale,opacity,filter] duration-300 active:scale-[0.985]",
+          "group col-start-1 row-start-1 flex h-9 cursor-pointer items-center gap-1.5 pr-3 pl-3.5 text-[14px] transition-[background-color,scale,opacity,filter] duration-300 active:scale-[0.97]",
           EASE,
           finished && "scale-[0.98] opacity-0 blur-[4px]",
         )}
@@ -282,7 +283,7 @@ function NextButton({
       <p
         inert={!finished}
         className={cn(
-          "text-text-secondary col-start-1 row-start-1 flex h-11 items-center justify-center gap-2 text-[14px] transition-[opacity,filter,translate] duration-500",
+          "text-text-secondary col-start-1 row-start-1 flex h-9 items-center gap-2 text-[14px] transition-[opacity,filter,translate] duration-500",
           EASE,
           finished ? "delay-200" : "translate-y-1 opacity-0 blur-[4px]",
         )}
