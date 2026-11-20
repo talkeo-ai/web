@@ -1,5 +1,8 @@
-import type { ReactNode } from "react";
+"use client";
 
+import { useSyncExternalStore, type ReactNode } from "react";
+
+import { prefersReducedMotion, subscribeReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /**
@@ -58,20 +61,75 @@ export function VoiceGlyph(props: Props) {
   );
 }
 
-/** The streak: a flame, flickering. */
+/* The flame's outline at rest, with its tip leaning left and reaching up,
+   and with its tip leaning right and sinking. All three are the same seven
+   curves, so one can flow into the next: the base and the belly hardly move,
+   the tip and the lick on the left side do. */
+const FLAME = {
+  rest: "M12 2.5C12.8 6 16.5 8 17.8 11.5C19.6 16.5 16.8 21.5 12 21.5C7.2 21.5 4.4 16.9 6.1 12.4C6.6 11 7.4 10.2 8 9.4C8.4 10.8 9 11.6 9.9 12C9.4 8.6 10.2 5.2 12 2.5Z",
+  left: "M11 1.8C12.4 5.6 16.9 8.2 18 11.8C19.5 16.6 16.8 21.5 12 21.5C7.2 21.5 4.6 16.7 6 12.2C6.4 10.8 7 9.8 7.5 8.9C8.1 10.4 8.8 11.4 9.7 11.9C8.9 8.4 9.4 4.6 11 1.8Z",
+  right:
+    "M13 3.2C13.3 6.4 16.2 8.2 17.5 11.4C19.5 16.4 16.8 21.5 12 21.5C7.2 21.5 4.3 17 6.3 12.6C6.9 11.3 7.8 10.6 8.5 9.9C8.7 11.2 9.3 11.9 10.2 12.2C10 9 11 5.6 13 3.2Z",
+};
+const CORE = {
+  rest: "M12 21.5C9.8 21.5 8.4 19.9 8.4 18C8.4 16 10.4 14.8 12 12.4C13.6 14.8 15.6 16 15.6 18C15.6 19.9 14.2 21.5 12 21.5Z",
+  left: "M12 21.5C9.8 21.5 8.4 19.9 8.4 18C8.4 16 10 14.4 11.4 11.6C13.4 14.6 15.6 16 15.6 18C15.6 19.9 14.2 21.5 12 21.5Z",
+  right:
+    "M12 21.5C9.8 21.5 8.4 19.9 8.4 18C8.4 16 10.9 15.2 12.7 13.2C13.9 15.2 15.6 16.2 15.6 18C15.6 19.9 14.2 21.5 12 21.5Z",
+};
+/** Slow out of each pose and slow into the next. */
+const FLOW = "0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1";
+
+function readReducedMotion() {
+  return prefersReducedMotion();
+}
+function readReducedMotionOnServer() {
+  return false;
+}
+
+/**
+ * The streak: a flame, burning. Its outline is redrawn from pose to pose
+ * rather than the whole shape being tilted and squashed, which moved the base
+ * with the tip and read as a sticker wobbling (Joaquin, 20/nov). The core
+ * runs the same poses faster and out of step with the outline.
+ *
+ * The motion is in the drawing itself, which the stylesheet's reduced-motion
+ * rule cannot reach, so it is left out here when that is asked for.
+ */
 export function FlameGlyph(props: Props) {
+  const still = useSyncExternalStore(
+    subscribeReducedMotion,
+    readReducedMotion,
+    readReducedMotionOnServer,
+  );
   return (
     <Glyph {...props}>
-      <path
-        d="M12.4 2c.5 3.1 2.2 4.6 3.7 6.4 1.5 1.7 2.7 3.6 2.7 6.2a6.8 6.8 0 0 1-13.6 0c0-1.9.7-3.5 1.9-4.8.3 1.4.9 2.3 1.9 2.8C8.600 8.800 9.800 5 12.400 2z"
-        fill="#ff7a1a"
-        className="origin-bottom animate-[shell-flame_1.9s_ease-in-out_infinite] [transform-box:fill-box]"
-      />
-      <path
-        d="M12 21.400a3.300 3.300 0 0 1-3.300-3.300c0-1.800 1.500-2.900 3.300-5.100 1.800 2.200 3.300 3.300 3.300 5.100a3.300 3.300 0 0 1-3.300 3.300z"
-        fill="#ffc94a"
-        className="origin-bottom animate-[shell-flame_1.3s_ease-in-out_infinite_reverse] [transform-box:fill-box]"
-      />
+      <path d={FLAME.rest} fill="#ff7a1a">
+        {still ? null : (
+          <animate
+            attributeName="d"
+            dur="2.6s"
+            repeatCount="indefinite"
+            calcMode="spline"
+            keyTimes="0;0.24;0.5;0.72;1"
+            keySplines={FLOW}
+            values={`${FLAME.rest};${FLAME.left};${FLAME.rest};${FLAME.right};${FLAME.rest}`}
+          />
+        )}
+      </path>
+      <path d={CORE.rest} fill="#ffc94a">
+        {still ? null : (
+          <animate
+            attributeName="d"
+            dur="1.7s"
+            repeatCount="indefinite"
+            calcMode="spline"
+            keyTimes="0;0.3;0.52;0.8;1"
+            keySplines={FLOW}
+            values={`${CORE.rest};${CORE.right};${CORE.rest};${CORE.left};${CORE.rest}`}
+          />
+        )}
+      </path>
     </Glyph>
   );
 }

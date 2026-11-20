@@ -92,11 +92,10 @@ export function PracticeMock({
               week's days stood here and was more than the title needed. */}
           <p
             aria-label={`Racha de ${STREAK} días`}
-            title={`Racha de ${STREAK} días`}
-            className="text-foreground flex items-center gap-1 text-[17px] leading-6 font-[550] tabular-nums"
+            className="text-foreground flex h-8 items-center gap-1.5 rounded-[12px] pr-3 pl-2 text-[14px] font-[500] shadow-[0_0_0_1px_rgb(0_0_0/0.07),0_1px_2px_rgb(0_0_0/0.04)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.12)]"
           >
-            <FlameGlyph className="size-6" />
-            {STREAK}
+            <FlameGlyph className="size-5" />
+            {STREAK} días de racha
           </p>
         </Arrive>
 
