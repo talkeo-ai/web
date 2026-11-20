@@ -791,6 +791,11 @@ body[data-scroll-locked] {
   background-clip: text;
   animation: shell-sheen 2.6s linear infinite;
 }
+@keyframes shell-step {
+  50% {
+    opacity: 0.35;
+  }
+}
 @keyframes shell-sheen {
   from {
     background-position: 100% 0;

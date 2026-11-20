@@ -225,6 +225,7 @@ export function ShellMock() {
 
       <ViewTransition enter="shell-panel" default="none">
         <main className="bg-background relative m-1 ml-0 min-w-0 flex-1 overflow-hidden rounded-2xl">
+          <Progress done={2} of={5} />
           <ModeSwitch mode={mode} onChange={changeMode} />
 
           {/* Voice and chat are two layers of the same panel, both mounted:
@@ -693,6 +694,41 @@ function ComposerButton({
     >
       {children}
     </button>
+  );
+}
+
+/**
+ * How much of the onboarding is behind them, at the top left, on the switch's
+ * own centre line. Segments rather than a percentage: the steps are few and
+ * countable, and a count is what "how much is left" means here. Placeholder
+ * numbers; the last filled segment is the one in progress and breathes.
+ */
+function Progress({ done, of }: { done: number; of: number }) {
+  return (
+    <div
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={of}
+      aria-valuenow={done}
+      aria-label="Progreso"
+      className="absolute top-4 left-5 z-10 flex h-[42px] items-center gap-3"
+    >
+      <div className="flex items-center gap-1">
+        {Array.from({ length: of }, (_, index) => (
+          <span
+            key={index}
+            className={cn(
+              "h-1.5 w-6 rounded-full",
+              index < done ? "bg-foreground" : "bg-black/10 dark:bg-white/15",
+              index === done - 1 && "animate-[shell-step_2.4s_ease-in-out_infinite]",
+            )}
+          />
+        ))}
+      </div>
+      <span className="text-text-secondary text-[12px] font-[450] tabular-nums">
+        {done} de {of}
+      </span>
+    </div>
   );
 }
 
