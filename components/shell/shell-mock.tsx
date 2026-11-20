@@ -858,52 +858,31 @@ function Progress({ done, of }: { done: number; of: number }) {
                 style={{ height: (done - 1) * ROW }}
               />
             </li>
-            {/* One line per step, and only the one they are on says more: a
-                second line on all five made the card a block of small grey
-                text (Joaquin, 20/nov). Every row starts the same, so the
-                marks stay one row apart and the current one simply runs
-                longer underneath. */}
-            {STEPS.map(([step, note], index) => {
+            {/* One line per step, and the line itself says what the step is:
+                a short name with a grey line under it was two things to read
+                where one does (Joaquin, 20/nov). */}
+            {STEPS.map((step, index) => {
               const state =
                 index < done - 1 ? "done" : index === done - 1 ? "now" : "next";
               return (
                 <li
                   key={step}
                   style={{
-                    minHeight: ROW,
+                    height: ROW,
                     transitionDelay: open ? `${90 + index * 45}ms` : "0ms",
                   }}
                   className={cn(
-                    "relative flex items-start gap-2.5 pr-4 pl-3 whitespace-nowrap transition-[opacity,translate] duration-300",
+                    "relative flex items-center gap-2.5 pr-4 pl-3 text-[13px] whitespace-nowrap transition-[opacity,translate] duration-300",
                     open ? "opacity-100" : "-translate-y-1 opacity-0",
+                    state === "now"
+                      ? "text-foreground font-[500]"
+                      : state === "done"
+                        ? "text-foreground/60"
+                        : "text-text-secondary",
                   )}
                 >
-                  <span
-                    className="flex shrink-0 items-center"
-                    style={{ height: ROW }}
-                  >
-                    <StepMark state={state} />
-                  </span>
-                  <span className="relative flex min-w-0 flex-1 flex-col">
-                    <span
-                      style={{ height: ROW }}
-                      className={cn(
-                        "flex items-center text-[13px]",
-                        state === "now"
-                          ? "text-foreground font-[500]"
-                          : state === "done"
-                            ? "text-foreground/60"
-                            : "text-text-secondary",
-                      )}
-                    >
-                      {step}
-                    </span>
-                    {state === "now" ? (
-                      <span className="text-text-secondary -mt-1.5 pb-2 text-[12px] leading-4">
-                        {note}
-                      </span>
-                    ) : null}
-                  </span>
+                  <StepMark state={state} />
+                  {step}
                 </li>
               );
             })}
@@ -916,11 +895,11 @@ function Progress({ done, of }: { done: number; of: number }) {
 
 /** Placeholder steps; the second is the one in progress. */
 const STEPS = [
-  ["Tu nombre", "Cómo te llamamos"],
-  ["Conociéndote", "Para qué querés el inglés"],
-  ["Tu nivel", "Unas preguntas cortas"],
-  ["Tu primera clase", "Armada con lo que contaste"],
-  ["Guardá tu progreso", "Con tu mail"],
+  "Cómo te llamás",
+  "Para qué querés el inglés",
+  "Cuánto inglés sabés hoy",
+  "Tu primera clase a medida",
+  "Guardá tu progreso",
 ] as const;
 
 const OPEN_WIDTH = 240;
