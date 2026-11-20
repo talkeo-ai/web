@@ -62,6 +62,8 @@ export function ShellMock() {
   const [open, setOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const [mode, setMode] = useState<Mode>("voice");
+  // One microphone for the call, whichever mode shows it.
+  const mic = useMicMeter(!muted);
   // Trying three settings icons side by side: a click on the row cycles them.
   const [gear, setGear] = useState(0);
   const Gear = GEARS[gear % GEARS.length];
@@ -226,7 +228,13 @@ export function ShellMock() {
 
           {/* The call's two controls, at the foot of the panel. Round, 48px,
               with the same soft drop the reference uses. */}
-          <div className="mt-auto flex items-center gap-11 pb-6">
+          {/* The same glow as chat, rising from the panel's own foot: the box
+              hangs 24px below it, which is where the glow cuts itself, so the
+              panel's edge does what the field does in chat. */}
+          <div className="absolute inset-x-0 -bottom-6 mx-auto h-0 w-full max-w-[640px]">
+            <CallGlow shown={mode === "voice"} mic={mic} />
+          </div>
+          <div className="relative z-10 mt-auto flex items-center gap-11 pb-6">
             <button
               type="button"
               aria-label={muted ? "Activar micrófono" : "Silenciar micrófono"}
@@ -278,6 +286,7 @@ export function ShellMock() {
           >
             <ChatMock
               live={mode === "chat"}
+              mic={mic}
               muted={muted}
               onMute={() => setMuted((value) => !value)}
             />
@@ -412,21 +421,21 @@ function ModeSwitch({
  * Chat mode, as a placeholder: one card for the call that came before, and the
  * field at the foot. The column is the width of a comfortable line, centred.
  */
-function ChatMock({
-  live,
-  muted,
-  onMute,
+/**
+ * The call's glow, fed their microphone so it can be seen moving. One per
+ * mode, each shown only while its mode is up, so changing mode is the glow
+ * going down in one place and coming up in the other.
+ */
+function CallGlow({
+  shown,
+  mic,
 }: {
-  /** Chat is on screen. The call is live either way: the switch only changes
-      how it is shown, it does not hang up. */
-  live: boolean;
-  muted: boolean;
-  onMute: () => void;
+  shown: boolean;
+  mic: AnalyserNode | null;
 }) {
-  const mic = useMicMeter(live && !muted);
-  // Read through a ref-free closure each frame, the way the glow expects
-  // Talkeo's meter: for now the mic is drawn in Talkeo's blue, because their
-  // own silver does not show on a white panel.
+  // Read each frame, the way the glow expects Talkeo's meter: for now the mic
+  // is drawn in Talkeo's colour, because their own silver does not show on a
+  // white panel.
   const micAsVoice = () => mic;
   // The theme is a class the bootstrap script writes on <html>, so it is read
   // from there and followed if it changes; the server renders as light.
@@ -436,6 +445,31 @@ function ChatMock({
     () => false,
   );
 
+  return (
+    <VoiceGlow
+      shown={shown}
+      talking={mic !== null}
+      talkingAloud={mic !== null}
+      micMeter={null}
+      talkeoMeter={micAsVoice}
+      talkeoColor={dark ? undefined : GLOW_ON_WHITE}
+    />
+  );
+}
+
+function ChatMock({
+  live,
+  mic,
+  muted,
+  onMute,
+}: {
+  /** Chat is on screen. The call is live either way: the switch only changes
+      how it is shown, it does not hang up. */
+  live: boolean;
+  mic: AnalyserNode | null;
+  muted: boolean;
+  onMute: () => void;
+}) {
   return (
     <div className="flex w-full max-w-[640px] flex-1 flex-col pt-20 pb-4">
       <p className="text-text-secondary text-center text-[12px]">18:29</p>
@@ -457,14 +491,7 @@ function ChatMock({
           is talking, and the field's own row carries mute and hang up. Fed
           their microphone here, so it can be seen moving. */}
       <div className="relative mt-auto">
-        <VoiceGlow
-          shown={live}
-          talking={mic !== null}
-          talkingAloud={mic !== null}
-          micMeter={null}
-          talkeoMeter={micAsVoice}
-          talkeoColor={dark ? undefined : GLOW_ON_WHITE}
-        />
+        <CallGlow shown={live} mic={mic} />
       <div className="border-border bg-background focus-within:border-border-strong relative z-10 flex flex-col gap-2 rounded-2xl border p-2 pt-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
         <textarea
           rows={2}
