@@ -760,8 +760,8 @@ function Progress({ done, of }: { done: number; of: number }) {
         "absolute top-4 left-4 z-20 overflow-hidden rounded-[21px] bg-(--card) transition-[width,box-shadow] duration-400 [--card:#f2f2f2] dark:[--card:#262626]",
         EASE,
         open
-          ? "shadow-[0_14px_36px_-14px_rgb(0_0_0/0.22),0_2px_6px_rgb(0_0_0/0.05)]"
-          : "shadow-[0_0_0_0_rgb(0_0_0/0)]",
+          ? "shadow-[0_18px_44px_-12px_rgb(0_0_0/0.26),0_3px_8px_rgb(0_0_0/0.07),0_0_0_1px_rgb(0_0_0/0.08)] dark:shadow-[0_18px_44px_-12px_rgb(0_0_0/0.6),0_3px_8px_rgb(0_0_0/0.3),0_0_0_1px_rgb(255_255_255/0.1)]"
+          : "shadow-[0_0_0_0_rgb(0_0_0/0),0_0_0_0_rgb(0_0_0/0),0_0_0_0_rgb(0_0_0/0)]",
       )}
     >
     <button
@@ -823,7 +823,7 @@ function Progress({ done, of }: { done: number; of: number }) {
           steps outweighed the header above it (Joaquin, 20/nov). */}
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-x-1 top-1 h-[34px] rounded-[17px] bg-black/[0.055] opacity-0 transition-opacity duration-200 peer-hover:opacity-100 peer-focus-visible:opacity-100 dark:bg-white/[0.08]"
+        className="pointer-events-none absolute inset-x-1 top-1 h-[34px] rounded-[17px] bg-black/[0.03] opacity-0 transition-opacity duration-200 peer-hover:opacity-100 peer-focus-visible:opacity-100 dark:bg-white/[0.05]"
       />
 
       {/* The steps. The row's height opens with the card; each line then
@@ -841,6 +841,23 @@ function Progress({ done, of }: { done: number; of: number }) {
               and what is left. A line joining them, and a highlighted row,
               were both tried and both read as unpolished (Joaquin, 20/nov). */}
           <ol className="relative pb-2">
+            {/* One unbroken line from the first mark to the last: grey for
+                the whole way, cyan for the part walked, drawn downward as
+                the card opens. The marks are filled, so it passes behind. */}
+            <li
+              aria-hidden
+              className="absolute left-[21px] w-0.5 rounded-full bg-black/[0.1] dark:bg-white/[0.14]"
+              style={{ top: ROW / 2, bottom: 8 + ROW / 2 }}
+            >
+              <span
+                className={cn(
+                  "absolute inset-x-0 top-0 origin-top rounded-full bg-[#22a6d6] transition-[scale] duration-500",
+                  EASE,
+                  open ? "scale-y-100 delay-200" : "scale-y-0",
+                )}
+                style={{ height: `${((done - 1) / (of - 1)) * 100}%` }}
+              />
+            </li>
             {STEPS.map(([step, note], index) => {
               const state =
                 index < done - 1 ? "done" : index === done - 1 ? "now" : "next";
@@ -913,24 +930,15 @@ function StepMark({ state }: { state: "done" | "now" | "next" }) {
   return (
     <svg
       viewBox="0 0 20 20"
-      className="relative size-5 shrink-0 fill-none"
+      className="relative size-5 shrink-0 fill-(--card)"
       aria-hidden
     >
       {state === "done" ? (
-        <>
-          <circle cx="10" cy="10" r="7" fill="#22a6d6" />
-          <path
-            d="M6.9 10.2l2.1 2.1 4.1-4.4"
-            fill="none"
-            stroke="white"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </>
+        // A plain dot on the line: the cyan already says it is behind them,
+        // and a tick in each one was noise (Joaquin, 20/nov).
+        <circle cx="10" cy="10" r="4.5" fill="#22a6d6" />
       ) : state === "now" ? (
         <>
-          <circle cx="10" cy="10" r="9.5" fill="#22a6d6" opacity="0.16" />
           <circle
             cx="10"
             cy="10"
@@ -941,14 +949,12 @@ function StepMark({ state }: { state: "done" | "now" | "next" }) {
           <circle cx="10" cy="10" r="2.5" fill="#22a6d6" />
         </>
       ) : (
-        // The same size as the other two, so the column is one clean row of
-        // equal circles and only their fill changes.
         <circle
           cx="10"
           cy="10"
-          r="6.25"
+          r="3.75"
           strokeWidth="1.5"
-          className="stroke-black/[0.16] dark:stroke-white/20"
+          className="stroke-[#c9c9c9] dark:stroke-[#5a5a5a]"
         />
       )}
     </svg>
