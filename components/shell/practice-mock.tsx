@@ -144,7 +144,7 @@ export function PracticeMock({ shown }: { shown: boolean }) {
 
         <Arrive shown={shown} order={1 + STEPS.length} className="mt-5">
           <NextButton
-            done={done}
+            steps={steps}
             next={next}
             onNext={() => {
               if (next !== -1) complete(next);
@@ -263,15 +263,17 @@ function Streak({ days, grown }: { days: number; grown: boolean }) {
  * was too much (Joaquin, 20/nov).
  */
 function NextButton({
-  done,
+  steps,
   next,
   onNext,
 }: {
-  done: number;
+  /** Which steps are done, by their place in the list. */
+  steps: readonly boolean[];
   /** The step the button opens, or -1 once they are all done. */
   next: number;
   onNext: () => void;
 }) {
+  const done = steps.filter(Boolean).length;
   const finished = done === STEPS.length;
   // The button is as wide as what it says. The width is measured rather
   // than left to the layout so that it can move from one to the next.
@@ -286,11 +288,36 @@ function NextButton({
   }, []);
 
   return (
-    <div className="flex items-center justify-end gap-4">
-      {/* Nothing stands at the left of the button. A row of marks with a
-          count, and then a ring with a count, both stood here to say how
-          much of today is done; neither convinced, and the ticks in the
-          list already say it (Joaquin, 20/nov; the ring is in 1ff3e62). */}
+    <div className="flex items-center gap-5">
+      {/* How much of today is done: one mark per step, filling as they go,
+          stretched from the list's left edge to the button. Short marks
+          with a count, and then a ring with a count, stood at the left and
+          read as something added to fill the space; with nothing there the
+          screen did not feel like progress (Joaquin, 20/nov). Taking the
+          whole row, the marks and the button are one line: how far, and
+          what is next. */}
+      <span
+        role="img"
+        aria-label={`${done} de ${STEPS.length} hechos`}
+        className="flex min-w-0 flex-1 gap-1.5 pl-1"
+      >
+        {STEPS.map(({ title }, index) => (
+          <span
+            key={title}
+            className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-black/[0.07] dark:bg-white/[0.12]"
+          >
+            <span
+              className={cn(
+                "absolute inset-0 origin-left rounded-full bg-[#22a6d6] transition-[scale] duration-500",
+                EASE,
+                // It counts how many are done, not which: it fills from the
+                // left even when a step is done out of order.
+                index >= done && "scale-x-0",
+              )}
+            />
+          </span>
+        ))}
+      </span>
       {/* It names what it opens: the number the step carries in the list
           and the step's name. "Comenzar" alone did not say which one, and
           the button was as wide as its longest wording whatever it said
