@@ -48,14 +48,7 @@ const NEXT = [
 /** Days practised in a row. */
 const STREAK = 4;
 
-export function PracticeMock({
-  shown,
-  onTalk,
-}: {
-  shown: boolean;
-  /** Start the conversation with Talkeo. */
-  onTalk: () => void;
-}) {
+export function PracticeMock({ shown }: { shown: boolean }) {
   return (
     <div className="relative min-h-full">
       <div className="relative mx-auto flex w-full max-w-[640px] flex-col px-6 pt-[max(72px,13vh)] pb-28">
@@ -88,9 +81,12 @@ export function PracticeMock({
                   Unos minutos hablando con Talkeo
                 </p>
               </div>
+              {/* It opens nothing yet. It used to start the call on the home
+                  screen, which is Talkeo the assistant; the conversation of
+                  a class is a different agent, for role play and the like
+                  (Joaquin, 20/nov). */}
               <button
                 type="button"
-                onClick={onTalk}
                 className={cn(
                   PRIMARY,
                   "group flex h-9 shrink-0 cursor-pointer items-center gap-1.5 pr-3 pl-3.5 text-[14px] transition-[background-color,scale] duration-200 active:scale-[0.97]",

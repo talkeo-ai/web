@@ -353,13 +353,7 @@ export function ShellMock() {
               view !== "practice" && "pointer-events-none opacity-0",
             )}
           >
-            <PracticeMock
-              shown={view === "practice"}
-              onTalk={() => {
-                setView("home");
-                changeMode("voice");
-              }}
-            />
+            <PracticeMock shown={view === "practice"} />
           </div>
           <AskBar
             shown={view === "practice" && !assistant.open}
