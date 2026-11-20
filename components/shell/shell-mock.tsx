@@ -69,13 +69,27 @@ export function ShellMock() {
   // it lands in the chat, where the thread says the call ended. The voice
   // screen only exists during a call, so going to it starts one.
   const [inCall, setInCall] = useState(true);
+  // Which call this is. The status under the orb is keyed on it, so every
+  // call opens on "starting" again. And once one has ended, the thread keeps
+  // saying so, including through the calls that come after.
+  const [call, setCall] = useState(1);
+  const [ended, setEnded] = useState(false);
   const hangUp = () => {
     setInCall(false);
+    setEnded(true);
     setMuted(false);
     setMode("chat");
   };
+  // Two ways in. From the field's own button the call starts where they are,
+  // in the chat. From the switch, going to voice changes the mode and starts
+  // one if there is none.
+  const startCall = () => {
+    if (inCall) return;
+    setInCall(true);
+    setCall((value) => value + 1);
+  };
   const changeMode = (next: Mode) => {
-    if (next === "voice") setInCall(true);
+    if (next === "voice") startCall();
     setMode(next);
   };
   // Trying three settings icons side by side: a click on the row cycles them.
@@ -238,7 +252,7 @@ export function ShellMock() {
             </div>
           </ViewTransition>
 
-          <Status />
+          <Status key={call} />
 
           {/* The call's two controls, at the foot of the panel. Round, 48px,
               with the same soft drop the reference uses. */}
@@ -299,7 +313,8 @@ export function ShellMock() {
               muted={muted}
               onMute={() => setMuted((value) => !value)}
               onHangUp={hangUp}
-              onCall={() => changeMode("voice")}
+              ended={ended}
+              onCall={startCall}
             />
           </div>
         </main>
@@ -435,6 +450,7 @@ function ModeSwitch({
 function ChatMock({
   shown,
   inCall,
+  ended,
   muted,
   onMute,
   onHangUp,
@@ -444,6 +460,8 @@ function ChatMock({
   shown: boolean;
   /** A call is live. In chat it shows as the glow and the field's call row. */
   inCall: boolean;
+  /** A call has ended at some point: the thread says so from then on. */
+  ended: boolean;
   muted: boolean;
   onMute: () => void;
   onHangUp: () => void;
@@ -480,11 +498,11 @@ function ChatMock({
           growing its own row and fading in, so the cut arrives as a line
           being written and not as a box popping in. */}
       <div
-        inert={inCall}
+        inert={!ended}
         className={cn(
           "mt-4 grid transition-[grid-template-rows,opacity] duration-400",
           EASE,
-          inCall ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
+          ended ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
         )}
       >
         <div className="overflow-hidden">
@@ -678,16 +696,17 @@ function ComposerButton({
   );
 }
 
+/** The first is said once, as the call opens; the rest take turns after it. */
 const STATES = [
+  "Iniciando llamada",
   "Conociéndote",
   "Preparando tu clase",
-  "Eligiendo por dónde empezar",
 ] as const;
 
 /**
  * What Talkeo is doing, said under the orb. Placeholder states on a timer; the
  * line fades out, changes, and fades back in, and a slow sheen runs across it
- * while it stands.
+ * while it stands. Mounted anew for each call, so each one opens on "starting".
  */
 function Status() {
   const [index, setIndex] = useState(0);
@@ -698,7 +717,8 @@ function Status() {
     const tick = setInterval(() => {
       setShown(false);
       swap = setTimeout(() => {
-        setIndex((value) => (value + 1) % STATES.length);
+        // Never back to the first: a call starts once.
+        setIndex((value) => (value % (STATES.length - 1)) + 1);
         setShown(true);
       }, 260);
     }, 3200);
