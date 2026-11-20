@@ -44,3 +44,7 @@ export const TILE =
 /** The one filled button. */
 export const PRIMARY =
   "rounded-[12px] bg-[#1a1a1a] font-[500] text-white hover:bg-black dark:bg-white dark:text-black dark:hover:bg-[#ededed]";
+
+/** The quiet button: the panel's white with a hairline. */
+export const SECONDARY =
+  "rounded-[12px] bg-background font-[500] text-foreground shadow-[0_0_0_1px_rgb(0_0_0/0.1),0_1px_2px_rgb(0_0_0/0.05)] hover:bg-[#f6f6f6] dark:bg-[#1f1f1f] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.14)] dark:hover:bg-[#2a2a2a]";

@@ -10,7 +10,7 @@ import {
   WordsGlyph,
 } from "./glyphs";
 import { ArrowRightIcon } from "./icons/generated/arrow-right-icon";
-import { EASE, PRIMARY, SURFACE } from "./look";
+import { EASE, PRIMARY, SECONDARY, SURFACE, SURFACE_LIFTED } from "./look";
 
 import { prefersReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -35,7 +35,8 @@ import { cn } from "@/lib/utils";
  * The step that is next is not raised either, a heavier shadow on it looked
  * out of place; its number is in full ink and the button is right under it
  * (Joaquin, 20/nov). The button used to live in the first card, which made that card the
- * only one that could be started. The rows themselves are not pressed.
+ * only one that could be started. The rows can be pressed too, to do a
+ * step out of order or do one again.
  *
  * Mock: pressing the button marks the step as done instead of opening it.
  * The conversation of a class is its own agent (role play and the like), not
@@ -65,8 +66,17 @@ const STEPS = [
 const STREAK = 4;
 
 export function PracticeMock({ shown }: { shown: boolean }) {
-  const [done, setDone] = useState(0);
+  // Which steps are done, by their place in the list.
+  const [steps, setSteps] = useState<readonly boolean[]>(() =>
+    STEPS.map(() => false),
+  );
+  const done = steps.filter(Boolean).length;
   const finished = done === STEPS.length;
+  // What the button does: the first step still to do.
+  const next = steps.indexOf(false);
+  // Mock: doing a step marks it done. Doing a done one again leaves it done.
+  const complete = (index: number) =>
+    setSteps((list) => list.map((value, at) => value || at === index));
 
   return (
     // A third of the spare height goes above the column and two thirds
@@ -90,34 +100,43 @@ export function PracticeMock({ shown }: { shown: boolean }) {
 
         <ol className="mt-6 flex flex-col gap-3">
           {STEPS.map(({ Glyph, title, note }, index) => {
-            const state =
-              index < done ? "done" : index === done ? "now" : "later";
+            const state = steps[index]
+              ? "done"
+              : index === next
+                ? "now"
+                : "later";
             return (
               <Arrive key={title} shown={shown} order={1 + index} as="li">
-                <div
+                {/* Any step can be done from its row, in any order, and a
+                    done one done again; the button under the list is only
+                    the shortcut to whatever is next. */}
+                <button
+                  type="button"
                   aria-current={state === "now" ? "step" : undefined}
+                  onClick={() => complete(index)}
                   className={cn(
                     SURFACE,
-                    "flex min-h-16 items-center gap-4 px-5 py-4",
+                    SURFACE_LIFTED,
+                    "group/row flex min-h-16 w-full cursor-pointer items-center gap-4 px-5 py-4 text-left transition-[box-shadow,scale] duration-200 active:scale-[0.995]",
                   )}
                 >
                   <Glyph />
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-foreground truncate text-[15px] leading-[22px] font-[550]">
+                  <span className="min-w-0 flex-1">
+                    <span className="text-foreground block truncate text-[15px] leading-[22px] font-[550]">
                       {title}
-                    </h2>
+                    </span>
                     {note ? (
-                      <p className="text-text-secondary text-[14px] leading-5">
+                      <span className="text-text-secondary block text-[14px] leading-5">
                         {note}
-                      </p>
+                      </span>
                     ) : null}
-                  </div>
+                  </span>
                   <Place
                     number={index + 1}
                     done={state === "done"}
                     now={state === "now"}
                   />
-                </div>
+                </button>
               </Arrive>
             );
           })}
@@ -126,7 +145,9 @@ export function PracticeMock({ shown }: { shown: boolean }) {
         <Arrive shown={shown} order={1 + STEPS.length} className="mt-5">
           <NextButton
             done={done}
-            onNext={() => setDone((count) => Math.min(count + 1, STEPS.length))}
+            onNext={() => {
+              if (next !== -1) complete(next);
+            }}
           />
         </Arrive>
       </div>
@@ -151,10 +172,13 @@ function Place({
 }) {
   return (
     <span className="relative flex size-6 shrink-0 items-center justify-center">
+      {/* Under the pointer the row says it can be opened: the number or the
+          tick gives way to an arrow. */}
+      <ArrowRightIcon className="text-foreground absolute inset-1 size-4 -translate-x-1 opacity-0 transition-[opacity,translate] duration-200 group-hover/row:translate-x-0 group-hover/row:opacity-100" />
       <span
         aria-hidden={done}
         className={cn(
-          "text-[13px] font-[500] tabular-nums transition-[opacity,scale,filter,color] duration-300",
+          "text-[13px] font-[500] tabular-nums transition-[opacity,scale,filter,color] duration-300 group-hover/row:opacity-0",
           EASE,
           now ? "text-foreground" : "text-text-secondary/70",
           done && "scale-75 opacity-0 blur-[3px]",
@@ -169,7 +193,7 @@ function Place({
         aria-label="Hecho"
         aria-hidden={!done}
         className={cn(
-          "absolute inset-0.5 size-5 transition-[opacity,scale] duration-400",
+          "absolute inset-0.5 size-5 transition-[opacity,scale] duration-400 group-hover/row:opacity-0",
           EASE,
           !done && "scale-50 opacity-0",
         )}
@@ -239,7 +263,7 @@ function Streak({ days, grown }: { days: number; grown: boolean }) {
  */
 function NextButton({ done, onNext }: { done: number; onNext: () => void }) {
   const finished = done === STEPS.length;
-  const labels = ["Comenzar", "Continuar", "Practicar más"] as const;
+  const labels = ["Comenzar", "Continuar", "Otros ejercicios"] as const;
   const label = finished ? 2 : done === 0 ? 0 : 1;
 
   return (
@@ -292,8 +316,10 @@ function NextButton({ done, onNext }: { done: number; onNext: () => void }) {
         type="button"
         onClick={onNext}
         className={cn(
-          PRIMARY,
-          "group flex h-9 cursor-pointer items-center gap-1.5 pr-3 pl-3.5 text-[14px] transition-[background-color,scale] duration-200 active:scale-[0.97]",
+          // The class's own button is the filled one. What it turns into at
+          // the end leads somewhere else, so it is the quiet one.
+          finished ? SECONDARY : PRIMARY,
+          "group flex h-9 cursor-pointer items-center gap-1.5 pr-3 pl-3.5 text-[14px] transition-[background-color,color,box-shadow,scale] duration-300 active:scale-[0.97]",
         )}
       >
         <span className="grid">
@@ -331,8 +357,9 @@ const CONFETTI_COLORS = [
 type Piece = {
   x: number;
   y: number;
-  vx: number;
-  vy: number;
+  /** How fast it falls, and how long it waits before it starts. */
+  fall: number;
+  wait: number;
   /** Width and height of the piece of paper. */
   w: number;
   h: number;
@@ -342,22 +369,20 @@ type Piece = {
   /** Its tumble towards and away from the eye, and how fast. */
   flip: number;
   tumble: number;
-  /** How much it sways sideways as it falls. */
+  /** How far it sways sideways as it falls. */
   sway: number;
   color: string;
   round: boolean;
-  life: number;
 };
 
 /**
- * Confetti for a finished class, drawn on a canvas over the page.
+ * Confetti for a finished class, drawn on a canvas over the whole panel.
  *
- * Two throws, from the lower left and the lower right, each up and towards
- * the middle, so the paper crosses over the list and falls through it. Each
- * piece is thrown hard and slowed by the air, then falls slowly, swaying and
- * tumbling: fast at first and long in the fall is what makes it read as
- * paper and not as dots following a curve. It fades out near the end rather
- * than piling up or being cut off.
+ * It falls from above the top edge, across the full width, each piece
+ * starting a little after the last so it comes down as a shower and not as a
+ * sheet. Each falls at its own steady pace, swaying and tumbling, and leaves
+ * through the bottom edge. Two throws from the lower corners stood here
+ * first; Joaquin preferred it coming down over the whole page (20/nov).
  *
  * Drawn by code, which the stylesheet's reduced-motion rule cannot reach, so
  * it is skipped here when that is asked for.
@@ -379,33 +404,27 @@ function Confetti({ run }: { run: boolean }) {
 
     const between = (low: number, high: number) =>
       low + Math.random() * (high - low);
-    const reach = Math.min(width / 2, 420);
-    const pieces: Piece[] = [];
-    for (const side of [-1, 1]) {
-      for (let index = 0; index < 80; index += 1) {
-        // Up and towards the middle, spread over a wide fan.
-        const direction = -Math.PI / 2 - side * between(0.15, 0.95);
-        const speed = between(650, 1500);
-        const round = Math.random() < 0.2;
-        pieces.push({
-          x: width / 2 + side * reach,
-          y: height * 0.82,
-          vx: Math.cos(direction) * speed,
-          vy: Math.sin(direction) * speed,
-          w: round ? between(5, 7) : between(6, 10),
-          h: round ? 0 : between(3.5, 6),
-          angle: between(0, Math.PI * 2),
-          spin: between(-7, 7),
-          flip: between(0, Math.PI * 2),
-          tumble: between(4, 11),
-          sway: between(20, 70),
-          color:
-            CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
-          round,
-          life: between(2.4, 3.6),
-        });
-      }
-    }
+    // As many pieces as the panel is wide, within reason.
+    const count = Math.round(Math.min(Math.max(width / 6, 90), 220));
+    const pieces: Piece[] = Array.from({ length: count }, () => {
+      const round = Math.random() < 0.2;
+      return {
+        x: between(0, width),
+        y: -12,
+        fall: between(190, 430),
+        wait: between(0, 1.5),
+        w: round ? between(5, 7) : between(6, 10),
+        h: round ? 0 : between(3.5, 6),
+        angle: between(0, Math.PI * 2),
+        spin: between(-5, 5),
+        flip: between(0, Math.PI * 2),
+        tumble: between(3, 9),
+        sway: between(15, 55),
+        color:
+          CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+        round,
+      };
+    });
 
     let frame = 0;
     let last = performance.now();
@@ -416,20 +435,17 @@ function Confetti({ run }: { run: boolean }) {
       age += step;
       context.clearRect(0, 0, width, height);
       let alive = false;
-      // The air takes most of the throw in the first half second.
-      const drag = Math.exp(-2.1 * step);
       for (const piece of pieces) {
-        if (age > piece.life) continue;
+        if (piece.y > height + 12) continue;
         alive = true;
-        piece.vx *= drag;
-        piece.vy = piece.vy * drag + 620 * step;
+        if (age < piece.wait) continue;
         piece.flip += piece.tumble * step;
         piece.angle += piece.spin * step;
-        piece.x += (piece.vx + Math.sin(piece.flip) * piece.sway) * step;
-        piece.y += piece.vy * step;
+        piece.x += Math.sin(piece.flip * 0.5) * piece.sway * step;
+        // Face-on to the air it falls slower than edge-on.
+        piece.y +=
+          piece.fall * (0.75 + 0.25 * Math.abs(Math.sin(piece.flip))) * step;
 
-        const left = piece.life - age;
-        context.globalAlpha = Math.min(1, left / 0.6);
         context.fillStyle = piece.color;
         context.save();
         context.translate(piece.x, piece.y);
@@ -446,7 +462,6 @@ function Confetti({ run }: { run: boolean }) {
         }
         context.restore();
       }
-      context.globalAlpha = 1;
       if (alive) frame = requestAnimationFrame(draw);
       else context.clearRect(0, 0, width, height);
     };
