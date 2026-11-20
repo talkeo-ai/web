@@ -286,48 +286,11 @@ function NextButton({
   }, []);
 
   return (
-    <div className="flex items-center justify-between gap-4">
-      {/* How much of today is done, as one thing: a ring that closes and
-          the count beside it, the way the home screen's pill says its own
-          progress. Four separate marks with a sentence after them read as
-          two things, and the sentence as coming from nowhere (Joaquin,
-          20/nov). Finishing is said by the ring closing, the streak and the
-          confetti; no extra line. */}
-      <p
-        aria-label={`${done} de ${STEPS.length} hechos`}
-        className="text-text-secondary flex items-center gap-2 pl-1 text-[13px] font-[500] tabular-nums"
-      >
-        <svg viewBox="0 0 20 20" fill="none" aria-hidden className="size-5">
-          <circle
-            cx="10"
-            cy="10"
-            r="7"
-            strokeWidth="2.5"
-            className="stroke-black/[0.08] dark:stroke-white/[0.14]"
-          />
-          <circle
-            cx="10"
-            cy="10"
-            r="7"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            stroke="#22a6d6"
-            pathLength={1}
-            strokeDasharray={1}
-            strokeDashoffset={1 - done / STEPS.length}
-            transform="rotate(-90 10 10)"
-            className={cn(
-              "transition-[stroke-dashoffset,opacity] duration-500",
-              EASE,
-              // A round cap would show as a dot on an empty ring.
-              done === 0 && "opacity-0",
-            )}
-          />
-        </svg>
-        <span aria-hidden>
-          {done} de {STEPS.length}
-        </span>
-      </p>
+    <div className="flex items-center justify-end gap-4">
+      {/* Nothing stands at the left of the button. A row of marks with a
+          count, and then a ring with a count, both stood here to say how
+          much of today is done; neither convinced, and the ticks in the
+          list already say it (Joaquin, 20/nov; the ring is in 1ff3e62). */}
       {/* It names what it opens: the number the step carries in the list
           and the step's name. "Comenzar" alone did not say which one, and
           the button was as wide as its longest wording whatever it said
