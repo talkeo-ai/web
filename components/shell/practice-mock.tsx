@@ -62,6 +62,15 @@ const STEPS = [
   { Glyph: WordsGlyph, title: "Palabras de trabajo", note: null },
 ] as const;
 
+/** What is said beside the progress, by how many steps are done. */
+const CHEERS = [
+  "Cuatro pasos y listo",
+  "Buen arranque",
+  "Vas por la mitad",
+  "Te queda uno",
+  "Listo por hoy",
+] as const;
+
 /** Days practised in a row, before today. */
 const STREAK = 4;
 
@@ -98,38 +107,7 @@ export function PracticeMock({ shown }: { shown: boolean }) {
           <Streak days={STREAK} grown={finished} />
         </Arrive>
 
-        {/* How much of today is done: a line under the title, as wide as
-            the list, one mark per step, filling from the left as they are
-            done. It stood beside the button in three shapes; there it was
-            either a small thing added to fill the space or a line whose
-            length changed with the button's wording (Joaquin, 20/nov).
-            Here it has its own row and never moves. */}
-        <Arrive shown={shown} order={1} className="mt-5">
-          <span
-            role="img"
-            aria-label={`${done} de ${STEPS.length} hechos`}
-            className="flex gap-1.5"
-          >
-            {STEPS.map(({ title }, index) => (
-              <span
-                key={title}
-                className="relative h-1 flex-1 overflow-hidden rounded-full bg-black/[0.07] dark:bg-white/[0.12]"
-              >
-                <span
-                  className={cn(
-                    "absolute inset-0 origin-left rounded-full bg-[#22a6d6] transition-[scale] duration-500",
-                    EASE,
-                    // It counts how many are done, not which: it fills
-                    // from the left even when a step is done out of order.
-                    index >= done && "scale-x-0",
-                  )}
-                />
-              </span>
-            ))}
-          </span>
-        </Arrive>
-
-        <ol className="mt-5 flex flex-col gap-3">
+        <ol className="mt-6 flex flex-col gap-3">
           {STEPS.map(({ Glyph, title, note }, index) => {
             const state = steps[index]
               ? "done"
@@ -137,7 +115,7 @@ export function PracticeMock({ shown }: { shown: boolean }) {
                 ? "now"
                 : "later";
             return (
-              <Arrive key={title} shown={shown} order={2 + index} as="li">
+              <Arrive key={title} shown={shown} order={1 + index} as="li">
                 {/* Any step can be done from its row, in any order, and a
                     done one done again; the button under the list is only
                     the shortcut to whatever is next. */}
@@ -173,7 +151,7 @@ export function PracticeMock({ shown }: { shown: boolean }) {
           })}
         </ol>
 
-        <Arrive shown={shown} order={2 + STEPS.length} className="mt-5">
+        <Arrive shown={shown} order={1 + STEPS.length} className="mt-5">
           <NextButton
             steps={steps}
             next={next}
@@ -319,7 +297,47 @@ function NextButton({
   }, []);
 
   return (
-    <div className="flex justify-end">
+    <div className="flex items-center justify-between gap-4">
+      {/* How much of today is done, at the left of the button: one short
+          mark per step, of a fixed size so nothing here changes length, and
+          a line that says where they are in words a person would use
+          rather than a count. A bare count read as text from nowhere; a
+          line stretched to the button changed length with the button; a
+          line under the title was liked less than this place (Joaquin,
+          20/nov). */}
+      <div className="flex min-w-0 items-center gap-3 pl-1">
+        <span
+          role="img"
+          aria-label={`${done} de ${STEPS.length} hechos`}
+          className="flex shrink-0 gap-1"
+        >
+          {STEPS.map(({ title }, index) => (
+            <span
+              key={title}
+              className="relative h-1.5 w-5 overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.12]"
+            >
+              <span
+                className={cn(
+                  "absolute inset-0 origin-left rounded-full bg-[#22a6d6] transition-[scale] duration-500",
+                  EASE,
+                  // It counts how many are done, not which: it fills from
+                  // the left even when a step is done out of order.
+                  index >= done && "scale-x-0",
+                )}
+              />
+            </span>
+          ))}
+        </span>
+        <p
+          key={done}
+          className={cn(
+            "animate-[shell-arrive_420ms_cubic-bezier(0.2,0.8,0,1)_both] truncate text-[14px] leading-5",
+            finished ? "text-foreground font-[550]" : "text-text-secondary",
+          )}
+        >
+          {CHEERS[done]}
+        </p>
+      </div>
       {/* It names what it opens: the number the step carries in the list
           and the step's name. "Comenzar" alone did not say which one, and
           the button was as wide as its longest wording whatever it said
