@@ -27,7 +27,6 @@ import { SettingsIcon } from "./icons/generated/settings-icon";
 
 import { OrbWidget } from "@/components/landing/orb-widget";
 import { VoiceGlow } from "@/components/onboarding/voice-glow";
-import { Link } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 /**
@@ -62,8 +61,20 @@ export function ShellMock() {
   const [open, setOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const [mode, setMode] = useState<Mode>("voice");
-  // One microphone for the call, whichever mode shows it.
-  const mic = useMicMeter(!muted);
+  // The call and the mode are two things: the switch changes how a live call
+  // is shown, and only hanging up ends it. Hanging up never leaves the shell;
+  // it lands in the chat, where the thread says the call ended. The voice
+  // screen only exists during a call, so going to it starts one.
+  const [inCall, setInCall] = useState(true);
+  const hangUp = () => {
+    setInCall(false);
+    setMuted(false);
+    setMode("chat");
+  };
+  const changeMode = (next: Mode) => {
+    if (next === "voice") setInCall(true);
+    setMode(next);
+  };
   // Trying three settings icons side by side: a click on the row cycles them.
   const [gear, setGear] = useState(0);
   const Gear = GEARS[gear % GEARS.length];
@@ -197,7 +208,7 @@ export function ShellMock() {
 
       <ViewTransition enter="shell-panel" default="none">
         <main className="bg-background relative m-1 ml-0 min-w-0 flex-1 overflow-hidden rounded-2xl">
-          <ModeSwitch mode={mode} onChange={setMode} />
+          <ModeSwitch mode={mode} onChange={changeMode} />
 
           {/* Voice and chat are two layers of the same panel, both mounted:
               changing mode fades one out and the other in, each moving a few
@@ -228,14 +239,7 @@ export function ShellMock() {
 
           {/* The call's two controls, at the foot of the panel. Round, 48px,
               with the same soft drop the reference uses. */}
-          {/* The same glow as chat, rising from the panel's own foot. There is
-              no field here to hide its lower part, so the box hangs below the
-              panel by the field's height: what shows over the edge is what
-              shows over the field in chat (Joaquin, 20/nov: it sat too high). */}
-          <div className="absolute inset-x-0 -bottom-[108px] mx-auto h-0 w-full max-w-[640px]">
-            <CallGlow shown={mode === "voice"} mic={mic} />
-          </div>
-          <div className="relative z-10 mt-auto flex items-center gap-11 pb-6">
+          <div className="mt-auto flex items-center gap-11 pb-6">
             <button
               type="button"
               aria-label={muted ? "Activar micrófono" : "Silenciar micrófono"}
@@ -267,13 +271,14 @@ export function ShellMock() {
                 />
               </span>
             </button>
-            <Link
-              href="/"
+            <button
+              type="button"
               aria-label="Cortar"
-              className="flex size-12 items-center justify-center rounded-full bg-[#e0241b] text-white shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)] transition-[background-color,scale] duration-200 hover:bg-[#c81e16] active:scale-95"
+              onClick={hangUp}
+              className="flex size-12 cursor-pointer items-center justify-center rounded-full bg-[#e0241b] text-white shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)] transition-[background-color,scale] duration-200 hover:bg-[#c81e16] active:scale-95"
             >
               <PhoneIcon size={20} className="rotate-[135deg]" />
-            </Link>
+            </button>
           </div>
           </div>
 
@@ -286,10 +291,12 @@ export function ShellMock() {
             )}
           >
             <ChatMock
-              live={mode === "chat"}
-              mic={mic}
+              shown={mode === "chat"}
+              inCall={inCall}
               muted={muted}
               onMute={() => setMuted((value) => !value)}
+              onHangUp={hangUp}
+              onCall={() => changeMode("voice")}
             />
           </div>
         </main>
@@ -422,21 +429,28 @@ function ModeSwitch({
  * Chat mode, as a placeholder: one card for the call that came before, and the
  * field at the foot. The column is the width of a comfortable line, centred.
  */
-/**
- * The call's glow, fed their microphone so it can be seen moving. One per
- * mode, each shown only while its mode is up, so changing mode is the glow
- * going down in one place and coming up in the other.
- */
-function CallGlow({
+function ChatMock({
   shown,
-  mic,
+  inCall,
+  muted,
+  onMute,
+  onHangUp,
+  onCall,
 }: {
+  /** Chat is the mode on screen. */
   shown: boolean;
-  mic: AnalyserNode | null;
+  /** A call is live. In chat it shows as the glow and the field's call row. */
+  inCall: boolean;
+  muted: boolean;
+  onMute: () => void;
+  onHangUp: () => void;
+  onCall: () => void;
 }) {
-  // Read each frame, the way the glow expects Talkeo's meter: for now the mic
-  // is drawn in Talkeo's colour, because their own silver does not show on a
-  // white panel.
+  const live = shown && inCall;
+  const mic = useMicMeter(live && !muted);
+  // Read through a ref-free closure each frame, the way the glow expects
+  // Talkeo's meter: for now the mic is drawn in Talkeo's blue, because their
+  // own silver does not show on a white panel.
   const micAsVoice = () => mic;
   // The theme is a class the bootstrap script writes on <html>, so it is read
   // from there and followed if it changes; the server renders as light.
@@ -447,44 +461,35 @@ function CallGlow({
   );
 
   return (
-    <VoiceGlow
-      shown={shown}
-      talking={mic !== null}
-      talkingAloud={mic !== null}
-      micMeter={null}
-      talkeoMeter={micAsVoice}
-      talkeoColor={dark ? undefined : GLOW_ON_WHITE}
-    />
-  );
-}
-
-function ChatMock({
-  live,
-  mic,
-  muted,
-  onMute,
-}: {
-  /** Chat is on screen. The call is live either way: the switch only changes
-      how it is shown, it does not hang up. */
-  live: boolean;
-  mic: AnalyserNode | null;
-  muted: boolean;
-  onMute: () => void;
-}) {
-  return (
     <div className="flex w-full max-w-[640px] flex-1 flex-col pt-20 pb-4">
       <p className="text-text-secondary text-center text-[12px]">18:29</p>
 
-      <div className="bg-surface-secondary mt-4 flex flex-col gap-2 rounded-2xl p-4">
-        <p className="flex items-center gap-2 text-[13px]">
-          <VoiceMidIcon size={16} className="text-text-secondary" />
-          <span className="text-foreground font-semibold">En llamada</span>
-          <span className="text-text-secondary">3:27</span>
-        </p>
-        <p className="text-foreground text-[14px] leading-[1.55]">
-          Hablamos de tu trabajo y de las reuniones en inglés que tenés cada
-          semana. Tu primera clase va a empezar por ahí.
-        </p>
+      {/* What hanging up leaves in the thread. Always mounted: it opens by
+          growing its own row and fading in, so the cut arrives as a line
+          being written and not as a box popping in. */}
+      <div
+        inert={inCall}
+        className={cn(
+          "mt-4 grid transition-[grid-template-rows,opacity] duration-400",
+          EASE,
+          inCall ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
+        )}
+      >
+        <div className="overflow-hidden">
+          <div className="bg-surface-secondary flex flex-col gap-2 rounded-2xl p-4">
+            <p className="flex items-center gap-2 text-[13px]">
+              <VoiceMidIcon size={16} className="text-text-secondary" />
+              <span className="text-foreground font-semibold">
+                Llamada finalizada
+              </span>
+              <span className="text-text-secondary">3:27</span>
+            </p>
+            <p className="text-foreground text-[14px] leading-[1.55]">
+              Hablamos de tu trabajo y de las reuniones en inglés que tenés
+              cada semana. Tu primera clase va a empezar por ahí.
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* The call goes on in chat, so the orb's place is taken by the glow the
@@ -492,7 +497,14 @@ function ChatMock({
           is talking, and the field's own row carries mute and hang up. Fed
           their microphone here, so it can be seen moving. */}
       <div className="relative mt-auto">
-        <CallGlow shown={live} mic={mic} />
+        <VoiceGlow
+          shown={live}
+          talking={mic !== null}
+          talkingAloud={mic !== null}
+          micMeter={null}
+          talkeoMeter={micAsVoice}
+          talkeoColor={dark ? undefined : GLOW_ON_WHITE}
+        />
       <div className="border-border bg-background focus-within:border-border-strong relative z-10 flex flex-col gap-2 rounded-2xl border p-2 pt-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
         <textarea
           rows={2}
@@ -510,13 +522,24 @@ function ChatMock({
             <ComposerButton label="Adjuntar">
               <PlusIcon />
             </ComposerButton>
+            {/* The row's last two places hold the call's controls while there
+                is a call and the way to start one when there is not. Both
+                pairs are mounted in the same cell and cross-fade. */}
+            <div className="ml-1 grid">
+            <div
+              inert={!inCall}
+              className={cn(
+                "col-start-1 row-start-1 flex items-center gap-1 transition-[opacity,scale] duration-250",
+                !inCall && "scale-90 opacity-0",
+              )}
+            >
             <button
               type="button"
               aria-label={muted ? "Activar micrófono" : "Silenciar micrófono"}
               aria-pressed={muted}
               onClick={onMute}
               className={cn(
-                "ml-1 flex size-9 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,scale] duration-200 active:scale-95",
+                "flex size-9 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,scale] duration-200 active:scale-95",
                 muted
                   ? "bg-[#ff8a3e] text-white"
                   : "bg-black/[0.06] text-[#5c5c5c] hover:bg-black/10 dark:bg-white/10 dark:text-[#dcdcdc] dark:hover:bg-white/15",
@@ -537,13 +560,36 @@ function ChatMock({
                 />
               </span>
             </button>
-            <Link
-              href="/"
+            <button
+              type="button"
               aria-label="Cortar"
-              className="flex size-9 items-center justify-center rounded-full bg-[#e0241b] text-white transition-[background-color,scale] duration-200 hover:bg-[#c81e16] active:scale-95"
+              onClick={onHangUp}
+              className="flex size-9 cursor-pointer items-center justify-center rounded-full bg-[#e0241b] text-white transition-[background-color,scale] duration-200 hover:bg-[#c81e16] active:scale-95"
             >
               <PhoneIcon className="rotate-[135deg]" />
-            </Link>
+            </button>
+            </div>
+            <div
+              inert={inCall}
+              className={cn(
+                "col-start-1 row-start-1 flex items-center gap-1 transition-[opacity,scale] duration-250",
+                inCall && "scale-90 opacity-0",
+              )}
+            >
+              <ComposerButton label="Dictar">
+                <MicIcon />
+              </ComposerButton>
+              <button
+                type="button"
+                aria-label="Llamar"
+                title="Llamar"
+                onClick={onCall}
+                className="bg-foreground text-background flex size-9 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95"
+              >
+                <VoiceMidIcon />
+              </button>
+            </div>
+            </div>
           </div>
         </div>
       </div>
