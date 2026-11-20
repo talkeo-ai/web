@@ -47,7 +47,7 @@ export function ShellMock() {
       {/* The glow at the foot of the frame, in the accent. */}
       <div
         aria-hidden
-        className="from-accent-500/45 pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-linear-to-t to-transparent opacity-60 [mask-image:linear-gradient(90deg,black,transparent_45%)]"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-linear-to-t from-[#50d0e0]/40 via-[#3898c8]/20 to-transparent [mask-image:linear-gradient(90deg,black,transparent_40%)]"
       />
 
       <ViewTransition enter="shell-nav" default="none">
@@ -77,14 +77,14 @@ export function ShellMock() {
             </button>
           </div>
 
-          <div className="mt-2.5 mb-2.5 px-3.5">
-            <div className="flex h-9 items-center gap-2 overflow-hidden rounded-xl bg-[#303030] px-2.5 text-[#a6a6a6]">
+          <div className="mt-3 mb-3 px-3">
+            <div className="flex h-8 items-center gap-2.5 overflow-hidden rounded-xl bg-white/[0.08] px-[9px] whitespace-nowrap text-[#a6a6a6]">
               <SearchIcon className="shrink-0" />
               <Label open={open}>Buscar</Label>
             </div>
           </div>
 
-          <ul className="flex flex-col px-3">
+          <ul className="flex flex-col gap-0.5 px-3">
             {ITEMS.map(({ icon: Icon, label, ...item }) => {
               const active = "active" in item;
               return (
@@ -93,7 +93,7 @@ export function ShellMock() {
                     href="#"
                     onClick={(event) => event.preventDefault()}
                     className={cn(
-                      "flex h-[30px] items-center gap-2.5 overflow-hidden rounded-xl pr-1 pl-2 font-[450] whitespace-nowrap transition-colors duration-150",
+                      "flex h-8 items-center gap-2.5 overflow-hidden rounded-xl pr-1 pl-[9px] font-[450] whitespace-nowrap transition-colors duration-150",
                       active
                         ? "bg-white/10 text-[#fcfcfc]"
                         : "text-[#dcdcdc] hover:bg-white/5",
@@ -116,7 +116,7 @@ export function ShellMock() {
             <a
               href="#"
               onClick={(event) => event.preventDefault()}
-              className="flex h-[30px] items-center gap-2.5 overflow-hidden rounded-xl pr-1 pl-2 font-[450] whitespace-nowrap text-[#dcdcdc] hover:bg-white/5"
+              className="flex h-8 items-center gap-2.5 overflow-hidden rounded-xl pr-1 pl-[9px] font-[450] whitespace-nowrap text-[#dcdcdc] hover:bg-white/5"
             >
               <SettingsIcon className="shrink-0 text-[#8c8c8c]" />
               <Label open={open}>Configuración</Label>
