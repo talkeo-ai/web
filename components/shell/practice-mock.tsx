@@ -50,8 +50,10 @@ const STREAK = 4;
 
 export function PracticeMock({ shown }: { shown: boolean }) {
   return (
-    <div className="relative min-h-full">
-      <div className="relative mx-auto flex w-full max-w-[640px] flex-col px-6 pt-[max(72px,13vh)] pb-28">
+    // Centred in the panel's full height: the field at the foot floats over
+    // the page and takes no room from it (Joaquin, 20/nov).
+    <div className="relative flex min-h-full items-center">
+      <div className="relative mx-auto flex w-full max-w-[640px] flex-col px-6 py-10">
         <Arrive
           shown={shown}
           order={0}
