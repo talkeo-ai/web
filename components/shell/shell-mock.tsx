@@ -3,6 +3,7 @@
 import {
   ViewTransition,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -711,15 +712,61 @@ function ComposerButton({
  */
 function Progress({ done, of }: { done: number; of: number }) {
   const percent = Math.round((done / of) * 100);
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLButtonElement>(null);
+  // The pill's own width, measured: a width can only be animated between two
+  // numbers, and "as wide as its words" is not one.
+  const [closedWidth, setClosedWidth] = useState<number>();
+  useEffect(() => {
+    const element = head.current;
+    if (!element) return;
+    const sizes = new ResizeObserver(() => setClosedWidth(element.offsetWidth));
+    sizes.observe(element);
+    return () => sizes.disconnect();
+  }, []);
+
+  // Open, a press anywhere else or Escape closes it.
+  useEffect(() => {
+    if (!open) return;
+    const onPress = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPress);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPress);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
 
   return (
+    // One object that grows: the pill is the card's own header, so opening it
+    // is the pill getting taller and wider in place, with its corner radius
+    // unchanged (21px is the whole pill closed and a soft card open). The
+    // grey lifts to a raised white surface as it does, and the steps arrive
+    // one after another once there is room for them.
     <div
-      role="progressbar"
-      aria-valuemin={0}
-      aria-valuemax={of}
-      aria-valuenow={done}
-      aria-label="Progreso"
-      className="absolute top-4 left-4 z-10 flex h-[42px] items-center gap-2.5 rounded-full bg-black/[0.05] pr-4 pl-3 dark:bg-white/[0.08]"
+      ref={box}
+      style={{ width: open ? OPEN_WIDTH : closedWidth }}
+      className={cn(
+        "absolute top-4 left-4 z-20 overflow-hidden rounded-[21px] transition-[width,background-color,box-shadow] duration-400",
+        EASE,
+        open
+          ? "bg-background shadow-[0_12px_32px_-12px_rgb(0_0_0/0.18),0_2px_6px_rgb(0_0_0/0.06),0_0_0_1px_rgb(0_0_0/0.06)] dark:bg-[#1f1f1f] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.08)]"
+          : "bg-black/[0.05] hover:bg-black/[0.07] dark:bg-white/[0.08] dark:hover:bg-white/[0.11]",
+      )}
+    >
+    <button
+      ref={head}
+      type="button"
+      aria-expanded={open}
+      aria-label={`Progreso: ${percent}%`}
+      onClick={() => setOpen((value) => !value)}
+      className="flex h-[42px] w-max cursor-pointer items-center gap-2.5 pr-4 pl-3 outline-none"
     >
       <svg viewBox="0 0 20 20" className="size-5 -rotate-90" aria-hidden>
         <defs>
@@ -765,7 +812,109 @@ function Progress({ done, of }: { done: number; of: number }) {
       <span className="text-text-secondary text-[13px] tabular-nums">
         {percent}%
       </span>
+    </button>
+
+      {/* The steps. The row's height opens with the card; each line then
+          comes in a beat after the one above it, and they all leave together. */}
+      <div
+        inert={!open}
+        className={cn(
+          "grid transition-[grid-template-rows] duration-400",
+          EASE,
+          open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+        )}
+      >
+        <ol className="overflow-hidden">
+          <li aria-hidden className="mx-3 h-px bg-black/[0.06] dark:bg-white/[0.08]" />
+          {STEPS.map((step, index) => {
+            const state =
+              index < done - 1 ? "done" : index === done - 1 ? "now" : "next";
+            return (
+              <li
+                key={step}
+                style={{ transitionDelay: open ? `${90 + index * 45}ms` : "0ms" }}
+                className={cn(
+                  "flex h-9 items-center gap-2.5 pr-4 pl-3 text-[13px] whitespace-nowrap transition-[opacity,translate] duration-300",
+                  index === 0 && "mt-1.5",
+                  index === STEPS.length - 1 && "mb-1.5",
+                  open ? "opacity-100" : "-translate-y-1 opacity-0",
+                  state === "now"
+                    ? "text-foreground font-[500]"
+                    : state === "done"
+                      ? "text-text-secondary"
+                      : "text-text-secondary/70",
+                )}
+              >
+                <StepMark state={state} />
+                <span className="flex-1">{step}</span>
+                {state === "now" ? (
+                  <span className="text-[12px] font-normal text-[#1b8fc4]">
+                    Ahora
+                  </span>
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
     </div>
+  );
+}
+
+/** Placeholder steps; the second is the one in progress. */
+const STEPS = [
+  "Tu nombre",
+  "Conociéndote",
+  "Tu nivel",
+  "Tu primera clase",
+  "Guardá tu progreso",
+] as const;
+
+const OPEN_WIDTH = 248;
+
+/**
+ * A step's mark, in the header ring's own 20px box so the column lines up
+ * under it: a filled disc with a tick when done, a ring with its centre when
+ * it is the one in progress, an empty ring when it is still ahead.
+ */
+function StepMark({ state }: { state: "done" | "now" | "next" }) {
+  return (
+    <svg viewBox="0 0 20 20" className="size-5 shrink-0" aria-hidden>
+      {state === "done" ? (
+        <>
+          <circle cx="10" cy="10" r="7" fill="#22a6d6" />
+          <path
+            d="M6.9 10.2l2.1 2.1 4.1-4.4"
+            fill="none"
+            stroke="white"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </>
+      ) : state === "now" ? (
+        <>
+          <circle
+            cx="10"
+            cy="10"
+            r="6.25"
+            fill="none"
+            stroke="#22a6d6"
+            strokeWidth="1.5"
+          />
+          <circle cx="10" cy="10" r="2.5" fill="#22a6d6" />
+        </>
+      ) : (
+        <circle
+          cx="10"
+          cy="10"
+          r="6.25"
+          fill="none"
+          strokeWidth="1.5"
+          className="stroke-black/20 dark:stroke-white/25"
+        />
+      )}
+    </svg>
   );
 }
 
