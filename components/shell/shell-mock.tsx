@@ -702,6 +702,12 @@ function ComposerButton({
  * How much of the onboarding is behind them, at the top left, on the switch's
  * own centre line. Placeholder numbers.
  *
+ * The switch's twin on the other corner: the same grey pill, the same height
+ * and inset, holding a ring, the stage's name and a figure. Where it settled
+ * after three tries (Joaquin, 20/nov): segments read as a form wizard, a
+ * raised white disc with a climbing number drew more eye than the call, and a
+ * bare 14px pie drew none. This is the middle one, with only what refines it
+ * without making it louder.
  */
 function Progress({ done, of }: { done: number; of: number }) {
   const percent = Math.round((done / of) * 100);
@@ -713,45 +719,54 @@ function Progress({ done, of }: { done: number; of: number }) {
       aria-valuemax={of}
       aria-valuenow={done}
       aria-label="Progreso"
-      // Quiet, the way an issue tracker marks a project's progress: no pill
-      // and no disc, a 14px circle that fills like a pie, and small grey
-      // words. The pill with the raised disc drew the eye more than the call
-      // it sits above (Joaquin, 20/nov).
-      className="text-text-secondary absolute top-4 left-5 z-10 flex h-[42px] items-center gap-2 text-[13px]"
+      className="absolute top-4 left-4 z-10 flex h-[42px] items-center gap-2.5 rounded-full bg-black/[0.05] pr-4 pl-3 dark:bg-white/[0.08]"
     >
-      <svg viewBox="0 0 14 14" className="size-3.5 -rotate-90" aria-hidden>
+      <svg viewBox="0 0 20 20" className="size-5 -rotate-90" aria-hidden>
+        <defs>
+          <linearGradient id="shell-ring-ink" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#1b8fc4" />
+            <stop offset="1" stopColor="#50d0e0" />
+          </linearGradient>
+        </defs>
         <circle
-          cx="7"
-          cy="7"
-          r="6"
+          cx="10"
+          cy="10"
+          r={RING_R}
           fill="none"
-          strokeWidth="1.5"
-          stroke="#22a6d6"
+          strokeWidth="2.5"
+          className="stroke-black/10 dark:stroke-white/15"
         />
-        {/* The wedge: a thick stroke on a small circle, dashed to the share
-            that is done. It sweeps in when the shell arrives. */}
         <circle
-          cx="7"
-          cy="7"
-          r={PIE_R}
+          cx="10"
+          cy="10"
+          r={RING_R}
           fill="none"
-          strokeWidth={PIE_R * 2}
-          stroke="#22a6d6"
-          strokeDasharray={`${PIE_LENGTH} ${PIE_LENGTH}`}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          stroke="url(#shell-ring-ink)"
+          strokeDasharray={RING_LENGTH}
+          // Drawn in from empty when the shell arrives.
           style={
-            { "--ring-to": PIE_LENGTH * (1 - done / of) } as CSSProperties
+            {
+              "--ring-from": RING_LENGTH,
+              "--ring-to": RING_LENGTH * (1 - done / of),
+            } as CSSProperties
           }
           className="animate-[shell-ring_900ms_cubic-bezier(0.2,0.8,0,1)_500ms_both]"
         />
       </svg>
-      <span className="text-foreground font-[500]">Conociéndote</span>
-      <span className="tabular-nums">{percent}%</span>
+      <span className="text-foreground text-[13px] font-[500] tracking-[-0.005em]">
+        Conociéndote
+      </span>
+      <span className="text-text-secondary text-[13px] tabular-nums">
+        {percent}%
+      </span>
     </div>
   );
 }
 
-const PIE_R = 2;
-const PIE_LENGTH = 2 * Math.PI * PIE_R;
+const RING_R = 7.5;
+const RING_LENGTH = 2 * Math.PI * RING_R;
 
 /** The first is said once, as the call opens; the rest take turns after it. */
 const STATES = [
