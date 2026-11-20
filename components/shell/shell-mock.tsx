@@ -770,7 +770,7 @@ function Progress({ done, of }: { done: number; of: number }) {
       aria-expanded={open}
       aria-label={`Progreso: ${percent}%`}
       onClick={() => setOpen((value) => !value)}
-      className="flex h-[42px] w-max cursor-pointer items-center gap-2.5 pr-4 pl-3 outline-none"
+      className="peer relative z-10 flex h-[42px] w-max cursor-pointer items-center gap-2.5 pr-4 pl-3 outline-none"
     >
       <svg viewBox="0 0 20 20" className="size-5 -rotate-90" aria-hidden>
         <defs>
@@ -817,6 +817,14 @@ function Progress({ done, of }: { done: number; of: number }) {
         {percent}%
       </span>
     </button>
+      {/* The header is the one part that answers to the pointer: it darkens
+          under it, closed and open, and that is what sets it apart from the
+          steps. They share the card's one grey; a lighter surface for the
+          steps outweighed the header above it (Joaquin, 20/nov). */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-x-1 top-1 h-[34px] rounded-[17px] bg-black/[0.055] opacity-0 transition-opacity duration-200 peer-hover:opacity-100 peer-focus-visible:opacity-100 dark:bg-white/[0.08]"
+      />
 
       {/* The steps. The row's height opens with the card; each line then
           comes in a beat after the one above it, and they all leave together. */}
@@ -829,10 +837,10 @@ function Progress({ done, of }: { done: number; of: number }) {
         )}
       >
         <div className="overflow-hidden">
-          {/* The steps sit on their own surface inside the pill's grey: the
-              header and the list were one flat field and read as one level
-              (Joaquin, 20/nov). The grey itself never changes. */}
-          <ol className="bg-background relative mx-1 mb-1 rounded-[17px] py-1 shadow-[0_1px_2px_rgb(0_0_0/0.05),0_0_0_1px_rgb(0_0_0/0.04)] dark:bg-white/[0.06] dark:shadow-none">
+          {/* A plain list: the marks alone say what is done, where they are
+              and what is left. A line joining them, and a highlighted row,
+              were both tried and both read as unpolished (Joaquin, 20/nov). */}
+          <ol className="relative pb-2">
             {STEPS.map(([step, note], index) => {
               const state =
                 index < done - 1 ? "done" : index === done - 1 ? "now" : "next";
@@ -844,41 +852,10 @@ function Progress({ done, of }: { done: number; of: number }) {
                     transitionDelay: open ? `${90 + index * 45}ms` : "0ms",
                   }}
                   className={cn(
-                    "relative flex items-center gap-2.5 pr-4 pl-2 whitespace-nowrap transition-[opacity,translate] duration-300",
+                    "relative flex items-center gap-2.5 pr-4 pl-3 whitespace-nowrap transition-[opacity,translate] duration-300",
                     open ? "opacity-100" : "-translate-y-1 opacity-0",
                   )}
                 >
-                  {/* Where they are: the row itself is marked, so no word
-                      has to say it. */}
-                  {state === "now" ? (
-                    <span
-                      aria-hidden
-                      className="absolute inset-x-1 inset-y-0.5 rounded-[13px] bg-black/[0.045] dark:bg-white/[0.07]"
-                    />
-                  ) : null}
-                  {/* The way to the next step: a short link between the two
-                      marks, clear of both. Walked, it is cyan; from the
-                      current step it fades out toward what is left. */}
-                  {index < STEPS.length - 1 ? (
-                    <span
-                      aria-hidden
-                      style={{
-                        top: ROW / 2 + LINK_GAP,
-                        height: ROW - 2 * LINK_GAP,
-                        transitionDelay: open ? `${180 + index * 45}ms` : "0ms",
-                      }}
-                      className={cn(
-                        "absolute left-[17.25px] z-10 w-[1.5px] origin-top rounded-full transition-[scale] duration-400",
-                        EASE,
-                        open ? "scale-y-100" : "scale-y-0",
-                        state === "done"
-                          ? "bg-[#22a6d6]"
-                          : state === "now"
-                            ? "bg-linear-to-b from-[#22a6d6] to-black/[0.1] dark:to-white/[0.14]"
-                            : "bg-black/[0.1] dark:bg-white/[0.14]",
-                      )}
-                    />
-                  ) : null}
                   <StepMark state={state} />
                   <span className="relative flex min-w-0 flex-1 flex-col">
                     <span
@@ -923,12 +900,9 @@ const STEPS = [
   ["Guardá tu progreso", "Con tu mail"],
 ] as const;
 
-const OPEN_WIDTH = 264;
+const OPEN_WIDTH = 256;
 /** A step's row. */
-const ROW = 46;
-/** From a mark's centre to where the link to the next one starts: the mark's
-    radius and a little air. */
-const LINK_GAP = 14;
+const ROW = 44;
 
 /**
  * A step's mark, in the header ring's own 20px box so the column lines up
@@ -956,6 +930,7 @@ function StepMark({ state }: { state: "done" | "now" | "next" }) {
         </>
       ) : state === "now" ? (
         <>
+          <circle cx="10" cy="10" r="9.5" fill="#22a6d6" opacity="0.16" />
           <circle
             cx="10"
             cy="10"
@@ -966,12 +941,14 @@ function StepMark({ state }: { state: "done" | "now" | "next" }) {
           <circle cx="10" cy="10" r="2.5" fill="#22a6d6" />
         </>
       ) : (
+        // The same size as the other two, so the column is one clean row of
+        // equal circles and only their fill changes.
         <circle
           cx="10"
           cy="10"
-          r="4.25"
+          r="6.25"
           strokeWidth="1.5"
-          className="stroke-black/25 dark:stroke-white/30"
+          className="stroke-black/[0.16] dark:stroke-white/20"
         />
       )}
     </svg>
