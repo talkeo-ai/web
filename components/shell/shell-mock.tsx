@@ -847,7 +847,7 @@ function Progress({ done, of }: { done: number; of: number }) {
             <li
               aria-hidden
               className="absolute left-[21px] w-0.5 rounded-full bg-black/[0.1] dark:bg-white/[0.14]"
-              style={{ top: ROW / 2, bottom: 8 + ROW / 2 }}
+              style={{ top: MARK_TOP + 10, bottom: 8 + ROW - MARK_TOP - 10 }}
             >
               <span
                 className={cn(
@@ -858,10 +858,13 @@ function Progress({ done, of }: { done: number; of: number }) {
                 style={{ height: (done - 1) * ROW }}
               />
             </li>
-            {/* One line per step, and the line itself says what the step is:
-                a short name with a grey line under it was two things to read
-                where one does (Joaquin, 20/nov). */}
-            {STEPS.map((step, index) => {
+            {/* A name and a line about it for every step: with the name alone
+                it was less clear what each one asks (Joaquin, 20/nov). The
+                mark sits on the name's line, not in the middle of the pair,
+                so the line runs from name to name and what is under each
+                hangs beside it. Centred on the pair, the marks floated
+                between two lines of text and the line read as crooked. */}
+            {STEPS.map(([step, note], index) => {
               const state =
                 index < done - 1 ? "done" : index === done - 1 ? "now" : "next";
               return (
@@ -872,17 +875,40 @@ function Progress({ done, of }: { done: number; of: number }) {
                     transitionDelay: open ? `${90 + index * 45}ms` : "0ms",
                   }}
                   className={cn(
-                    "relative flex items-center gap-2.5 pr-4 pl-3 text-[13px] whitespace-nowrap transition-[opacity,translate] duration-300",
+                    "relative flex items-start gap-2.5 pr-4 pl-3 whitespace-nowrap transition-[opacity,translate] duration-300",
                     open ? "opacity-100" : "-translate-y-1 opacity-0",
-                    state === "now"
-                      ? "text-foreground font-[500]"
-                      : state === "done"
-                        ? "text-foreground/60"
-                        : "text-text-secondary",
                   )}
                 >
-                  <StepMark state={state} />
-                  {step}
+                  <span style={{ paddingTop: MARK_TOP }} className="shrink-0">
+                    <StepMark state={state} />
+                  </span>
+                  <span
+                    style={{ paddingTop: MARK_TOP }}
+                    className="flex min-w-0 flex-col"
+                  >
+                    <span
+                      className={cn(
+                        "text-[13px] leading-5",
+                        state === "now"
+                          ? "text-foreground font-[500]"
+                          : state === "done"
+                            ? "text-foreground/70"
+                            : "text-text-secondary",
+                      )}
+                    >
+                      {step}
+                    </span>
+                    <span
+                      className={cn(
+                        "text-[12px] leading-4",
+                        state === "next"
+                          ? "text-text-secondary/60"
+                          : "text-text-secondary",
+                      )}
+                    >
+                      {note}
+                    </span>
+                  </span>
                 </li>
               );
             })}
@@ -895,16 +921,18 @@ function Progress({ done, of }: { done: number; of: number }) {
 
 /** Placeholder steps; the second is the one in progress. */
 const STEPS = [
-  "Cómo te llamás",
-  "Para qué querés el inglés",
-  "Cuánto inglés sabés hoy",
-  "Tu primera clase a medida",
-  "Guardá tu progreso",
+  ["Tu nombre", "Cómo te llamamos"],
+  ["Conociéndote", "Para qué querés el inglés"],
+  ["Tu nivel", "Unas preguntas cortas"],
+  ["Tu primera clase", "Armada con lo que contaste"],
+  ["Guardá tu progreso", "Con tu mail"],
 ] as const;
 
-const OPEN_WIDTH = 240;
-/** A step's row, one line tall. */
-const ROW = 34;
+const OPEN_WIDTH = 256;
+/** A step's row: its name, the line under it and the air before the next. */
+const ROW = 50;
+/** From a row's top to its mark's 20px box, which is also the name's line. */
+const MARK_TOP = 4;
 
 /**
  * A step's mark, in the header ring's own 20px box so the column lines up
