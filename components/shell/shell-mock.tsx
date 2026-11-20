@@ -828,79 +828,87 @@ function Progress({ done, of }: { done: number; of: number }) {
           open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
         )}
       >
-        <ol className="relative overflow-hidden pt-1 pb-2">
-          {/* The progress, as a line down the marks: grey for the whole way,
-              and over it the part already walked, which draws downward as
-              the card opens. Each mark is filled with the card's own colour,
-              so the line passes behind them. */}
-          <li
-            aria-hidden
-            className="absolute left-[21px] w-0.5 rounded-full bg-black/[0.1] dark:bg-white/[0.14]"
-            style={{ top: LINE_INSET, bottom: LINE_INSET + 4 }}
-          >
-            <span
-              className={cn(
-                "absolute inset-x-0 top-0 origin-top rounded-full bg-[#22a6d6] transition-[scale] duration-500",
-                EASE,
-                open ? "scale-y-100 delay-200" : "scale-y-0",
-              )}
-              style={{ height: `${((done - 1) / (of - 1)) * 100}%` }}
-            />
-          </li>
-          {STEPS.map(([step, note], index) => {
-            const state =
-              index < done - 1 ? "done" : index === done - 1 ? "now" : "next";
-            return (
-              <li
-                key={step}
-                style={{
-                  height: ROW,
-                  transitionDelay: open ? `${90 + index * 45}ms` : "0ms",
-                }}
-                className={cn(
-                  "relative flex items-center gap-2.5 pr-4 pl-3 whitespace-nowrap transition-[opacity,translate] duration-300",
-                  open ? "opacity-100" : "-translate-y-1 opacity-0",
-                )}
-              >
-                <StepMark state={state} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span
-                    className={cn(
-                      "text-[13px] leading-[18px]",
-                      state === "now"
-                        ? "text-foreground font-[500]"
-                        : state === "done"
-                          ? "text-foreground/70"
-                          : "text-text-secondary",
-                    )}
-                  >
-                    {step}
-                  </span>
-                  <span
-                    className={cn(
-                      "text-[12px] leading-4",
-                      state === "next"
-                        ? "text-text-secondary/60"
-                        : "text-text-secondary",
-                    )}
-                  >
-                    {note}
-                  </span>
-                </span>
-                <span
+        <div className="overflow-hidden">
+          {/* The steps sit on their own surface inside the pill's grey: the
+              header and the list were one flat field and read as one level
+              (Joaquin, 20/nov). The grey itself never changes. */}
+          <ol className="bg-background relative mx-1 mb-1 rounded-[17px] py-1 shadow-[0_1px_2px_rgb(0_0_0/0.05),0_0_0_1px_rgb(0_0_0/0.04)] dark:bg-white/[0.06] dark:shadow-none">
+            {STEPS.map(([step, note], index) => {
+              const state =
+                index < done - 1 ? "done" : index === done - 1 ? "now" : "next";
+              return (
+                <li
+                  key={step}
+                  style={{
+                    height: ROW,
+                    transitionDelay: open ? `${90 + index * 45}ms` : "0ms",
+                  }}
                   className={cn(
-                    "text-[12px]",
-                    state === "now"
-                      ? "font-[500] text-[#1b8fc4]"
-                      : "text-text-secondary/70",
+                    "relative flex items-center gap-2.5 pr-4 pl-2 whitespace-nowrap transition-[opacity,translate] duration-300",
+                    open ? "opacity-100" : "-translate-y-1 opacity-0",
                   )}
                 >
-                  {state === "done" ? "Listo" : state === "now" ? "Ahora" : ""}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+                  {/* Where they are: the row itself is marked, so no word
+                      has to say it. */}
+                  {state === "now" ? (
+                    <span
+                      aria-hidden
+                      className="absolute inset-x-1 inset-y-0.5 rounded-[13px] bg-black/[0.045] dark:bg-white/[0.07]"
+                    />
+                  ) : null}
+                  {/* The way to the next step: a short link between the two
+                      marks, clear of both. Walked, it is cyan; from the
+                      current step it fades out toward what is left. */}
+                  {index < STEPS.length - 1 ? (
+                    <span
+                      aria-hidden
+                      style={{
+                        top: ROW / 2 + LINK_GAP,
+                        height: ROW - 2 * LINK_GAP,
+                        transitionDelay: open ? `${180 + index * 45}ms` : "0ms",
+                      }}
+                      className={cn(
+                        "absolute left-[17.25px] z-10 w-[1.5px] origin-top rounded-full transition-[scale] duration-400",
+                        EASE,
+                        open ? "scale-y-100" : "scale-y-0",
+                        state === "done"
+                          ? "bg-[#22a6d6]"
+                          : state === "now"
+                            ? "bg-linear-to-b from-[#22a6d6] to-black/[0.1] dark:to-white/[0.14]"
+                            : "bg-black/[0.1] dark:bg-white/[0.14]",
+                      )}
+                    />
+                  ) : null}
+                  <StepMark state={state} />
+                  <span className="relative flex min-w-0 flex-1 flex-col">
+                    <span
+                      className={cn(
+                        "text-[13px] leading-[18px]",
+                        state === "now"
+                          ? "text-foreground font-[500]"
+                          : state === "done"
+                            ? "text-foreground/70"
+                            : "text-text-secondary",
+                      )}
+                    >
+                      {step}
+                    </span>
+                    <span
+                      className={cn(
+                        "text-[12px] leading-4",
+                        state === "next"
+                          ? "text-text-secondary/60"
+                          : "text-text-secondary",
+                      )}
+                    >
+                      {note}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
       </div>
     </div>
   );
@@ -915,11 +923,12 @@ const STEPS = [
   ["Guardá tu progreso", "Con tu mail"],
 ] as const;
 
-const OPEN_WIDTH = 288;
-/** A step's row, and where the line starts and ends: the first and last
-    marks' centres (the list's 4px of top padding plus half a row). */
+const OPEN_WIDTH = 264;
+/** A step's row. */
 const ROW = 46;
-const LINE_INSET = 4 + ROW / 2;
+/** From a mark's centre to where the link to the next one starts: the mark's
+    radius and a little air. */
+const LINK_GAP = 14;
 
 /**
  * A step's mark, in the header ring's own 20px box so the column lines up
@@ -930,7 +939,7 @@ function StepMark({ state }: { state: "done" | "now" | "next" }) {
   return (
     <svg
       viewBox="0 0 20 20"
-      className="relative size-5 shrink-0 fill-(--card)"
+      className="relative size-5 shrink-0 fill-none"
       aria-hidden
     >
       {state === "done" ? (
