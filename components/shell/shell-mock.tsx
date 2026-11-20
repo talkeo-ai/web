@@ -9,7 +9,9 @@ import { NavHomeIcon } from "./icons/generated/nav-home-icon";
 import { NavSidebarCollapseIcon } from "./icons/generated/nav-sidebar-collapse-icon";
 import { NavSidebarExpandIcon } from "./icons/generated/nav-sidebar-expand-icon";
 import { SearchIcon } from "./icons/generated/search-icon";
-import { SettingsGearOneIcon } from "./icons/generated/settings-gear-one-icon";
+import { DubbingSettingsIcon } from "./icons/generated/dubbing-settings-icon";
+import { NavConversationalAISettingsIcon } from "./icons/generated/nav-conversational-ai-settings-icon";
+import { SettingsIcon } from "./icons/generated/settings-icon";
 
 import { OrbWidget } from "@/components/landing/orb-widget";
 import { cn } from "@/lib/utils";
@@ -36,8 +38,17 @@ const ITEMS = [
   { icon: ChartIcon, label: "Progreso" },
 ] as const;
 
+const GEARS = [
+  SettingsIcon,
+  NavConversationalAISettingsIcon,
+  DubbingSettingsIcon,
+] as const;
+
 export function ShellMock() {
   const [open, setOpen] = useState(true);
+  // Trying three settings icons side by side: a click on the row cycles them.
+  const [gear, setGear] = useState(0);
+  const Gear = GEARS[gear % GEARS.length];
 
   return (
     <div
@@ -59,21 +70,52 @@ export function ShellMock() {
             open ? "w-[220px]" : "w-[60px]",
           )}
         >
-          <div className="flex h-8 items-center justify-between pr-3 pl-4">
+          {/* Nothing in this row changes place or swaps: the logo and both
+              toggles are always mounted at fixed offsets and only their opacity
+              moves. One button that jumped from the right edge onto the logo
+              and changed its icon on the same frame is what flickered
+              (Joaquin, 20/nov). */}
+          <div className="group/top relative h-8 w-[220px]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="Talkeo" className="size-7 rounded-full" />
+            <img
+              src="/logo.png"
+              alt="Talkeo"
+              className={cn(
+                "absolute top-0.5 left-4 size-7 rounded-full transition-[opacity,scale] duration-200",
+                !open &&
+                  "group-focus-within/top:scale-90 group-focus-within/top:opacity-0 group-hover/top:scale-90 group-hover/top:opacity-0",
+              )}
+            />
+            {/* Condensed, the way back out sits over the logo and shows on
+                hover, so the rail keeps one column. */}
             <button
               type="button"
-              aria-label={open ? "Contraer navegación" : "Expandir navegación"}
-              onClick={() => setOpen((value) => !value)}
+              aria-label="Expandir navegación"
+              tabIndex={open ? -1 : 0}
+              onClick={() => setOpen(true)}
               className={cn(
-                "flex size-8 cursor-pointer items-center justify-center rounded-lg text-[#8c8c8c] transition-[opacity,background-color,color] duration-200 hover:bg-white/10 hover:text-white",
-                // Condensed, the toggle sits over the logo and shows on hover,
-                // so the rail keeps one column.
-                !open && "absolute left-3.5 opacity-0 hover:bg-[#303030] hover:opacity-100 focus-visible:opacity-100",
+                "absolute top-0 left-3.5 flex size-8 cursor-pointer items-center justify-center rounded-lg text-[#dcdcdc] opacity-0 transition-[opacity,background-color] duration-200 hover:bg-white/10",
+                open
+                  ? "pointer-events-none"
+                  : "group-focus-within/top:opacity-100 group-hover/top:opacity-100",
               )}
             >
-              {open ? <NavSidebarCollapseIcon /> : <NavSidebarExpandIcon />}
+              <NavSidebarExpandIcon />
+            </button>
+            {/* Fixed to where the open sidebar's right edge is: as the rail
+                narrows it is clipped away with the labels instead of riding
+                the edge inward. */}
+            <button
+              type="button"
+              aria-label="Contraer navegación"
+              tabIndex={open ? 0 : -1}
+              onClick={() => setOpen(false)}
+              className={cn(
+                "absolute top-0 left-[176px] flex size-8 cursor-pointer items-center justify-center rounded-lg text-[#8c8c8c] transition-[opacity,background-color,color] duration-200 hover:bg-white/10 hover:text-white",
+                !open && "pointer-events-none opacity-0",
+              )}
+            >
+              <NavSidebarCollapseIcon />
             </button>
           </div>
 
@@ -115,10 +157,13 @@ export function ShellMock() {
           <div className="mt-auto px-3 pb-5">
             <a
               href="#"
-              onClick={(event) => event.preventDefault()}
+              onClick={(event) => {
+                event.preventDefault();
+                setGear((value) => value + 1);
+              }}
               className="flex h-8 items-center gap-2.5 overflow-hidden rounded-xl pr-1 pl-[9px] font-[450] whitespace-nowrap text-[#dcdcdc] hover:bg-white/5"
             >
-              <SettingsGearOneIcon className="shrink-0 text-[#8c8c8c]" />
+              <Gear className="shrink-0 text-[#8c8c8c]" />
               <Label open={open}>Configuración</Label>
             </a>
           </div>
