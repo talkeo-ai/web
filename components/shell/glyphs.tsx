@@ -58,17 +58,19 @@ export function VoiceGlyph(props: Props) {
   );
 }
 
-/** The streak: a flame. */
+/** The streak: a flame, flickering. */
 export function FlameGlyph(props: Props) {
   return (
     <Glyph {...props}>
       <path
         d="M12.4 2c.5 3.1 2.2 4.6 3.7 6.4 1.5 1.7 2.7 3.6 2.7 6.2a6.8 6.8 0 0 1-13.6 0c0-1.9.7-3.5 1.9-4.8.3 1.4.9 2.3 1.9 2.8C8.600 8.800 9.800 5 12.400 2z"
         fill="#ff7a1a"
+        className="origin-bottom animate-[shell-flame_1.9s_ease-in-out_infinite] [transform-box:fill-box]"
       />
       <path
         d="M12 21.400a3.300 3.300 0 0 1-3.300-3.300c0-1.800 1.500-2.900 3.300-5.100 1.800 2.200 3.300 3.300 3.300 5.100a3.300 3.300 0 0 1-3.300 3.300z"
         fill="#ffc94a"
+        className="origin-bottom animate-[shell-flame_1.3s_ease-in-out_infinite_reverse] [transform-box:fill-box]"
       />
     </Glyph>
   );

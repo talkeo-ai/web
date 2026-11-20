@@ -807,6 +807,32 @@ body[data-scroll-locked] {
     translate: 0 0;
   }
 }
+/* The streak's flame: it leans and stretches from its base, never the same
+   way twice in a row. The inner flame runs the same steps faster, so the two
+   are rarely in phase. */
+@keyframes shell-flame {
+  0%,
+  100% {
+    scale: 1 1;
+    rotate: 0deg;
+  }
+  20% {
+    scale: 0.95 1.06;
+    rotate: -3deg;
+  }
+  45% {
+    scale: 1.04 0.96;
+    rotate: 2.5deg;
+  }
+  70% {
+    scale: 0.97 1.04;
+    rotate: -1.5deg;
+  }
+  85% {
+    scale: 1.02 0.98;
+    rotate: 1deg;
+  }
+}
 @keyframes shell-ring {
   from {
     /* The ring's whole length, so it starts empty. */
