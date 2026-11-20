@@ -98,7 +98,38 @@ export function PracticeMock({ shown }: { shown: boolean }) {
           <Streak days={STREAK} grown={finished} />
         </Arrive>
 
-        <ol className="mt-6 flex flex-col gap-3">
+        {/* How much of today is done: a line under the title, as wide as
+            the list, one mark per step, filling from the left as they are
+            done. It stood beside the button in three shapes; there it was
+            either a small thing added to fill the space or a line whose
+            length changed with the button's wording (Joaquin, 20/nov).
+            Here it has its own row and never moves. */}
+        <Arrive shown={shown} order={1} className="mt-5">
+          <span
+            role="img"
+            aria-label={`${done} de ${STEPS.length} hechos`}
+            className="flex gap-1.5"
+          >
+            {STEPS.map(({ title }, index) => (
+              <span
+                key={title}
+                className="relative h-1 flex-1 overflow-hidden rounded-full bg-black/[0.07] dark:bg-white/[0.12]"
+              >
+                <span
+                  className={cn(
+                    "absolute inset-0 origin-left rounded-full bg-[#22a6d6] transition-[scale] duration-500",
+                    EASE,
+                    // It counts how many are done, not which: it fills
+                    // from the left even when a step is done out of order.
+                    index >= done && "scale-x-0",
+                  )}
+                />
+              </span>
+            ))}
+          </span>
+        </Arrive>
+
+        <ol className="mt-5 flex flex-col gap-3">
           {STEPS.map(({ Glyph, title, note }, index) => {
             const state = steps[index]
               ? "done"
@@ -106,7 +137,7 @@ export function PracticeMock({ shown }: { shown: boolean }) {
                 ? "now"
                 : "later";
             return (
-              <Arrive key={title} shown={shown} order={1 + index} as="li">
+              <Arrive key={title} shown={shown} order={2 + index} as="li">
                 {/* Any step can be done from its row, in any order, and a
                     done one done again; the button under the list is only
                     the shortcut to whatever is next. */}
@@ -142,7 +173,7 @@ export function PracticeMock({ shown }: { shown: boolean }) {
           })}
         </ol>
 
-        <Arrive shown={shown} order={1 + STEPS.length} className="mt-5">
+        <Arrive shown={shown} order={2 + STEPS.length} className="mt-5">
           <NextButton
             steps={steps}
             next={next}
@@ -288,36 +319,7 @@ function NextButton({
   }, []);
 
   return (
-    <div className="flex items-center gap-5">
-      {/* How much of today is done: one mark per step, filling as they go,
-          stretched from the list's left edge to the button. Short marks
-          with a count, and then a ring with a count, stood at the left and
-          read as something added to fill the space; with nothing there the
-          screen did not feel like progress (Joaquin, 20/nov). Taking the
-          whole row, the marks and the button are one line: how far, and
-          what is next. */}
-      <span
-        role="img"
-        aria-label={`${done} de ${STEPS.length} hechos`}
-        className="flex min-w-0 flex-1 gap-1.5 pl-1"
-      >
-        {STEPS.map(({ title }, index) => (
-          <span
-            key={title}
-            className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-black/[0.07] dark:bg-white/[0.12]"
-          >
-            <span
-              className={cn(
-                "absolute inset-0 origin-left rounded-full bg-[#22a6d6] transition-[scale] duration-500",
-                EASE,
-                // It counts how many are done, not which: it fills from the
-                // left even when a step is done out of order.
-                index >= done && "scale-x-0",
-              )}
-            />
-          </span>
-        ))}
-      </span>
+    <div className="flex justify-end">
       {/* It names what it opens: the number the step carries in the list
           and the step's name. "Comenzar" alone did not say which one, and
           the button was as wide as its longest wording whatever it said
