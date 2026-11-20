@@ -244,16 +244,49 @@ function NextButton({ done, onNext }: { done: number; onNext: () => void }) {
 
   return (
     <div className="flex items-center justify-between gap-4">
-      <p
-        aria-hidden={!finished}
-        className={cn(
-          "text-foreground pl-1 text-[14px] font-[550] transition-[opacity,filter,translate] duration-500",
-          EASE,
-          finished ? "delay-200" : "translate-y-1 opacity-0 blur-[4px]",
-        )}
-      >
-        Listo por hoy
-      </p>
+      {/* How much of today is done: one mark per step, filling as they go,
+          and the count in words. Finished, the count gives way to a line
+          saying so. */}
+      <div className="flex items-center gap-3 pl-1">
+        <span aria-hidden className="flex gap-1">
+          {STEPS.map(({ title }, index) => (
+            <span
+              key={title}
+              className="relative h-1.5 w-5 overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.12]"
+            >
+              <span
+                className={cn(
+                  "absolute inset-0 origin-left rounded-full bg-[#22a6d6] transition-[scale] duration-500",
+                  EASE,
+                  index >= done && "scale-x-0",
+                )}
+              />
+            </span>
+          ))}
+        </span>
+        <p className="grid text-[14px] leading-5">
+          <span
+            aria-hidden={finished}
+            className={cn(
+              "text-text-secondary col-start-1 row-start-1 tabular-nums transition-[opacity,filter] duration-300",
+              EASE,
+              finished && "opacity-0 blur-[3px]",
+            )}
+          >
+            {Math.min(done, STEPS.length - 1)} de {STEPS.length}
+          </span>
+          <span
+            aria-hidden={!finished}
+            className={cn(
+              "text-foreground col-start-1 row-start-1 font-[550] whitespace-nowrap transition-[opacity,filter] duration-300",
+              EASE,
+              finished ? "delay-150" : "opacity-0 blur-[3px]",
+            )}
+          >
+            Listo por hoy
+          </span>
+        </p>
+      </div>
       {/* Mock: after the last step it opens nothing yet. */}
       <button
         type="button"
