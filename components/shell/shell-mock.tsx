@@ -2,13 +2,13 @@
 
 import { ViewTransition, useEffect, useState, type ReactNode } from "react";
 
-import { AudioLinesIcon } from "./icons/generated/audio-lines-icon";
+import { VoiceMidIcon } from "./icons/generated/voice-mid-icon";
 import { PlusIcon } from "./icons/generated/plus-icon";
 import { MicIcon } from "./icons/generated/mic-icon";
 import { MicrophoneOffIcon } from "./icons/generated/microphone-off-icon";
 import { PhoneIcon } from "./icons/generated/phone-icon";
 
-import { BubbleIcon } from "./icons/generated/bubble-icon";
+import { BubbleThreeIcon } from "./icons/generated/bubble-three-icon";
 import { ChartIcon } from "./icons/generated/chart-icon";
 import { MapIcon } from "./icons/generated/map-icon";
 import { NavHomeIcon } from "./icons/generated/nav-home-icon";
@@ -40,7 +40,7 @@ const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
 const ITEMS = [
   { icon: NavHomeIcon, label: "Inicio", active: true },
-  { icon: BubbleIcon, label: "Práctica" },
+  { icon: BubbleThreeIcon, label: "Práctica" },
   { icon: MapIcon, label: "Mapa" },
   { icon: ChartIcon, label: "Progreso" },
 ] as const;
@@ -295,20 +295,20 @@ function ModeSwitch({
     <div
       role="radiogroup"
       aria-label="Modo"
-      className="absolute top-3 right-3 z-10 flex rounded-full bg-black/[0.05] p-0.5 dark:bg-white/[0.08]"
+      className="absolute top-4 right-4 z-10 flex rounded-full bg-black/[0.05] p-[3px] dark:bg-white/[0.08]"
     >
       <span
         aria-hidden
         className={cn(
-          "bg-background absolute top-0.5 left-0.5 h-8 w-10 rounded-full shadow-[0_1px_2px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.06)] transition-[translate] duration-300 dark:bg-white/15",
+          "bg-background absolute top-[3px] left-[3px] h-9 w-11 rounded-full shadow-[0_1px_2px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.06)] transition-[translate] duration-300 dark:bg-white/15",
           EASE,
-          mode === "chat" && "translate-x-10",
+          mode === "chat" && "translate-x-11",
         )}
       />
       {(
         [
-          ["voice", "Voz", AudioLinesIcon],
-          ["chat", "Chat", BubbleIcon],
+          ["voice", "Voz", VoiceMidIcon],
+          ["chat", "Chat", BubbleThreeIcon],
         ] as const
       ).map(([value, label, Icon]) => (
         <button
@@ -320,7 +320,7 @@ function ModeSwitch({
           title={label}
           onClick={() => onChange(value)}
           className={cn(
-            "relative flex h-8 w-10 cursor-pointer items-center justify-center rounded-full transition-colors duration-200",
+            "relative flex h-9 w-11 cursor-pointer items-center justify-center rounded-full transition-colors duration-200",
             mode === value
               ? "text-foreground"
               : "text-text-secondary hover:text-foreground",
@@ -342,9 +342,9 @@ function ChatMock({ onVoice }: { onVoice: () => void }) {
     <div className="flex w-full max-w-[640px] flex-1 flex-col pt-20 pb-4">
       <p className="text-text-secondary text-center text-[12px]">18:29</p>
 
-      <div className="bg-surface-secondary mt-5 flex flex-col gap-2 rounded-2xl px-4 py-3.5">
+      <div className="bg-surface-secondary mt-4 flex flex-col gap-2 rounded-2xl p-4">
         <p className="flex items-center gap-2 text-[13px]">
-          <AudioLinesIcon size={16} className="text-text-secondary" />
+          <VoiceMidIcon size={16} className="text-text-secondary" />
           <span className="text-foreground font-semibold">Llamada de voz</span>
           <span className="text-text-secondary">3:27</span>
         </p>
@@ -354,15 +354,19 @@ function ChatMock({ onVoice }: { onVoice: () => void }) {
         </p>
       </div>
 
-      <div className="border-border bg-background focus-within:border-border-strong mt-auto flex flex-col gap-3 rounded-2xl border p-3 shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
+      <div className="border-border bg-background focus-within:border-border-strong mt-auto flex flex-col gap-2 rounded-2xl border p-2 pt-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
         <textarea
           rows={2}
           placeholder="Escribile a Talkeo"
-          className="text-foreground placeholder:text-text-secondary w-full resize-none bg-transparent px-1 text-[14px] leading-[1.5] outline-none"
+          className="text-foreground placeholder:text-text-secondary w-full resize-none bg-transparent px-2 text-[14px] leading-[1.5] outline-none"
         />
+        {/* One row of 36px circles on an 8px inset: the logo, two quiet
+            actions, and the way back to voice as the one filled control. */}
         <div className="flex items-center justify-between">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="" className="size-6 rounded-full" />
+          <span className="flex size-9 items-center justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.png" alt="" className="size-7 rounded-full" />
+          </span>
           <div className="text-text-secondary flex items-center gap-1">
             <ComposerButton label="Adjuntar">
               <PlusIcon />
@@ -370,9 +374,15 @@ function ChatMock({ onVoice }: { onVoice: () => void }) {
             <ComposerButton label="Dictar">
               <MicIcon />
             </ComposerButton>
-            <ComposerButton label="Pasar a voz" onClick={onVoice}>
-              <AudioLinesIcon />
-            </ComposerButton>
+            <button
+              type="button"
+              aria-label="Pasar a voz"
+              title="Pasar a voz"
+              onClick={onVoice}
+              className="bg-foreground text-background ml-1 flex size-9 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95"
+            >
+              <VoiceMidIcon />
+            </button>
           </div>
         </div>
       </div>
@@ -395,7 +405,7 @@ function ComposerButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="hover:text-foreground flex size-8 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+      className="hover:text-foreground flex size-9 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
     >
       {children}
     </button>
