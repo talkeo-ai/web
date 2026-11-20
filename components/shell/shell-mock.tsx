@@ -20,6 +20,7 @@ import { NavConversationalAISettingsIcon } from "./icons/generated/nav-conversat
 import { SettingsIcon } from "./icons/generated/settings-icon";
 
 import { OrbWidget } from "@/components/landing/orb-widget";
+import { VoiceGlow } from "@/components/onboarding/voice-glow";
 import { Link } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 
@@ -269,7 +270,11 @@ export function ShellMock() {
               mode !== "chat" && "pointer-events-none translate-y-2 opacity-0",
             )}
           >
-            <ChatMock onVoice={() => setMode("voice")} />
+            <ChatMock
+              live={mode === "chat"}
+              muted={muted}
+              onMute={() => setMuted((value) => !value)}
+            />
           </div>
         </main>
       </ViewTransition>
@@ -278,6 +283,9 @@ export function ShellMock() {
 }
 
 type Mode = "voice" | "chat";
+
+/** The mockup has no voice behind it: the glow runs on its stand-in. */
+const noMeter = () => null;
 
 /**
  * The one control at the top right: voice or chat. Two segments and a thumb
@@ -337,7 +345,17 @@ function ModeSwitch({
  * Chat mode, as a placeholder: one card for the call that came before, and the
  * field at the foot. The column is the width of a comfortable line, centred.
  */
-function ChatMock({ onVoice }: { onVoice: () => void }) {
+function ChatMock({
+  live,
+  muted,
+  onMute,
+}: {
+  /** Chat is on screen. The call is live either way: the switch only changes
+      how it is shown, it does not hang up. */
+  live: boolean;
+  muted: boolean;
+  onMute: () => void;
+}) {
   return (
     <div className="flex w-full max-w-[640px] flex-1 flex-col pt-20 pb-4">
       <p className="text-text-secondary text-center text-[12px]">18:29</p>
@@ -345,7 +363,7 @@ function ChatMock({ onVoice }: { onVoice: () => void }) {
       <div className="bg-surface-secondary mt-4 flex flex-col gap-2 rounded-2xl p-4">
         <p className="flex items-center gap-2 text-[13px]">
           <VoiceMidIcon size={16} className="text-text-secondary" />
-          <span className="text-foreground font-semibold">Llamada de voz</span>
+          <span className="text-foreground font-semibold">En llamada</span>
           <span className="text-text-secondary">3:27</span>
         </p>
         <p className="text-foreground text-[14px] leading-[1.55]">
@@ -354,14 +372,26 @@ function ChatMock({ onVoice }: { onVoice: () => void }) {
         </p>
       </div>
 
-      <div className="border-border bg-background focus-within:border-border-strong mt-auto flex flex-col gap-2 rounded-2xl border p-2 pt-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
+      {/* The call goes on in chat, so the orb's place is taken by the glow the
+          onboarding already had: it rises from behind the field with whoever
+          is talking, and the field's own row carries mute and hang up. Fed a
+          stand-in voice here; nothing is connected. */}
+      <div className="relative mt-auto">
+        <VoiceGlow
+          shown={live}
+          talking
+          talkingAloud={false}
+          micMeter={null}
+          talkeoMeter={noMeter}
+        />
+      <div className="border-border bg-background focus-within:border-border-strong relative z-10 flex flex-col gap-2 rounded-2xl border p-2 pt-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
         <textarea
           rows={2}
           placeholder="Escribile a Talkeo"
           className="text-foreground placeholder:text-text-secondary w-full resize-none bg-transparent px-2 text-[14px] leading-[1.5] outline-none"
         />
-        {/* One row of 36px circles on an 8px inset: the logo, two quiet
-            actions, and the way back to voice as the one filled control. */}
+        {/* One row of 36px circles on an 8px inset: the logo, attach, and the
+            call's two controls at the size of everything else in the row. */}
         <div className="flex items-center justify-between">
           <span className="flex size-9 items-center justify-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -371,20 +401,43 @@ function ChatMock({ onVoice }: { onVoice: () => void }) {
             <ComposerButton label="Adjuntar">
               <PlusIcon />
             </ComposerButton>
-            <ComposerButton label="Dictar">
-              <MicIcon />
-            </ComposerButton>
             <button
               type="button"
-              aria-label="Pasar a voz"
-              title="Pasar a voz"
-              onClick={onVoice}
-              className="bg-foreground text-background ml-1 flex size-9 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95"
+              aria-label={muted ? "Activar micrófono" : "Silenciar micrófono"}
+              aria-pressed={muted}
+              onClick={onMute}
+              className={cn(
+                "ml-1 flex size-9 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,scale] duration-200 active:scale-95",
+                muted
+                  ? "bg-[#ff8a3e] text-white"
+                  : "bg-black/[0.06] text-[#5c5c5c] hover:bg-black/10 dark:bg-white/10 dark:text-[#dcdcdc] dark:hover:bg-white/15",
+              )}
             >
-              <VoiceMidIcon />
+              <span className="relative size-[18px]">
+                <MicIcon
+                  className={cn(
+                    "absolute inset-0 transition-opacity duration-200",
+                    muted && "opacity-0",
+                  )}
+                />
+                <MicrophoneOffIcon
+                  className={cn(
+                    "absolute inset-0 transition-opacity duration-200",
+                    !muted && "opacity-0",
+                  )}
+                />
+              </span>
             </button>
+            <Link
+              href="/"
+              aria-label="Cortar"
+              className="flex size-9 items-center justify-center rounded-full bg-[#e0241b] text-white transition-[background-color,scale] duration-200 hover:bg-[#c81e16] active:scale-95"
+            >
+              <PhoneIcon className="rotate-[135deg]" />
+            </Link>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );
