@@ -1,59 +1,45 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import {
   FlameGlyph,
   ListenGlyph,
   PastGlyph,
-  PeopleGlyph,
   VoiceGlyph,
   WordsGlyph,
 } from "./glyphs";
 import { ArrowRightIcon } from "./icons/generated/arrow-right-icon";
-import { EASE, PRIMARY, SURFACE, SURFACE_LIFTED, TILE, TRAY } from "./look";
+import { EASE, PRIMARY, SURFACE, SURFACE_LIFTED } from "./look";
 
 import { cn } from "@/lib/utils";
 
 /**
  * The practice screen mockup (#120, round 2): what they open every day.
  *
- * A title, the conversation, and the day's exercises, in that order and in
- * one block: the conversation is the one thing asked of them daily (a few
- * minutes of talking, with Talkeo or with people) and the exercises are
- * whatever reinforces what was missing when they talked. They are all
- * today's class, not a main thing and its extras (Joaquin, 20/nov), so they
- * share one surface, one distance and one grammar: the name at the top left,
- * a coloured glyph at the bottom left. The conversation is the same card
- * wider, with its choice and its button.
+ * A title and today's class as one column, top to bottom, in the order it is
+ * done: the conversation first (a few minutes of talking with Talkeo), then
+ * whatever reinforces what was missing when they talked. They are all today's
+ * class, not a main thing and its extras (Joaquin, 20/nov), so they share one
+ * surface and one grammar: a coloured glyph, then the name.
  *
- * The page is the admin reference's home: a title, one wide box that is the
- * main thing to do, and a row of three cards under it. The cards are an
- * assistant app's grid: a name and a glyph, nothing else. A line under each
- * exercise saying why it was chosen came out: it may not be known when the
- * screen opens, and it read as noise (Joaquin, 20/nov).
+ * The exercises stood as three cards side by side under the conversation.
+ * That read as "pick one" rather than "this, then these", and a phone would
+ * need the column anyway (Joaquin, 20/nov). So the order is said twice: by
+ * the column, and by the first card being the only one with its button while
+ * the rest carry their place in the line.
+ *
+ * Talking with people instead of with Talkeo had a choice in the first card.
+ * It is out until that exists: for now there is one way to talk.
+ *
+ * The page is plain white. A top-to-bottom wash and then a drifting glow at
+ * the foot were both tried and taken out: this is the screen they open every
+ * day, on a phone too (the glow is in a522e2f).
  *
  * The shapes and weights are in `look.ts`. Everything here is placeholder.
  */
 
-type Partner = "talkeo" | "people";
-
-const PARTNERS = {
-  talkeo: {
-    label: "Talkeo",
-    line: "Unos minutos hablando con Talkeo",
-    Glyph: VoiceGlyph,
-  },
-  people: {
-    label: "Gente",
-    line: "Unos minutos hablando con gente de tu nivel",
-    Glyph: PeopleGlyph,
-  },
-} as const;
-
-const PARTNER_KEYS = Object.keys(PARTNERS) as Partner[];
-
-const CARDS = [
+const NEXT = [
   { Glyph: PastGlyph, title: "Pasado simple" },
   { Glyph: ListenGlyph, title: "Escuchar más rápido" },
   { Glyph: WordsGlyph, title: "Palabras de trabajo" },
@@ -70,16 +56,9 @@ export function PracticeMock({
   /** Start the conversation with Talkeo. */
   onTalk: () => void;
 }) {
-  const [partner, setPartner] = useState<Partner>("talkeo");
-
   return (
     <div className="relative min-h-full">
-      {/* The page is plain white. A top-to-bottom wash and then a drifting
-          glow at the foot were both tried and taken out: this is the screen
-          they open every day, on a phone too, and colour moving behind it
-          was not worth the risk of tiring (Joaquin, 20/nov; the glow is in
-          a522e2f). */}
-      <div className="relative mx-auto flex w-full max-w-[720px] flex-col px-6 pt-[max(72px,13vh)] pb-28">
+      <div className="relative mx-auto flex w-full max-w-[640px] flex-col px-6 pt-[max(72px,13vh)] pb-28">
         <Arrive
           shown={shown}
           order={0}
@@ -88,140 +67,67 @@ export function PracticeMock({
           <h1 className="text-foreground text-[30px] leading-9 font-[550] tracking-[-0.02em]">
             Tu práctica de hoy
           </h1>
-          {/* The streak, said once: a flame and a number. A strip of the
-              week's days stood here and was more than the title needed. */}
-          <p
-            aria-label={`Racha de ${STREAK} días`}
-            className="text-foreground flex h-8 items-center gap-1.5 rounded-[12px] pr-3 pl-2 text-[14px] font-[500] shadow-[0_0_0_1px_rgb(0_0_0/0.07),0_1px_2px_rgb(0_0_0/0.04)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.12)]"
-          >
+          <p className="text-foreground flex h-8 items-center gap-1.5 rounded-[12px] pr-3 pl-2 text-[14px] font-[500] shadow-[0_0_0_1px_rgb(0_0_0/0.07),0_1px_2px_rgb(0_0_0/0.04)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.12)]">
             <FlameGlyph className="size-5" />
             {STREAK} días de racha
           </p>
         </Arrive>
 
-        <Arrive shown={shown} order={1} className="mt-6">
-          <section className={cn(SURFACE, "flex min-h-[140px] flex-col p-5")}>
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0">
+        <ol className="mt-6 flex flex-col gap-3">
+          {/* What is done now: the only card with its button. */}
+          <Arrive shown={shown} order={1} as="li">
+            <section
+              className={cn(SURFACE, "flex items-center gap-4 py-5 pr-5 pl-5")}
+            >
+              <VoiceGlyph />
+              <div className="min-w-0 flex-1">
                 <h2 className="text-foreground text-[17px] leading-6 font-[550] tracking-[-0.01em]">
                   Conversación
                 </h2>
-                {/* Both lines are mounted in one cell: changing partner
-                    brings one into focus as the other goes out of it. */}
-                <p className="text-text-secondary mt-0.5 grid text-[14px] leading-5">
-                  {PARTNER_KEYS.map((key) => (
-                    <span
-                      key={key}
-                      aria-hidden={partner !== key}
-                      className={cn(
-                        "col-start-1 row-start-1 transition-[opacity,filter] duration-300",
-                        EASE,
-                        partner !== key && "opacity-0 blur-[4px]",
-                      )}
-                    >
-                      {PARTNERS[key].line}
-                    </span>
-                  ))}
+                <p className="text-text-secondary mt-0.5 text-[14px] leading-5">
+                  Unos minutos hablando con Talkeo
                 </p>
               </div>
-              <PartnerSwitch partner={partner} onChange={setPartner} />
-            </div>
-
-            <div className="mt-auto flex items-end justify-between gap-4 pt-4">
-              <span className="relative size-7">
-                {PARTNER_KEYS.map((key) => {
-                  const { Glyph } = PARTNERS[key];
-                  return (
-                    <Glyph
-                      key={key}
-                      className={cn(
-                        "absolute inset-0 transition-[opacity,scale,filter] duration-300",
-                        EASE,
-                        partner !== key && "scale-75 opacity-0 blur-[3px]",
-                      )}
-                    />
-                  );
-                })}
-              </span>
               <button
                 type="button"
-                onClick={partner === "talkeo" ? onTalk : undefined}
+                onClick={onTalk}
                 className={cn(
                   PRIMARY,
-                  "group flex h-9 cursor-pointer items-center gap-1.5 pr-3 pl-3.5 text-[14px] transition-[background-color,scale] duration-200 active:scale-[0.97]",
+                  "group flex h-9 shrink-0 cursor-pointer items-center gap-1.5 pr-3 pl-3.5 text-[14px] transition-[background-color,scale] duration-200 active:scale-[0.97]",
                 )}
               >
                 Comenzar
                 <ArrowRightIcon className="size-4 transition-[translate] duration-200 group-hover:translate-x-0.5" />
               </button>
-            </div>
-          </section>
-        </Arrive>
+            </section>
+          </Arrive>
 
-        <ul className="mt-3 grid grid-cols-3 gap-3">
-          {CARDS.map(({ Glyph, title }, index) => (
+          {/* What comes after, in order: each says its place in the line. */}
+          {NEXT.map(({ Glyph, title }, index) => (
             <Arrive key={title} shown={shown} order={2 + index} as="li">
               <button
                 type="button"
                 className={cn(
                   SURFACE,
                   SURFACE_LIFTED,
-                  "flex h-[120px] w-full cursor-pointer flex-col justify-between p-5 text-left transition-[box-shadow,scale] duration-200 active:scale-[0.985]",
+                  "flex h-16 w-full cursor-pointer items-center gap-4 px-5 text-left transition-[box-shadow,scale] duration-200 active:scale-[0.99]",
                 )}
               >
-                <span className="text-foreground text-[15px] leading-[22px] font-[550]">
+                <Glyph />
+                <span className="text-foreground min-w-0 flex-1 truncate text-[15px] leading-[22px] font-[550]">
                   {title}
                 </span>
-                <Glyph />
+                <span
+                  aria-label={`Paso ${index + 2} de ${NEXT.length + 1}`}
+                  className="text-text-secondary/70 text-[13px] font-[500] tabular-nums"
+                >
+                  {index + 2}
+                </span>
               </button>
             </Arrive>
           ))}
-        </ul>
+        </ol>
       </div>
-    </div>
-  );
-}
-
-/** With Talkeo or with people. */
-function PartnerSwitch({
-  partner,
-  onChange,
-}: {
-  partner: Partner;
-  onChange: (next: Partner) => void;
-}) {
-  return (
-    <div
-      role="tablist"
-      aria-label="Con quién hablar"
-      className={cn(TRAY, "relative grid shrink-0 grid-cols-2")}
-    >
-      <span
-        aria-hidden
-        className={cn(
-          TILE,
-          "absolute top-[3px] bottom-[3px] left-[3px] w-[calc(50%-3px)] transition-[translate] duration-300",
-          EASE,
-          partner === "people" && "translate-x-full",
-        )}
-      />
-      {PARTNER_KEYS.map((key) => (
-        <button
-          key={key}
-          type="button"
-          role="tab"
-          aria-selected={partner === key}
-          onClick={() => onChange(key)}
-          className={cn(
-            "relative flex h-[30px] cursor-pointer items-center justify-center rounded-[9px] px-4 text-[14px] font-[500] transition-colors duration-200",
-            partner === key
-              ? "text-foreground"
-              : "text-text-secondary hover:text-foreground",
-          )}
-        >
-          {PARTNERS[key].label}
-        </button>
-      ))}
     </div>
   );
 }
