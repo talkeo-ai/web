@@ -296,10 +296,12 @@ type Mode = "voice" | "chat";
  * but disappears here (Joaquin, 20/nov: "no se ve casi nada").
  */
 const GLOW_ON_WHITE: [number, number, number, number] = [
-  10 / 255,
-  132 / 255,
-  255 / 255,
-  1,
+  // The orb's own cyan taken deeper (`#22a6d6`), not a generic blue; and an
+  // alpha past 1, which the shader multiplies in, so each lobe is denser.
+  34 / 255,
+  166 / 255,
+  214 / 255,
+  1.6,
 ];
 
 function watchTheme(changed: () => void) {
