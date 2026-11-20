@@ -753,11 +753,15 @@ function Progress({ done, of }: { done: number; of: number }) {
       ref={box}
       style={{ width: open ? OPEN_WIDTH : closedWidth }}
       className={cn(
-        "absolute top-4 left-4 z-20 overflow-hidden rounded-[21px] transition-[width,background-color,box-shadow] duration-400",
+        // One colour, closed and open: the pill's grey, solid so nothing
+        // shows through once it covers part of the panel. It turned white
+        // on opening and read as a different object (Joaquin, 20/nov). Open,
+        // only a soft shadow says it now sits above the panel.
+        "absolute top-4 left-4 z-20 overflow-hidden rounded-[21px] bg-(--card) transition-[width,box-shadow] duration-400 [--card:#f2f2f2] dark:[--card:#262626]",
         EASE,
         open
-          ? "bg-background shadow-[0_12px_32px_-12px_rgb(0_0_0/0.18),0_2px_6px_rgb(0_0_0/0.06),0_0_0_1px_rgb(0_0_0/0.06)] dark:bg-[#1f1f1f] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.08)]"
-          : "bg-black/[0.05] hover:bg-black/[0.07] dark:bg-white/[0.08] dark:hover:bg-white/[0.11]",
+          ? "shadow-[0_14px_36px_-14px_rgb(0_0_0/0.22),0_2px_6px_rgb(0_0_0/0.05)]"
+          : "shadow-[0_0_0_0_rgb(0_0_0/0)]",
       )}
     >
     <button
@@ -824,34 +828,75 @@ function Progress({ done, of }: { done: number; of: number }) {
           open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
         )}
       >
-        <ol className="overflow-hidden">
-          <li aria-hidden className="mx-3 h-px bg-black/[0.06] dark:bg-white/[0.08]" />
-          {STEPS.map((step, index) => {
+        <ol className="relative overflow-hidden pt-1 pb-2">
+          {/* The progress, as a line down the marks: grey for the whole way,
+              and over it the part already walked, which draws downward as
+              the card opens. Each mark is filled with the card's own colour,
+              so the line passes behind them. */}
+          <li
+            aria-hidden
+            className="absolute left-[21px] w-0.5 rounded-full bg-black/[0.1] dark:bg-white/[0.14]"
+            style={{ top: LINE_INSET, bottom: LINE_INSET + 4 }}
+          >
+            <span
+              className={cn(
+                "absolute inset-x-0 top-0 origin-top rounded-full bg-[#22a6d6] transition-[scale] duration-500",
+                EASE,
+                open ? "scale-y-100 delay-200" : "scale-y-0",
+              )}
+              style={{ height: `${((done - 1) / (of - 1)) * 100}%` }}
+            />
+          </li>
+          {STEPS.map(([step, note], index) => {
             const state =
               index < done - 1 ? "done" : index === done - 1 ? "now" : "next";
             return (
               <li
                 key={step}
-                style={{ transitionDelay: open ? `${90 + index * 45}ms` : "0ms" }}
+                style={{
+                  height: ROW,
+                  transitionDelay: open ? `${90 + index * 45}ms` : "0ms",
+                }}
                 className={cn(
-                  "flex h-9 items-center gap-2.5 pr-4 pl-3 text-[13px] whitespace-nowrap transition-[opacity,translate] duration-300",
-                  index === 0 && "mt-1.5",
-                  index === STEPS.length - 1 && "mb-1.5",
+                  "relative flex items-center gap-2.5 pr-4 pl-3 whitespace-nowrap transition-[opacity,translate] duration-300",
                   open ? "opacity-100" : "-translate-y-1 opacity-0",
-                  state === "now"
-                    ? "text-foreground font-[500]"
-                    : state === "done"
-                      ? "text-text-secondary"
-                      : "text-text-secondary/70",
                 )}
               >
                 <StepMark state={state} />
-                <span className="flex-1">{step}</span>
-                {state === "now" ? (
-                  <span className="text-[12px] font-normal text-[#1b8fc4]">
-                    Ahora
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span
+                    className={cn(
+                      "text-[13px] leading-[18px]",
+                      state === "now"
+                        ? "text-foreground font-[500]"
+                        : state === "done"
+                          ? "text-foreground/70"
+                          : "text-text-secondary",
+                    )}
+                  >
+                    {step}
                   </span>
-                ) : null}
+                  <span
+                    className={cn(
+                      "text-[12px] leading-4",
+                      state === "next"
+                        ? "text-text-secondary/60"
+                        : "text-text-secondary",
+                    )}
+                  >
+                    {note}
+                  </span>
+                </span>
+                <span
+                  className={cn(
+                    "text-[12px]",
+                    state === "now"
+                      ? "font-[500] text-[#1b8fc4]"
+                      : "text-text-secondary/70",
+                  )}
+                >
+                  {state === "done" ? "Listo" : state === "now" ? "Ahora" : ""}
+                </span>
               </li>
             );
           })}
@@ -863,14 +908,18 @@ function Progress({ done, of }: { done: number; of: number }) {
 
 /** Placeholder steps; the second is the one in progress. */
 const STEPS = [
-  "Tu nombre",
-  "Conociéndote",
-  "Tu nivel",
-  "Tu primera clase",
-  "Guardá tu progreso",
+  ["Tu nombre", "Cómo te llamamos"],
+  ["Conociéndote", "Para qué querés el inglés"],
+  ["Tu nivel", "Unas preguntas cortas"],
+  ["Tu primera clase", "Armada con lo que contaste"],
+  ["Guardá tu progreso", "Con tu mail"],
 ] as const;
 
-const OPEN_WIDTH = 248;
+const OPEN_WIDTH = 288;
+/** A step's row, and where the line starts and ends: the first and last
+    marks' centres (the list's 4px of top padding plus half a row). */
+const ROW = 46;
+const LINE_INSET = 4 + ROW / 2;
 
 /**
  * A step's mark, in the header ring's own 20px box so the column lines up
@@ -879,7 +928,11 @@ const OPEN_WIDTH = 248;
  */
 function StepMark({ state }: { state: "done" | "now" | "next" }) {
   return (
-    <svg viewBox="0 0 20 20" className="size-5 shrink-0" aria-hidden>
+    <svg
+      viewBox="0 0 20 20"
+      className="relative size-5 shrink-0 fill-(--card)"
+      aria-hidden
+    >
       {state === "done" ? (
         <>
           <circle cx="10" cy="10" r="7" fill="#22a6d6" />
@@ -898,7 +951,6 @@ function StepMark({ state }: { state: "done" | "now" | "next" }) {
             cx="10"
             cy="10"
             r="6.25"
-            fill="none"
             stroke="#22a6d6"
             strokeWidth="1.5"
           />
@@ -908,10 +960,9 @@ function StepMark({ state }: { state: "done" | "now" | "next" }) {
         <circle
           cx="10"
           cy="10"
-          r="6.25"
-          fill="none"
+          r="4.25"
           strokeWidth="1.5"
-          className="stroke-black/20 dark:stroke-white/25"
+          className="stroke-black/25 dark:stroke-white/30"
         />
       )}
     </svg>
