@@ -7,6 +7,7 @@ import { CrossIcon } from "./icons/generated/cross-icon";
 import { PlusIcon } from "./icons/generated/plus-icon";
 import { SidebarSimpleRightSquareIcon } from "./icons/generated/sidebar-simple-right-square-icon";
 import { VoiceMidIcon } from "./icons/generated/voice-mid-icon";
+import { EASE, FIELD, FLOATING, PRIMARY } from "./look";
 
 import { cn } from "@/lib/utils";
 
@@ -14,22 +15,21 @@ import { cn } from "@/lib/utils";
  * Talking to Talkeo from a screen that is not the conversation (#120,
  * round 2): a field floating at the foot of the panel and, once something is
  * sent, a panel of its own docked at the right of the frame with the thread
- * in it.
+ * in it. Both are the admin reference's.
  *
- * The docking is the admin reference's. The look is the assistants' apps
- * Joaquin pointed at: the field is a full pill with round controls, the
- * thread opens on who they are talking to, and what arrives comes into focus
- * instead of sliding in. A first field of 44px with 14px corners read as
- * small and boxy (Joaquin, 20/nov).
+ * The field is a surface like any card (18px corners, see `look.ts`), 52px
+ * tall. It was tried at 44px with 14px corners, which read as small and boxy,
+ * and as a full pill, which read as too round (Joaquin, 20/nov).
  *
  * Mock: nothing answers. A fixed line stands in for Talkeo's reply so the
  * thread can be judged with both sides in it.
  */
 
-const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 const ARRIVE = "animate-[shell-arrive_420ms_cubic-bezier(0.2,0.8,0,1)_both]";
 
 const PANEL_WIDTH = 400;
+/** What the open panel takes from the first one: its width and its margin. */
+const PANEL_SPACE = PANEL_WIDTH + 4;
 const REPLY =
   "Todavía no respondo de verdad: esto es una maqueta. Acá va a ir la respuesta de Talkeo.";
 
@@ -74,7 +74,7 @@ function Orb({ className }: { className?: string }) {
   );
 }
 
-function RoundButton({
+function IconButton({
   label,
   onClick,
   className,
@@ -91,7 +91,7 @@ function RoundButton({
       aria-label={label}
       onClick={onClick}
       className={cn(
-        "hover:text-foreground flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#6b6b6b] transition-[background-color,color,scale] duration-150 hover:bg-black/[0.05] active:scale-95 dark:text-[#a6a6a6] dark:hover:bg-white/[0.08]",
+        "hover:text-foreground flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-[12px] text-[#6b6b6b] transition-[background-color,color,scale] duration-150 hover:bg-black/[0.05] active:scale-95 dark:text-[#a6a6a6] dark:hover:bg-white/[0.08]",
         className,
       )}
     >
@@ -101,8 +101,7 @@ function RoundButton({
 }
 
 /**
- * The field: a pill, 52px tall, with round controls that sit concentric with
- * its ends. With words in it the controls on the right give way to "send";
+ * The field. With words in it the controls on the right give way to "send";
  * both are always mounted and trade places by fading.
  */
 function Composer({
@@ -132,7 +131,7 @@ function Composer({
     // being revealed makes the browser scroll it into view mid-way.
     const timer = setTimeout(() => {
       input.current?.focus({ preventScroll: true });
-    }, 320);
+    }, 420);
     return () => clearTimeout(timer);
   }, [focus]);
   const ready = text.trim() !== "";
@@ -143,12 +142,7 @@ function Composer({
   };
 
   return (
-    <div
-      className={cn(
-        "bg-background flex h-[52px] items-center rounded-full px-2 dark:bg-[#1f1f1f]",
-        className,
-      )}
-    >
+    <div className={cn("flex h-[52px] items-center px-2", className)}>
       {lead}
       <input
         ref={input}
@@ -177,7 +171,8 @@ function Composer({
           inert={!ready}
           onClick={send}
           className={cn(
-            "absolute right-0 flex size-9 cursor-pointer items-center justify-center rounded-full bg-[#1a1a1a] text-white transition-[opacity,scale,filter,background-color] duration-200 hover:bg-black active:scale-95 dark:bg-white dark:text-black",
+            PRIMARY,
+            "absolute right-0 flex size-9 cursor-pointer items-center justify-center transition-[opacity,scale,filter,background-color] duration-200 active:scale-95",
             !ready && "scale-90 opacity-0 blur-[2px]",
           )}
         >
@@ -190,53 +185,69 @@ function Composer({
 }
 
 /**
- * The field at the foot of the panel.
+ * The field at the foot of the panel. It comes up from under the panel's
+ * edge and goes back down under it: one direction, the one it lives on.
  *
- * It comes and goes in place, by focus alone. It used to drop a few pixels
- * as it left, while the side panel pushed everything else sideways: two
- * directions at once (Joaquin, 20/nov).
+ * Two layers, because two things move at once when the side panel opens. The
+ * first panel narrows, which would carry a field centred in it sideways as it
+ * left; the outer layer moves it back by exactly as much, on the same curve
+ * and over the same time, so on screen it does not move sideways at all. The
+ * inner layer is the one that goes down. It used to fade where it stood while
+ * drifting sideways with the panel (Joaquin, 20/nov).
  */
 export function AskBar({
   shown,
+  pushed,
   onSend,
   onOpen,
 }: {
   shown: boolean;
+  /** The side panel is open and has taken its width from this one. */
+  pushed: boolean;
   onSend: (text: string) => void;
   onOpen: () => void;
 }) {
   return (
     <div
-      inert={!shown}
-      style={{ transitionDelay: shown ? "320ms" : "0ms" }}
+      style={{ translate: `calc(-50% + ${pushed ? PANEL_SPACE / 2 : 0}px) 0` }}
       className={cn(
-        "absolute bottom-6 left-1/2 z-10 w-[520px] max-w-[calc(100%-3rem)] -translate-x-1/2 transition-[opacity,filter]",
-        shown ? "duration-400" : "pointer-events-none opacity-0 blur-[6px] duration-150",
+        "pointer-events-none absolute bottom-6 left-1/2 z-10 w-[520px] max-w-[calc(100%-3rem)] transition-[translate] duration-400",
+        EASE,
       )}
     >
-      <Composer
-        onSend={onSend}
-        className="shadow-[0_0_0_1px_rgb(0_0_0/0.06),0_2px_6px_rgb(0_0_0/0.04),0_14px_36px_-12px_rgb(0_0_0/0.18)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.1)]"
-        lead={<Orb className="ml-1 size-7" />}
-        idle={
-          <>
-            <RoundButton label="Adjuntar">
-              <PlusIcon />
-            </RoundButton>
-            <RoundButton label="Hablar">
-              <VoiceMidIcon />
-            </RoundButton>
-          </>
-        }
-        trail={
-          <>
-            <span className="bg-border mx-1 h-5 w-px shrink-0" aria-hidden />
-            <RoundButton label="Abrir el panel de Talkeo" onClick={onOpen}>
-              <SidebarSimpleRightSquareIcon />
-            </RoundButton>
-          </>
-        }
-      />
+      <div
+        inert={!shown}
+        style={{ transitionDelay: shown ? "240ms" : "0ms" }}
+        className={cn(
+          "pointer-events-auto transition-[translate,opacity] duration-400",
+          EASE,
+          !shown && "translate-y-[calc(100%+2.5rem)] opacity-0",
+        )}
+      >
+        <Composer
+          onSend={onSend}
+          className={FLOATING}
+          lead={<Orb className="ml-1 size-7" />}
+          idle={
+            <>
+              <IconButton label="Adjuntar">
+                <PlusIcon />
+              </IconButton>
+              <IconButton label="Hablar">
+                <VoiceMidIcon />
+              </IconButton>
+            </>
+          }
+          trail={
+            <>
+              <span className="bg-border mx-1 h-5 w-px shrink-0" aria-hidden />
+              <IconButton label="Abrir el panel de Talkeo" onClick={onOpen}>
+                <SidebarSimpleRightSquareIcon />
+              </IconButton>
+            </>
+          }
+        />
+      </div>
     </div>
   );
 }
@@ -286,13 +297,13 @@ export function AssistantPanel({
           !open && "opacity-0 blur-[6px]",
         )}
       >
-        <RoundButton
+        <IconButton
           label="Cerrar el panel"
           onClick={onClose}
           className="absolute top-3 right-3 z-10"
         >
           <CrossIcon />
-        </RoundButton>
+        </IconButton>
 
         <div
           ref={scroller}
@@ -301,7 +312,7 @@ export function AssistantPanel({
           {/* The thread opens on who they are talking to. */}
           <div className="flex flex-col items-center">
             <Orb className="size-12" />
-            <span className="text-foreground mt-2.5 flex h-7 items-center rounded-full px-3 text-[13px] font-[500] shadow-[0_0_0_1px_rgb(0_0_0/0.06),0_1px_3px_rgb(0_0_0/0.07)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.12)]">
+            <span className="text-foreground mt-2.5 flex h-7 items-center rounded-[9px] px-2.5 text-[13px] font-[500] shadow-[0_0_0_1px_rgb(0_0_0/0.07),0_1px_2px_rgb(0_0_0/0.04)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.12)]">
               Talkeo
             </span>
             {/* Only until something is said; it folds away rather than
@@ -328,7 +339,7 @@ export function AssistantPanel({
                   key={index}
                   className={cn(
                     ARRIVE,
-                    "text-foreground max-w-[85%] self-end rounded-[20px] bg-black/[0.05] px-3.5 py-2 whitespace-pre-wrap dark:bg-white/[0.08]",
+                    "text-foreground max-w-[85%] self-end rounded-[18px] bg-black/[0.05] px-3.5 py-2 whitespace-pre-wrap dark:bg-white/[0.08]",
                   )}
                 >
                   {message.text}
@@ -357,16 +368,16 @@ export function AssistantPanel({
           <Composer
             onSend={onSend}
             focus={open}
-            className="shadow-[0_0_0_1px_rgb(0_0_0/0.08),0_2px_8px_-2px_rgb(0_0_0/0.08)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.1)]"
+            className={FIELD}
             lead={
-              <RoundButton label="Adjuntar">
+              <IconButton label="Adjuntar">
                 <PlusIcon />
-              </RoundButton>
+              </IconButton>
             }
             idle={
-              <RoundButton label="Hablar">
+              <IconButton label="Hablar">
                 <VoiceMidIcon />
-              </RoundButton>
+              </IconButton>
             }
           />
         </div>

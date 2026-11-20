@@ -363,6 +363,7 @@ export function ShellMock() {
           </div>
           <AskBar
             shown={view === "practice" && !assistant.open}
+            pushed={assistant.open}
             onSend={assistant.ask}
             onOpen={() => assistant.setOpen(true)}
           />
