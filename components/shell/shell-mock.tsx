@@ -1,7 +1,9 @@
 "use client";
 
-import { ViewTransition, useEffect, useState } from "react";
+import { ViewTransition, useEffect, useState, type ReactNode } from "react";
 
+import { AudioLinesIcon } from "./icons/generated/audio-lines-icon";
+import { PlusIcon } from "./icons/generated/plus-icon";
 import { MicIcon } from "./icons/generated/mic-icon";
 import { MicrophoneOffIcon } from "./icons/generated/microphone-off-icon";
 import { PhoneIcon } from "./icons/generated/phone-icon";
@@ -52,6 +54,7 @@ const GEARS = [
 export function ShellMock() {
   const [open, setOpen] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [mode, setMode] = useState<Mode>("voice");
   // Trying three settings icons side by side: a click on the row cycles them.
   const [gear, setGear] = useState(0);
   const Gear = GEARS[gear % GEARS.length];
@@ -184,7 +187,20 @@ export function ShellMock() {
       </ViewTransition>
 
       <ViewTransition enter="shell-panel" default="none">
-        <main className="bg-background relative m-1 ml-0 flex min-w-0 flex-1 flex-col items-center rounded-2xl">
+        <main className="bg-background relative m-1 ml-0 min-w-0 flex-1 overflow-hidden rounded-2xl">
+          <ModeSwitch mode={mode} onChange={setMode} />
+
+          {/* Voice and chat are two layers of the same panel, both mounted:
+              changing mode fades one out and the other in, each moving a few
+              pixels the way it came. */}
+          <div
+            inert={mode !== "voice"}
+            className={cn(
+              "absolute inset-0 flex flex-col items-center transition-[opacity,scale] duration-300",
+              EASE,
+              mode !== "voice" && "pointer-events-none scale-[0.98] opacity-0",
+            )}
+          >
           <ViewTransition name="talkeo-orb" share="shell-orb" default="none">
             <div className="bg-surface-secondary border-border shadow-raised relative mt-32 size-14 shrink-0 overflow-hidden rounded-full border">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -243,9 +259,146 @@ export function ShellMock() {
               <PhoneIcon size={20} className="rotate-[135deg]" />
             </Link>
           </div>
+          </div>
+
+          <div
+            inert={mode !== "chat"}
+            className={cn(
+              "absolute inset-0 flex flex-col items-center px-6 transition-[opacity,translate] duration-300",
+              EASE,
+              mode !== "chat" && "pointer-events-none translate-y-2 opacity-0",
+            )}
+          >
+            <ChatMock onVoice={() => setMode("voice")} />
+          </div>
         </main>
       </ViewTransition>
     </div>
+  );
+}
+
+type Mode = "voice" | "chat";
+
+/**
+ * The one control at the top right: voice or chat. Two segments and a thumb
+ * that slides under the chosen one. Settings are left out on purpose — one
+ * decision in the corner, not a toolbar.
+ */
+function ModeSwitch({
+  mode,
+  onChange,
+}: {
+  mode: Mode;
+  onChange: (mode: Mode) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Modo"
+      className="absolute top-3 right-3 z-10 flex rounded-full bg-black/[0.05] p-0.5 dark:bg-white/[0.08]"
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "bg-background absolute top-0.5 left-0.5 h-8 w-10 rounded-full shadow-[0_1px_2px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.06)] transition-[translate] duration-300 dark:bg-white/15",
+          EASE,
+          mode === "chat" && "translate-x-10",
+        )}
+      />
+      {(
+        [
+          ["voice", "Voz", AudioLinesIcon],
+          ["chat", "Chat", BubbleIcon],
+        ] as const
+      ).map(([value, label, Icon]) => (
+        <button
+          key={value}
+          type="button"
+          role="radio"
+          aria-checked={mode === value}
+          aria-label={label}
+          title={label}
+          onClick={() => onChange(value)}
+          className={cn(
+            "relative flex h-8 w-10 cursor-pointer items-center justify-center rounded-full transition-colors duration-200",
+            mode === value
+              ? "text-foreground"
+              : "text-text-secondary hover:text-foreground",
+          )}
+        >
+          <Icon />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Chat mode, as a placeholder: one card for the call that came before, and the
+ * field at the foot. The column is the width of a comfortable line, centred.
+ */
+function ChatMock({ onVoice }: { onVoice: () => void }) {
+  return (
+    <div className="flex w-full max-w-[640px] flex-1 flex-col pt-20 pb-4">
+      <p className="text-text-secondary text-center text-[12px]">18:29</p>
+
+      <div className="bg-surface-secondary mt-5 flex flex-col gap-2 rounded-2xl px-4 py-3.5">
+        <p className="flex items-center gap-2 text-[13px]">
+          <AudioLinesIcon size={16} className="text-text-secondary" />
+          <span className="text-foreground font-semibold">Llamada de voz</span>
+          <span className="text-text-secondary">3:27</span>
+        </p>
+        <p className="text-foreground text-[14px] leading-[1.55]">
+          Hablamos de tu trabajo y de las reuniones en inglés que tenés cada
+          semana. Tu primera clase va a empezar por ahí.
+        </p>
+      </div>
+
+      <div className="border-border bg-background focus-within:border-border-strong mt-auto flex flex-col gap-3 rounded-2xl border p-3 shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
+        <textarea
+          rows={2}
+          placeholder="Escribile a Talkeo"
+          className="text-foreground placeholder:text-text-secondary w-full resize-none bg-transparent px-1 text-[14px] leading-[1.5] outline-none"
+        />
+        <div className="flex items-center justify-between">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="" className="size-6 rounded-full" />
+          <div className="text-text-secondary flex items-center gap-1">
+            <ComposerButton label="Adjuntar">
+              <PlusIcon />
+            </ComposerButton>
+            <ComposerButton label="Dictar">
+              <MicIcon />
+            </ComposerButton>
+            <ComposerButton label="Pasar a voz" onClick={onVoice}>
+              <AudioLinesIcon />
+            </ComposerButton>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ComposerButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className="hover:text-foreground flex size-8 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+    >
+      {children}
+    </button>
   );
 }
 
