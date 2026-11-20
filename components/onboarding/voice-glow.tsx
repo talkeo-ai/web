@@ -58,6 +58,7 @@ export function VoiceGlow({
   talkingAloud,
   micMeter,
   talkeoMeter,
+  talkeoColor,
 }: {
   shown: boolean;
   /** Talkeo has the turn. */
@@ -68,6 +69,9 @@ export function VoiceGlow({
   micMeter: AnalyserNode | null;
   /** Talkeo's voice, read each frame: the context behind it can be rebuilt. */
   talkeoMeter: () => AnalyserNode | null;
+  /** Talkeo's colour where the default does not carry: it was chosen against
+      a near-black page and all but vanishes on a white one. */
+  talkeoColor?: Rgba;
 }) {
   const [present, setPresent] = useState(shown);
   if (shown && !present) setPresent(true);
@@ -112,6 +116,7 @@ export function VoiceGlow({
           going={!shown}
           micMeter={micMeter}
           talkeoMeter={talkeoMeter}
+          talkeoColor={talkeoColor}
         />
       </div>
     </div>
@@ -125,6 +130,7 @@ function GlowCanvas(props: {
   talkingAloud: boolean;
   micMeter: AnalyserNode | null;
   talkeoMeter: () => AnalyserNode | null;
+  talkeoColor?: Rgba;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // Read by the frame loop, which runs outside React and must not restart
@@ -146,7 +152,9 @@ function GlowCanvas(props: {
     const raw = new Array<number>(LOBES).fill(0);
     const fast = new Array<number>(LOBES).fill(0);
     const slow = new Array<number>(LOBES).fill(0);
-    const color: Rgba = [...(live.current.talking ? TALKEO : THEM)];
+    const color: Rgba = [
+      ...(live.current.talking ? (live.current.talkeoColor ?? TALKEO) : THEM),
+    ];
     let bins: Uint8Array<ArrayBuffer> | null = null;
     let start = 0;
     let frame = 0;
@@ -176,7 +184,7 @@ function GlowCanvas(props: {
         slow[i] = SLOW_KEEP * slow[i]! + (1 - SLOW_KEEP) * fast[i]!;
       }
 
-      const toward = talking ? TALKEO : THEM;
+      const toward = talking ? (live.current.talkeoColor ?? TALKEO) : THEM;
       for (let c = 0; c < 4; c += 1) {
         color[c] = color[c]! + (toward[c]! - color[c]!) * COLOR_EASE;
       }

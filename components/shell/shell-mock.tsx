@@ -1,6 +1,12 @@
 "use client";
 
-import { ViewTransition, useEffect, useState, type ReactNode } from "react";
+import {
+  ViewTransition,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import { VoiceMidIcon } from "./icons/generated/voice-mid-icon";
 import { PlusIcon } from "./icons/generated/plus-icon";
@@ -285,6 +291,27 @@ export function ShellMock() {
 type Mode = "voice" | "chat";
 
 /**
+ * The glow's blue on a white panel: deeper and fully saturated, `#0a84ff`-ish.
+ * The onboarding's own blue is a light one picked against near-black and all
+ * but disappears here (Joaquin, 20/nov: "no se ve casi nada").
+ */
+const GLOW_ON_WHITE: [number, number, number, number] = [
+  10 / 255,
+  132 / 255,
+  255 / 255,
+  1,
+];
+
+function watchTheme(changed: () => void) {
+  const observer = new MutationObserver(changed);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
+  return () => observer.disconnect();
+}
+
+/**
  * Their microphone as a meter, while `on`. Mockup only: it opens the mic to
  * drive the glow and sends the audio nowhere. The stream and its context are
  * closed as soon as `on` goes false, so the browser's mic indicator goes too.
@@ -399,6 +426,13 @@ function ChatMock({
   // Talkeo's meter: for now the mic is drawn in Talkeo's blue, because their
   // own silver does not show on a white panel.
   const micAsVoice = () => mic;
+  // The theme is a class the bootstrap script writes on <html>, so it is read
+  // from there and followed if it changes; the server renders as light.
+  const dark = useSyncExternalStore(
+    watchTheme,
+    () => document.documentElement.classList.contains("dark"),
+    () => false,
+  );
 
   return (
     <div className="flex w-full max-w-[640px] flex-1 flex-col pt-20 pb-4">
@@ -427,6 +461,7 @@ function ChatMock({
           talkingAloud={mic !== null}
           micMeter={null}
           talkeoMeter={micAsVoice}
+          talkeoColor={dark ? undefined : GLOW_ON_WHITE}
         />
       <div className="border-border bg-background focus-within:border-border-strong relative z-10 flex flex-col gap-2 rounded-2xl border p-2 pt-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
         <textarea
