@@ -82,25 +82,21 @@ export function ShellMock() {
               alt="Talkeo"
               className={cn(
                 "absolute top-0.5 left-4 size-7 rounded-full transition-[opacity,scale] duration-200",
-                !open &&
-                  // Keyboard focus only: a mouse click on "collapse" leaves
-                  // focus on that button, and plain focus-within kept the logo
-                  // hidden until a click elsewhere (Joaquin, 20/nov).
-                  "group-has-focus-visible/top:scale-90 group-has-focus-visible/top:opacity-0 group-hover/top:scale-90 group-hover/top:opacity-0",
+                // Condensed, the logo is not shown for now (Joaquin, 20/nov):
+                // its place is taken by the way back out.
+                !open && "scale-90 opacity-0",
               )}
             />
-            {/* Condensed, the way back out sits over the logo and shows on
-                hover, so the rail keeps one column. */}
+            {/* Condensed, the way back out sits where the logo was, so the
+                rail keeps one column. */}
             <button
               type="button"
               aria-label="Expandir navegación"
               tabIndex={open ? -1 : 0}
               onClick={() => setOpen(true)}
               className={cn(
-                "absolute top-0 left-3.5 flex size-8 cursor-pointer items-center justify-center rounded-lg text-[#dcdcdc] opacity-0 transition-[opacity,background-color] duration-200 hover:bg-white/10",
-                open
-                  ? "pointer-events-none"
-                  : "group-has-focus-visible/top:opacity-100 group-hover/top:opacity-100",
+                "absolute top-0 left-3.5 flex size-8 cursor-pointer items-center justify-center rounded-lg text-[#8c8c8c] transition-[opacity,background-color,color] duration-200 hover:bg-white/10 hover:text-white",
+                open && "pointer-events-none opacity-0",
               )}
             >
               <NavSidebarExpandIcon />
