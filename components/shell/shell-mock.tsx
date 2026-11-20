@@ -724,8 +724,11 @@ function Progress({ done, of }: { done: number; of: number }) {
       <svg viewBox="0 0 20 20" className="size-5 -rotate-90" aria-hidden>
         <defs>
           <linearGradient id="shell-ring-ink" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#1b8fc4" />
-            <stop offset="1" stopColor="#50d0e0" />
+            {/* Deeper at both ends than the orb's own pair: at this size the
+                light end washed out against the grey and the ring read as
+                see-through (Joaquin, 20/nov). */}
+            <stop offset="0" stopColor="#0f7fb8" />
+            <stop offset="1" stopColor="#22a6d6" />
           </linearGradient>
         </defs>
         <circle
@@ -733,15 +736,15 @@ function Progress({ done, of }: { done: number; of: number }) {
           cy="10"
           r={RING_R}
           fill="none"
-          strokeWidth="2.5"
-          className="stroke-black/10 dark:stroke-white/15"
+          strokeWidth="3"
+          className="stroke-black/[0.14] dark:stroke-white/20"
         />
         <circle
           cx="10"
           cy="10"
           r={RING_R}
           fill="none"
-          strokeWidth="2.5"
+          strokeWidth="3"
           strokeLinecap="round"
           stroke="url(#shell-ring-ink)"
           strokeDasharray={RING_LENGTH}
@@ -758,6 +761,7 @@ function Progress({ done, of }: { done: number; of: number }) {
       <span className="text-foreground text-[13px] font-[500] tracking-[-0.005em]">
         Conociéndote
       </span>
+      <span className="bg-text-secondary/40 size-[3px] rounded-full" aria-hidden />
       <span className="text-text-secondary text-[13px] tabular-nums">
         {percent}%
       </span>
