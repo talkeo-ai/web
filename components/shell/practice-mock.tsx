@@ -289,24 +289,28 @@ function NextButton({
 
   return (
     <div className="flex items-center justify-between gap-4">
-      {/* How much of today is done, at the left of the button: the four
-          steps' own glyphs, small, grey until their step is done and in
-          colour once it is. No words: a count read as text from nowhere and
-          a phrase of encouragement was not liked either (Joaquin, 20/nov).
-          Fixed in size, so nothing here moves when the button's wording
-          changes. */}
+      {/* How much of today is done, at the left of the button: one small
+          square per step, as a code host draws a day of activity, grey
+          until its step is done and in Talkeo's cyan once it is. No words:
+          a count read as text from nowhere and a phrase of encouragement
+          was not liked either. The steps' own glyphs in small stood here
+          just before (9100be8); this is being tried against them (Joaquin,
+          20/nov). Fixed in size, so nothing here moves when the button's
+          wording changes. */}
       <span
         role="img"
         aria-label={`${done} de ${STEPS.length} hechos`}
-        className="flex shrink-0 items-center gap-2.5 pl-1"
+        className="flex shrink-0 items-center gap-1 pl-1"
       >
-        {STEPS.map(({ Glyph, title }, index) => (
-          <Glyph
+        {STEPS.map(({ title }, index) => (
+          <span
             key={title}
             className={cn(
-              "size-[18px] transition-[opacity,filter,scale] duration-500",
+              "size-3 rounded-[3.5px] transition-[background-color,scale] duration-500",
               EASE,
-              !steps[index] && "scale-90 opacity-30 grayscale",
+              steps[index]
+                ? "bg-[#22a6d6]"
+                : "bg-black/[0.08] dark:bg-white/[0.12]",
             )}
           />
         ))}
