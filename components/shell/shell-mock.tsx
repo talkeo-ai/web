@@ -22,7 +22,6 @@ import { MapIcon } from "./icons/generated/map-icon";
 import { NavHomeIcon } from "./icons/generated/nav-home-icon";
 import { NavSidebarCollapseIcon } from "./icons/generated/nav-sidebar-collapse-icon";
 import { NavSidebarExpandIcon } from "./icons/generated/nav-sidebar-expand-icon";
-import { SearchIcon } from "./icons/generated/search-icon";
 import { DubbingSettingsIcon } from "./icons/generated/dubbing-settings-icon";
 import { NavConversationalAISettingsIcon } from "./icons/generated/nav-conversational-ai-settings-icon";
 import { SettingsIcon } from "./icons/generated/settings-icon";
@@ -188,14 +187,7 @@ export function ShellMock() {
             </button>
           </div>
 
-          <div className="mt-4 mb-2 px-3">
-            <div className="flex h-8 items-center gap-2.5 overflow-hidden rounded-xl bg-white/[0.08] px-[9px] whitespace-nowrap text-[#a6a6a6]">
-              <SearchIcon className="shrink-0" />
-              <Label open={open}>Buscar</Label>
-            </div>
-          </div>
-
-          <ul className="flex flex-col gap-1 px-3">
+          <ul className="mt-4 flex flex-col gap-1 px-3">
             {ITEMS.map(({ icon: Icon, label, href }) => {
               const active =
                 href === (view === "practice" ? "/practice" : "/onboarding");
