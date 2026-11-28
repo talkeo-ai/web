@@ -116,12 +116,6 @@ export function ShellMock() {
       data-slot="shell"
       className="relative flex h-dvh overflow-hidden bg-[#0a0a0a] text-[13px] leading-5 [--foreground:#303030] [--text-secondary:#616161] dark:[--foreground:#e3e3e3] dark:[--text-secondary:#a6a6a6]"
     >
-      {/* A faint light from the bottom-left corner, in the orb's blue. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute bottom-0 left-0 h-80 w-[420px] bg-[radial-gradient(110%_90%_at_0%_100%,rgb(112_184_232/0.16),rgb(112_184_232/0.05)_45%,transparent_70%)]"
-      />
-
       <ViewTransition enter="shell-nav" default="none">
         <nav
           data-open={open}
