@@ -88,7 +88,17 @@ function Asked({ active, onStep, onDone }: Props) {
   }, [active, step, from]);
 
   useEffect(() => claimVoiceOnFirstGesture(), []);
-  useEffect(() => hush, []);
+  // Leaving cuts the line, and what was cut was not said. Development mounts
+  // every effect twice: without forgetting here, the second mount found its
+  // question already marked as said and the first one's line already cut, so
+  // a reload was met with silence (Joaquin, 2/dic).
+  useEffect(
+    () => () => {
+      hush();
+      said.current = null;
+    },
+    [],
+  );
 
   const swap = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(swap.current), []);

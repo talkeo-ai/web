@@ -3,7 +3,7 @@
 import type { Answers } from "@/lib/onboarding/questions";
 import { soundsMuted } from "@/lib/sound";
 
-import { voice } from "./voice";
+import { unlockVoice, voice, voiceUnlocked } from "./voice";
 
 /**
  * A question's line, heard: asked for, and played as it arrives through the
@@ -30,6 +30,17 @@ export async function sayQuestion(
   current = mine;
   count += 1;
   const id = `question-line-${count}`;
+
+  // Somebody who reloads, or opens the address directly, arrives with no
+  // press behind them, and a browser plays nothing until there is one: the
+  // line was asked for, played into a silent context and lost, so coming back
+  // was met with silence (Joaquin, 2/dic). It waits for their first press or
+  // key instead, and is said then.
+  if (!voiceUnlocked()) {
+    await firstGesture(mine.signal);
+    if (mine.signal.aborted) return;
+    await unlockVoice();
+  }
 
   try {
     const response = await fetch("/api/onboarding/voice", {
@@ -68,6 +79,21 @@ export async function sayQuestion(
   } catch {
     // Cut by the next line, or the network: either way there is nothing to say.
   }
+}
+
+/** Their next press or key, or the line being cut before there is one. */
+function firstGesture(cut: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      window.removeEventListener("pointerdown", done, true);
+      window.removeEventListener("keydown", done, true);
+      cut.removeEventListener("abort", done);
+      resolve();
+    };
+    window.addEventListener("pointerdown", done, true);
+    window.addEventListener("keydown", done, true);
+    cut.addEventListener("abort", done);
+  });
 }
 
 /**
