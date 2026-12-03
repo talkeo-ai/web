@@ -71,7 +71,47 @@ describe("the onboarding's tapped questions", () => {
     const several = lineFor(6, { tried: ["apps", "tutor"] });
 
     expect(one).toContain("Empezamos de cero");
-    expect(several).toBe(`${QUESTIONS[5]!.said} ${QUESTIONS[6]!.title}`);
+    expect(several).toBe(
+      "¡Bien! Apps y profesor particular: todo eso suma. Ahora vas a juntarlo hablando. ¿En qué idioma te explico?",
+    );
+  });
+
+  it("takes several picks by name, the same line whatever order they were tapped in", () => {
+    const work = { purpose: "work" };
+    const two = lineFor(3, { ...work, where: ["clients", "meetings"] });
+
+    expect(two).toContain("¡Buenísimo! Reuniones y clientes: vamos a preparar cada cosa.");
+    expect(lineFor(3, { ...work, where: ["meetings", "clients"] })).toBe(two);
+    expect(lineFor(3, { ...work, where: ["meetings", "clients", "reading"] })).toContain(
+      "Reuniones, clientes y lectura:",
+    );
+    expect(
+      lineFor(3, { ...work, where: ["meetings", "interviews", "clients", "reading"] }),
+    ).toContain("Reuniones, entrevistas y más:");
+    expect(lineFor(3, { purpose: "travel", where: ["food", "directions"] })).toContain(
+      "Restaurantes e indicaciones:",
+    );
+  });
+
+  it("has a name for every option that can be picked with another", () => {
+    const purposes = optionsOf("purpose", {}).map((option) => option.id);
+    const lists = [
+      ...purposes.map((purpose) => ["where", optionsOf("where", { purpose })] as const),
+      ["hard", optionsOf("hard", {})] as const,
+      ["tried", optionsOf("tried", {})] as const,
+    ];
+
+    for (const [id, options] of lists) {
+      const [first, ...rest] = options.filter((option) => !option.alone);
+      for (const option of rest) {
+        const step = QUESTIONS.findIndex((question) => question.id === id) + 1;
+        const purpose = purposes.find((candidate) =>
+          optionsOf("where", { purpose: candidate }).includes(option),
+        );
+        const line = lineFor(step, { purpose, [id]: [first!.id, option.id] });
+        expect(line).not.toContain(QUESTIONS[step - 1]!.said);
+      }
+    }
   });
 
   it("hands over to the conversation after the last one", () => {

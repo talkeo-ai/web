@@ -473,13 +473,90 @@ function taken(question: Question, answers: Answers): string {
     const name = cleanName(answer);
     return name ? `Mucho gusto, ${name}.` : question.said;
   }
-  // A line of its own only when there is exactly one pick to speak to.
   const picked = Array.isArray(answer) ? answer : answer ? [answer] : [];
-  if (picked.length !== 1) return question.said;
-  const option = optionsOf(question.id, answers).find(
-    (candidate) => candidate.id === picked[0],
+  // In the order the screen lists them, not the order they were tapped: the
+  // same picks are then always the same line, which is what lets it be kept.
+  const options = optionsOf(question.id, answers).filter((option) =>
+    picked.includes(option.id),
   );
-  return option?.said ?? question.said;
+  if (options.length === 1) return options[0]!.said ?? question.said;
+
+  const several = SEVERAL[question.id];
+  const names = options.map((option) => NAMED[`${question.id}.${option.id}`]);
+  if (!several || options.length < 2 || names.some((name) => !name)) {
+    return question.said;
+  }
+  return several.replace("{}", listed(names as string[]));
+}
+
+/**
+ * How several picks are taken: by name. "Varios lugares" would fit any two
+ * answers, and a line that fits any answer tells them nobody listened
+ * (Joaquin, 2/dic). `{}` is where the names go.
+ */
+const SEVERAL: Partial<Record<QuestionId, string>> = {
+  where: "¡Buenísimo! {}: vamos a preparar cada cosa.",
+  hard: "¡Gracias por contarme! {}: todo eso se practica, y lo vamos a practicar juntos.",
+  tried: "¡Bien! {}: todo eso suma. Ahora vas a juntarlo hablando.",
+};
+
+/** What each option is called inside a sentence, where its label does not fit. */
+const NAMED: Record<string, string> = {
+  "where.meetings": "reuniones",
+  "where.interviews": "entrevistas",
+  "where.writing": "escribir",
+  "where.presenting": "presentaciones",
+  "where.clients": "clientes",
+  "where.reading": "lectura",
+  "where.classes": "clases",
+  "where.exam": "el examen",
+  "where.exchange": "el intercambio",
+  "where.airport": "el aeropuerto",
+  "where.food": "restaurantes",
+  "where.directions": "indicaciones",
+  "where.people": "gente",
+  "where.trouble": "imprevistos",
+  "where.paperwork": "trámites",
+  "where.job": "el trabajo",
+  "where.daily": "el día a día",
+  "where.friends": "amigos",
+  "where.doctor": "el médico",
+  "where.family": "tu familia",
+  "where.games": "juegos",
+  "where.social": "redes",
+  "where.new": "gente nueva",
+  "where.shows": "series",
+  "where.music": "música",
+  "where.books": "libros",
+  "where.videos": "videos",
+  "where.work": "el trabajo",
+  "where.trips": "viajes",
+  "where.media": "series",
+  "hard.listening": "entender",
+  "hard.words": "encontrar las palabras",
+  "hard.speaking": "animarte a hablar",
+  "hard.pronunciation": "la pronunciación",
+  "hard.grammar": "la gramática",
+  "hard.writing": "escribir",
+  "tried.apps": "apps",
+  "tried.school": "clases",
+  "tried.tutor": "profesor particular",
+  "tried.media": "series",
+  "tried.alone": "estudiar por tu cuenta",
+};
+
+/**
+ * Up to three by name, as a sentence opens: "Reuniones y clientes",
+ * "Reuniones, clientes y lectura". Past three the list is longer than what it
+ * is there to say, so it is the first two "y más".
+ */
+function listed(names: readonly string[]): string {
+  const and = (next: string) => (/^h?i/i.test(next) ? "e" : "y");
+  const [first, second, third] = names as [string, string, string?];
+  const opened = first.charAt(0).toUpperCase() + first.slice(1);
+  if (names.length === 2) return `${opened} ${and(second)} ${second}`;
+  if (names.length === 3 && third) return `${opened}, ${second} ${and(third)} ${third}`;
+  return `${opened}, ${second} y más`;
 }
 
 /**
