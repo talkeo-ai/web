@@ -16,79 +16,25 @@ import { MicIcon } from "./icons/generated/mic-icon";
 import { MicrophoneOffIcon } from "./icons/generated/microphone-off-icon";
 import { PhoneIcon } from "./icons/generated/phone-icon";
 
-import { BubbleThreeIcon } from "./icons/generated/bubble-three-icon";
-import { ChartIcon } from "./icons/generated/chart-icon";
-import { MapIcon } from "./icons/generated/map-icon";
-import { NavHomeIcon } from "./icons/generated/nav-home-icon";
-import { NavSidebarCollapseIcon } from "./icons/generated/nav-sidebar-collapse-icon";
-import { NavSidebarExpandIcon } from "./icons/generated/nav-sidebar-expand-icon";
-import { DubbingSettingsIcon } from "./icons/generated/dubbing-settings-icon";
-import { NavConversationalAISettingsIcon } from "./icons/generated/nav-conversational-ai-settings-icon";
-import { SettingsIcon } from "./icons/generated/settings-icon";
-
 import { OrbWidget } from "@/components/landing/orb-widget";
 import { VoiceGlow } from "@/components/onboarding/voice-glow";
 import { composerAction } from "@/lib/onboarding/outbox";
 
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
-import { AskBar, AssistantPanel, useAssistant } from "./assistant-mock";
-import { PracticeMock } from "./practice-mock";
-import { Link, usePathname } from "@/lib/i18n/navigation";
+import { BubbleThreeIcon } from "./icons/generated/bubble-three-icon";
 import { cn } from "@/lib/utils";
 
 /**
- * The shell mockup (#120, round 2): a dark frame, a sidebar, and one rounded
- * panel with the orb at the top of it. Everything in it is placeholder.
- *
- * The measures are borrowed from an admin shell Joaquin pointed at: a 4px
- * margin around a 16px-radius panel, a sidebar of 220px that condenses to 60px,
- * rows 30px tall with a 12px radius, and the same curve for everything that
- * changes size.
+ * The onboarding screen's mockup (#120, round 2): one white panel, the whole
+ * window, with the orb at the top of it. Everything in it is placeholder.
  *
  * It arrives through a view transition from the landing (see `globals.css`):
- * the three named pieces here are what that transition moves.
+ * the panel and the orb are what that transition moves.
  */
 
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
-/**
- * OPTION, switched off (Joaquin, 2/dec): the sidebar and the dark frame
- * around the panel. Not in use for now, so every screen is the white panel
- * alone, edge to edge. It is kept as one of the candidates for how the inside
- * is navigated, not as the decision: `true` brings both back as they were.
- *
- * If another navigation is confirmed instead, this goes: the flag, `ITEMS`,
- * `GEARS`, the `<nav>` in `ShellMock`, the `shell-nav` rules in `globals.css`
- * and the icons only the sidebar uses.
- */
-const SIDEBAR: boolean = false;
-
-const ITEMS = [
-  { icon: NavHomeIcon, label: "Inicio", href: "/onboarding" },
-  { icon: BubbleThreeIcon, label: "Práctica", href: "/practice" },
-  { icon: MapIcon, label: "Mapa", href: null },
-  { icon: ChartIcon, label: "Progreso", href: null },
-] as const;
-
-/** The screens the panel can show. They are layers of one panel, all
-    mounted, so going from one to another is a fade and never a page load.
-    Each has its own address; the address says which one is shown. */
-type View = "home" | "practice";
-
-const GEARS = [
-  SettingsIcon,
-  NavConversationalAISettingsIcon,
-  DubbingSettingsIcon,
-] as const;
-
 export function ShellMock() {
-  const [open, setOpen] = useState(false);
-  const view: View = usePathname().startsWith("/practice")
-    ? "practice"
-    : "home";
-  // Talkeo's side panel, and what has been said in it. Sending from the
-  // field at the foot of a screen opens it.
-  const assistant = useAssistant();
   const [muted, setMuted] = useState(false);
   const [mode, setMode] = useState<Mode>("voice");
   // The call and the mode are two things: the switch changes how a live call
@@ -119,148 +65,14 @@ export function ShellMock() {
     if (next === "voice") startCall();
     setMode(next);
   };
-  // Trying three settings icons side by side: a click on the row cycles them.
-  const [gear, setGear] = useState(0);
-  const Gear = GEARS[gear % GEARS.length];
-  const bare = !SIDEBAR;
 
   return (
     <div
       data-slot="shell"
-      className="relative flex h-dvh overflow-hidden bg-[#0a0a0a] text-[13px] leading-5 [--foreground:#303030] [--text-secondary:#616161] dark:[--foreground:#e3e3e3] dark:[--text-secondary:#a6a6a6]"
+      className="relative flex h-dvh overflow-hidden text-[13px] leading-5 [--foreground:#303030] [--text-secondary:#616161] dark:[--foreground:#e3e3e3] dark:[--text-secondary:#a6a6a6]"
     >
-      <ViewTransition enter="shell-nav" default="none">
-        <nav
-          data-open={open}
-          inert={bare}
-          className={cn(
-            "relative flex shrink-0 flex-col overflow-hidden pt-4 transition-[width,opacity] duration-250",
-            EASE,
-            bare ? "w-0 opacity-0" : open ? "w-[220px]" : "w-[60px]",
-          )}
-        >
-          {/* Nothing in this row changes place or swaps: the logo and both
-              toggles are always mounted at fixed offsets and only their opacity
-              moves. One button that jumped from the right edge onto the logo
-              and changed its icon on the same frame is what flickered
-              (Joaquin, 20/nov). */}
-          <div className="group/top relative h-8 w-[220px]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/logo.png"
-              alt="Talkeo"
-              className={cn(
-                "absolute top-0.5 left-4 size-7 rounded-full transition-[opacity,scale] duration-200",
-                // Condensed, the logo is not shown for now (Joaquin, 20/nov):
-                // its place is taken by the way back out.
-                !open && "scale-90 opacity-0",
-              )}
-            />
-            <span
-              className={cn(
-"font-heading absolute top-0 left-[52px] text-[21px] leading-8 font-semibold text-[#fcfcfc] transition-opacity duration-200",
-                !open && "opacity-0",
-              )}
-            >
-              Talkeo
-            </span>
-            {/* Condensed, the way back out sits where the logo was, so the
-                rail keeps one column. */}
-            <button
-              type="button"
-              aria-label="Expandir navegación"
-              tabIndex={open ? -1 : 0}
-              onClick={() => setOpen(true)}
-              className={cn(
-                "absolute top-0 left-3.5 flex size-8 cursor-pointer items-center justify-center rounded-lg text-[#8c8c8c] transition-[opacity,background-color,color] duration-200 hover:bg-white/10 hover:text-white",
-                open && "pointer-events-none opacity-0",
-              )}
-            >
-              <NavSidebarExpandIcon />
-            </button>
-            {/* Fixed to where the open sidebar's right edge is: as the rail
-                narrows it is clipped away with the labels instead of riding
-                the edge inward. */}
-            <button
-              type="button"
-              aria-label="Contraer navegación"
-              tabIndex={open ? 0 : -1}
-              onClick={() => setOpen(false)}
-              className={cn(
-                "absolute top-0 left-[176px] flex size-8 cursor-pointer items-center justify-center rounded-lg text-[#8c8c8c] transition-[opacity,background-color,color] duration-200 hover:bg-white/10 hover:text-white",
-                !open && "pointer-events-none opacity-0",
-              )}
-            >
-              <NavSidebarCollapseIcon />
-            </button>
-          </div>
-
-          <ul className="mt-4 flex flex-col gap-1 px-3">
-            {ITEMS.map(({ icon: Icon, label, href }) => {
-              const active =
-                href === (view === "practice" ? "/practice" : "/onboarding");
-              // The screens that do not exist yet lead nowhere.
-              const Row = href ? Link : "a";
-              return (
-                <li key={label}>
-                  <Row
-                    href={href ?? "#"}
-                    aria-current={active ? "page" : undefined}
-                    onClick={
-                      href ? undefined : (event) => event.preventDefault()
-                    }
-                    className={cn(
-                      "flex h-8 items-center gap-2.5 overflow-hidden rounded-xl pr-1 pl-[9px] font-[450] whitespace-nowrap transition-colors duration-150",
-                      active
-                        ? "bg-white/10 text-[#fcfcfc]"
-                        : "text-[#dcdcdc] hover:bg-white/5",
-                    )}
-                  >
-                    <Icon
-                      className={cn(
-                        "shrink-0 transition-colors duration-150",
-                        active ? "text-[#fcfcfc]" : "text-[#8c8c8c]",
-                      )}
-                    />
-                    <Label open={open}>{label}</Label>
-                  </Row>
-                </li>
-              );
-            })}
-          </ul>
-
-          <div className="mt-auto px-3 pb-5">
-            <a
-              href="#"
-              onClick={(event) => {
-                event.preventDefault();
-                setGear((value) => value + 1);
-              }}
-              className="flex h-8 items-center gap-2.5 overflow-hidden rounded-xl pr-1 pl-[9px] font-[450] whitespace-nowrap text-[#dcdcdc] hover:bg-white/5"
-            >
-              <Gear className="shrink-0 text-[#8c8c8c]" />
-              <Label open={open}>Configuración</Label>
-            </a>
-          </div>
-        </nav>
-      </ViewTransition>
-
       <ViewTransition enter="shell-panel" default="none">
-        <main
-          className={cn(
-            "bg-background relative min-w-0 flex-1 overflow-hidden transition-[margin,border-radius] duration-250",
-            EASE,
-            bare ? "m-0 rounded-none" : "m-1 ml-0 rounded-2xl",
-          )}
-        >
-          <div
-            inert={view !== "home"}
-            className={cn(
-              "absolute inset-0 transition-[opacity,scale] duration-300",
-              EASE,
-              view !== "home" && "pointer-events-none scale-[0.985] opacity-0",
-            )}
-          >
+        <main className="bg-background relative min-w-0 flex-1 overflow-hidden">
           {/* The screen is set after the orb, not before it: the orb takes
               460ms from the landing, and each piece comes into focus behind
               it, the line under the orb first, then the top row, then the
@@ -356,7 +168,7 @@ export function ShellMock() {
             )}
           >
             <ChatMock
-              shown={view === "home" && mode === "chat"}
+              shown={mode === "chat"}
               inCall={inCall}
               muted={muted}
               onMute={() => setMuted((value) => !value)}
@@ -365,34 +177,8 @@ export function ShellMock() {
               onCall={startCall}
             />
           </div>
-          </div>
-
-          {/* The practice screen. It is the one layer that scrolls, as a page
-              would: the panel is its whole page. */}
-          <div
-            inert={view !== "practice"}
-            className={cn(
-              "absolute inset-0 overflow-y-auto [scrollbar-width:none] transition-opacity duration-300",
-              view !== "practice" && "pointer-events-none opacity-0",
-            )}
-          >
-            <PracticeMock shown={view === "practice"} />
-          </div>
-          <AskBar
-            shown={view === "practice" && !assistant.open}
-            pushed={assistant.open}
-            onSend={assistant.ask}
-            onOpen={() => assistant.setOpen(true)}
-          />
         </main>
       </ViewTransition>
-      <AssistantPanel
-        open={assistant.open}
-        thread={assistant.thread}
-        waiting={assistant.waiting}
-        onSend={assistant.ask}
-        onClose={() => assistant.setOpen(false)}
-      />
     </div>
   );
 }
@@ -1096,19 +882,5 @@ function Status() {
     >
       {STATES[index]}
     </p>
-  );
-}
-
-/** A row's words: they fade and give their width back as the rail condenses. */
-function Label({ open, children }: { open: boolean; children: string }) {
-  return (
-    <span
-      className={cn(
-        "transition-opacity duration-200",
-        open ? "opacity-100" : "opacity-0",
-      )}
-    >
-      {children}
-    </span>
   );
 }
