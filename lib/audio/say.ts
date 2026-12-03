@@ -31,24 +31,29 @@ export async function sayQuestion(
   count += 1;
   const id = `question-line-${count}`;
 
-  // Somebody who reloads, or opens the address directly, arrives with no
-  // press behind them, and a browser plays nothing until there is one: the
-  // line was asked for, played into a silent context and lost, so coming back
-  // was met with silence (Joaquin, 2/dic). It waits for their first press or
-  // key instead, and is said then.
-  if (!voiceUnlocked()) {
-    await firstGesture(mine.signal);
-    if (mine.signal.aborted) return;
-    await unlockVoice();
-  }
-
   try {
-    const response = await fetch("/api/onboarding/voice", {
+    // Asked for at once, press or no press, so it is already here by the
+    // time it may be heard.
+    const asked = fetch("/api/onboarding/voice", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ step, answers, again }),
       signal: mine.signal,
     });
+
+    // Somebody who reloads, or opens the address directly, arrives with no
+    // press behind them, and a browser plays nothing until there is one: the
+    // line played into a silent context and was lost, so coming back was met
+    // with silence (Joaquin, 2/dic). It waits for their first press or key
+    // and is said then, with nothing left to fetch.
+    if (!voiceUnlocked()) {
+      asked.catch(() => {});
+      await firstGesture(mine.signal);
+      if (mine.signal.aborted) return;
+      await unlockVoice();
+    }
+
+    const response = await asked;
     if (response.status !== 200 || !response.body) return;
 
     const player = voice();

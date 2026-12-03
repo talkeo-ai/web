@@ -577,11 +577,11 @@ export function lineFor(step: number, answers: Answers, again = false): string |
 
   if (step === 0) {
     return again
-      ? `¡Hola de nuevo! ${QUESTIONS[0]!.title}`
+      ? `Empecemos. ${QUESTIONS[0]!.title}`
       : `¡Hola! Soy Talkeo. Para empezar, ${lower(QUESTIONS[0]!.title)}`;
   }
   if (again && step < QUESTIONS.length) {
-    return `¡Hola de nuevo! Nos quedamos acá. ${QUESTIONS[step]!.title}`;
+    return `Nos quedamos acá. ${QUESTIONS[step]!.title}`;
   }
 
   const before = taken(QUESTIONS[step - 1]!, answers);

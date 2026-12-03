@@ -19,9 +19,9 @@ describe("the onboarding's tapped questions", () => {
   });
 
   it("tells somebody who comes back that this is where they were", () => {
-    expect(lineFor(0, {}, true)).toBe("¡Hola de nuevo! ¿Cuál es tu nombre?");
+    expect(lineFor(0, {}, true)).toBe("Empecemos. ¿Cuál es tu nombre?");
     expect(lineFor(2, { name: "Caro", purpose: "work" }, true)).toBe(
-      "¡Hola de nuevo! Nos quedamos acá. ¿Dónde vas a usar el inglés?",
+      "Nos quedamos acá. ¿Dónde vas a usar el inglés?",
     );
   });
 
