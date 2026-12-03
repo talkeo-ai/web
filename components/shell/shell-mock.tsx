@@ -90,12 +90,17 @@ export function ShellMock() {
               animation (its filter, its translate) is left on the element
               once it has arrived. The wrapper is the panel's own box, so
               what is placed against the panel inside it stays where it was. */}
-          {/* The voice shows at the foot of the screen, behind everything else
-              on it, as wide as the panel and more. Its anchor hangs under the
-              edge, a sixteenth of the panel's width down, which puts the
-              middle of the row of light below the edge at any width: what is
-              seen is its upper half, cut by the screen itself. */}
-          <div className="pointer-events-none absolute inset-x-0 top-full aspect-[16/1]">
+          {/* The voice shows in the two lower corners, behind everything else
+              on the screen: one glow each, half the panel wide, laid across
+              its corner at a slant so the light comes in from the side and
+              from below at once. Each anchor has the middle of its top edge
+              on the corner and turns about that point, and its height is how
+              far out of the screen the light sits: about half of it is cut
+              by the corner. Set by eye, not worked out (Joaquin, 2/dic). */}
+          <div className="pointer-events-none absolute top-full -left-1/4 aspect-[10/1] w-1/2 origin-top rotate-[40deg]">
+            <QuestionsGlow shown={asking && mode === "voice"} />
+          </div>
+          <div className="pointer-events-none absolute top-full -right-1/4 aspect-[10/1] w-1/2 origin-top -rotate-[40deg]">
             <QuestionsGlow shown={asking && mode === "voice"} />
           </div>
           <div className="pointer-events-none absolute inset-0 animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_280ms_backwards] *:pointer-events-auto">

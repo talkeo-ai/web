@@ -18,6 +18,7 @@ import { playSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
 import { ArrowRightIcon } from "./icons/generated/arrow-right-icon";
+import { QuestionIcon } from "./question-icons";
 
 /**
  * The tapped questions under the orb: one on screen at a time, its title, its
@@ -289,8 +290,14 @@ function Options({
                 : "border-border text-foreground hover:bg-surface-secondary",
             )}
           >
-            {question.id === "self" && (
+            {question.id === "self" ? (
               <Bars level={index + 1} of={options.length} lit={chosen} />
+            ) : (
+              <QuestionIcon
+                question={question.id}
+                option={option.id}
+                className="size-6 shrink-0"
+              />
             )}
             <span className="min-w-0 flex-1 font-[500]">{option.label}</span>
             {many && <Check on={chosen} />}
