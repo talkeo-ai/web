@@ -52,6 +52,44 @@ const COLOR_EASE = 0.03;
 const FAST_KEEP = 0.92;
 const SLOW_KEEP = 0.9;
 
+/**
+ * The glow laid across a corner of the screen instead of along a field's
+ * foot. A straight, even row reads there as a flat wedge of colour, so this
+ * one is an arch, loudest in the middle, and it follows the voice closer.
+ */
+const CORNER = {
+  /** Quicker followers: syllables are seen, not only phrases. */
+  fastKeep: 0.8,
+  slowKeep: 0.72,
+  /**
+   * Which slice of the voice each place in the row follows: the low end of
+   * speech, where its energy is, in the middle, and higher slices outwards on
+   * alternate sides. In frequency order the row leaned to one end.
+   */
+  bandAt: [5, 3, 1, 0, 2, 4, 6],
+  /** Higher slices of speech are quieter; each is lifted so the ends move too. */
+  gainPerBand: 0.55,
+  /** Past 1, a loud slice stands out from a quiet one instead of levelling. */
+  contrast: 1.5,
+  /** How much higher the middle of the row rests than its ends. */
+  arch: 0.3,
+  /**
+   * The whole row rests this much higher, away from the line under which the
+   * glow is not drawn. With the row on that line, the far side of the light
+   * was missing, and the corner itself showed as a white triangle cut out of
+   * it (Joaquin, 2/dic). Raised, whoever places the glow can sink it until the
+   * light covers the corner on both sides.
+   */
+  raise: 0.35,
+  /** Smaller lobes: at full size they merge into one slab with a straight edge. */
+  size: 0.7,
+} as const;
+
+const CORNER_LIFT = Array.from({ length: LOBES }, (_, index) => {
+  const across = (index - (LOBES - 1) / 2) / ((LOBES - 1) / 2);
+  return CORNER.raise + CORNER.arch * (1 - across * across) - CORNER.arch / 2;
+});
+
 export function VoiceGlow({
   shown,
   talking,
@@ -59,7 +97,10 @@ export function VoiceGlow({
   micMeter,
   talkeoMeter,
   talkeoColor,
+  shape = "row",
 }: {
+  /** `corner` is the glow as it is drawn across a corner of the screen. */
+  shape?: "row" | "corner";
   shown: boolean;
   /** Talkeo has the turn. */
   talking: boolean;
@@ -117,6 +158,7 @@ export function VoiceGlow({
           micMeter={micMeter}
           talkeoMeter={talkeoMeter}
           talkeoColor={talkeoColor}
+          shape={shape}
         />
       </div>
     </div>
@@ -131,6 +173,7 @@ function GlowCanvas(props: {
   micMeter: AnalyserNode | null;
   talkeoMeter: () => AnalyserNode | null;
   talkeoColor?: Rgba;
+  shape: "row" | "corner";
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // Read by the frame loop, which runs outside React and must not restart
@@ -179,9 +222,16 @@ function GlowCanvas(props: {
       } else {
         raw.fill(0);
       }
+      const corner = live.current.shape === "corner";
+      const fastKeep = corner ? CORNER.fastKeep : FAST_KEEP;
+      const slowKeep = corner ? CORNER.slowKeep : SLOW_KEEP;
       for (let i = 0; i < LOBES; i += 1) {
-        fast[i] = FAST_KEEP * fast[i]! + (1 - FAST_KEEP) * raw[i]!;
-        slow[i] = SLOW_KEEP * slow[i]! + (1 - SLOW_KEEP) * fast[i]!;
+        const band = corner ? CORNER.bandAt[i]! : i;
+        const heard = corner
+          ? Math.min(1, (raw[band]! * (1 + band * CORNER.gainPerBand)) ** CORNER.contrast)
+          : raw[band]!;
+        fast[i] = fastKeep * fast[i]! + (1 - fastKeep) * heard;
+        slow[i] = slowKeep * slow[i]! + (1 - slowKeep) * fast[i]!;
       }
 
       const toward = talking ? (live.current.talkeoColor ?? TALKEO) : THEM;
@@ -189,7 +239,8 @@ function GlowCanvas(props: {
         color[c] = color[c]! + (toward[c]! - color[c]!) * COLOR_EASE;
       }
 
-      renderer.draw(t, color, slow);
+      if (corner) renderer.draw(t, color, slow, CORNER_LIFT, CORNER.size);
+      else renderer.draw(t, color, slow);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);

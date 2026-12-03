@@ -97,12 +97,22 @@ export function ShellMock() {
               on the corner and turns about that point, and its height is how
               far out of the screen the light sits: about half of it is cut
               by the corner. Set by eye, not worked out (Joaquin, 2/dic). */}
-          <div className="pointer-events-none absolute top-full -left-[40%] aspect-[20/1] w-4/5 origin-top rotate-[40deg]">
-            <QuestionsGlow shown={asking && mode === "voice"} />
-          </div>
-          <div className="pointer-events-none absolute top-full -right-[40%] aspect-[20/1] w-4/5 origin-top -rotate-[40deg]">
-            <QuestionsGlow shown={asking && mode === "voice"} />
-          </div>
+          {[false, true].map((mirrored) => (
+            // The right one is the left one seen in a mirror, not a second
+            // one turned the other way: turned, the same end of the voice was
+            // up the side on the left and along the foot on the right.
+            <div
+              key={String(mirrored)}
+              className={cn(
+                "pointer-events-none absolute inset-0",
+                mirrored && "-scale-x-100",
+              )}
+            >
+              <div className="absolute top-full -left-[40%] aspect-[10/1] w-4/5 origin-top rotate-[40deg]">
+                <QuestionsGlow shown={asking && mode === "voice"} />
+              </div>
+            </div>
+          ))}
           <div className="pointer-events-none absolute inset-0 animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_280ms_backwards] *:pointer-events-auto">
             {/* It never opens on zero: the first question already counts as
                 being on the way, and every answer moves it. */}
@@ -952,6 +962,7 @@ function QuestionsGlow({ shown }: { shown: boolean }) {
       micMeter={null}
       talkeoMeter={talkeoVoice}
       talkeoColor={dark ? undefined : GLOW_ON_WHITE}
+      shape="corner"
     />
   );
 }

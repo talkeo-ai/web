@@ -46,21 +46,37 @@ describe("the onboarding's tapped questions", () => {
       "Mucho gusto, Caro. ¿Para qué querés aprender inglés?",
     );
     expect(lineFor(2, { purpose: "work" })).toBe(
-      "Buenísimo, eso se practica. ¿Dónde vas a usar el inglés?",
+      "¡Buenísimo! El inglés te abre puertas en el trabajo. ¿Dónde vas a usar el inglés?",
     );
+  });
+
+  it("has a line of its own for every option, so no pick gets a stock answer", () => {
+    const purposes = optionsOf("purpose", {}).map((option) => option.id);
+    const lists = [
+      ...(["purpose", "self", "hard", "tried", "explain"] as const).map((id) =>
+        optionsOf(id, {}),
+      ),
+      ...purposes.map((purpose) => optionsOf("where", { purpose })),
+    ];
+
+    for (const options of lists) {
+      const lines = options.map((option) => option.said);
+      expect(lines.every((line) => typeof line === "string" && line.length > 0)).toBe(true);
+      expect(new Set(lines).size).toBe(lines.length);
+    }
   });
 
   it("speaks to one pick and not to a list of them", () => {
     const one = lineFor(6, { tried: ["nothing"] });
     const several = lineFor(6, { tried: ["apps", "tutor"] });
 
-    expect(one).toContain("empezamos de cero");
+    expect(one).toContain("Empezamos de cero");
     expect(several).toBe(`${QUESTIONS[5]!.said} ${QUESTIONS[6]!.title}`);
   });
 
   it("hands over to the conversation after the last one", () => {
     expect(lineFor(QUESTIONS.length, { name: "Caro", explain: "es" })).toBe(
-      "Hecho. ¡Listo, Caro! Ya sé por dónde empezar con vos. Ahora hablemos un rato.",
+      "¡Dale! Te explico en español. ¡Listo, Caro! Ya sé por dónde empezar con vos. Ahora hablemos un rato.",
     );
     expect(lineFor(QUESTIONS.length, {})).toBe(
       "Hecho. ¡Listo! Ya sé por dónde empezar con vos. Ahora hablemos un rato.",

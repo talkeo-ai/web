@@ -129,8 +129,18 @@ type Target = { framebuffer: WebGLFramebuffer; texture: WebGLTexture };
 export type GlowRenderer = {
   /** Match the canvas's backing store to its box. */
   resize(): void;
-  /** One frame: `t` in seconds, `energy` one 0–1 per lobe. */
-  draw(t: number, color: Rgba, energy: readonly number[]): void;
+  /**
+   * One frame: `t` in seconds, `energy` one 0–1 per lobe. `lift` raises each
+   * lobe's resting place by that much, for a row that is not a straight one,
+   * and `size` scales every lobe, so they can be told apart after the blur.
+   */
+  draw(
+    t: number,
+    color: Rgba,
+    energy: readonly number[],
+    lift?: readonly number[],
+    size?: number,
+  ): void;
   dispose(): void;
 };
 
@@ -211,7 +221,13 @@ export function createGlowRenderer(
     gl.enableVertexAttribArray(location);
   };
 
-  const drawLobes = (t: number, color: Rgba, energy: readonly number[]) => {
+  const drawLobes = (
+    t: number,
+    color: Rgba,
+    energy: readonly number[],
+    lift?: readonly number[],
+    size = 1,
+  ) => {
     gl.useProgram(lobe);
     gl.enable(gl.BLEND);
     bind(lobeQuad, at.lobe.corner);
@@ -221,15 +237,25 @@ export function createGlowRenderer(
       const e = Math.min(Math.max(energy[i] ?? 0, 0), 1);
       const { dx, dy } = sway(t, i);
       const x = -ROW + (2 * ROW * i) / (LOBES - 1) + dx;
-      const y = (BASE_Y + dy + e * 0.1) * REACH + (1 - REACH);
-      gl.uniform2f(at.lobe.scale, 0.6 + e * 0.16, (0.6 + e * 1.2) * REACH);
+      const y = (BASE_Y + (lift?.[i] ?? 0) + dy + e * 0.1) * REACH + (1 - REACH);
+      gl.uniform2f(
+        at.lobe.scale,
+        (0.6 + e * 0.16) * size,
+        (0.6 + e * 1.2) * REACH * size,
+      );
       gl.uniform2f(at.lobe.centre, x, y);
       gl.uniform1f(at.lobe.opacity, 0.05 + e * 0.75);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
   };
 
-  const draw = (t: number, color: Rgba, energy: readonly number[]) => {
+  const draw = (
+    t: number,
+    color: Rgba,
+    energy: readonly number[],
+    lift?: readonly number[],
+    size = 1,
+  ) => {
     if (gl.isContextLost()) return;
     if (!targets) {
       // No buffers to blur in: draw the lobes straight, which is the glow
@@ -237,7 +263,7 @@ export function createGlowRenderer(
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      drawLobes(t, color, energy);
+      drawLobes(t, color, energy, lift, size);
       return;
     }
 
@@ -245,7 +271,7 @@ export function createGlowRenderer(
     gl.bindFramebuffer(gl.FRAMEBUFFER, first.framebuffer);
     gl.viewport(0, 0, small.width, small.height);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    drawLobes(t, color, energy);
+    drawLobes(t, color, energy, lift, size);
 
     gl.useProgram(pass);
     gl.disable(gl.BLEND);

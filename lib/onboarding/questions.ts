@@ -45,13 +45,13 @@ export const QUESTIONS: readonly Question[] = [
     id: "purpose",
     title: "¿Para qué querés aprender inglés?",
     kind: "one",
-    said: "Dale, lo vamos viendo.",
+    said: "¡Dale! Lo armamos a tu medida.",
   },
   {
     id: "where",
     title: "¿Dónde vas a usar el inglés?",
     kind: "many",
-    said: "Perfecto, empezamos por ahí.",
+    said: "¡Buenísimo! Varios lugares para usarlo: vamos a preparar cada uno.",
   },
   {
     id: "self",
@@ -63,13 +63,13 @@ export const QUESTIONS: readonly Question[] = [
     id: "hard",
     title: "¿Qué te cuesta más?",
     kind: "many",
-    said: "Eso se practica, y se nota rápido.",
+    said: "¡Gracias por contarme! Todo eso se practica, y lo vamos a practicar juntos.",
   },
   {
     id: "tried",
     title: "¿Cómo estudiaste inglés antes?",
     kind: "many",
-    said: "Bien, así no te doy lo mismo.",
+    said: "¡Probaste de todo! Eso suma. Ahora vas a juntarlo hablando.",
   },
   {
     id: "explain",
@@ -80,105 +80,346 @@ export const QUESTIONS: readonly Question[] = [
 ];
 
 const PURPOSE: readonly Option[] = [
-  { id: "work", label: "Para el trabajo", said: "Buenísimo, eso se practica." },
-  { id: "study", label: "Para estudiar", said: "Bien, te va a servir mucho." },
-  { id: "travel", label: "Para viajar", said: "Qué lindo plan." },
-  { id: "move", label: "Para vivir afuera", said: "Un paso grande. Vamos." },
-  { id: "people", label: "Para hablar con gente", said: "Me gusta." },
-  { id: "fun", label: "Porque me gusta", said: "La mejor razón que hay." },
-  { id: "other", label: "Otra cosa" },
+  {
+    id: "work",
+    label: "Para el trabajo",
+    said: "¡Buenísimo! El inglés te abre puertas en el trabajo.",
+  },
+  {
+    id: "study",
+    label: "Para estudiar",
+    said: "¡Qué bien! Con inglés vas a poder estudiar lo que quieras.",
+  },
+  {
+    id: "travel",
+    label: "Para viajar",
+    said: "¡Qué lindo! Viajar hablando inglés es otra cosa.",
+  },
+  {
+    id: "move",
+    label: "Para vivir afuera",
+    said: "¡Qué paso grande! Vas a llegar hablando.",
+  },
+  {
+    id: "people",
+    label: "Para hablar con gente",
+    said: "¡Me encanta! Hablando se aprende, y para eso estoy.",
+  },
+  {
+    id: "fun",
+    label: "Porque me gusta",
+    said: "¡La mejor razón! Cuando te gusta, se aprende más rápido.",
+  },
+  { id: "other", label: "Otra cosa", said: "¡Dale! Lo armamos a tu medida." },
 ];
 
-/** Where it gets used first depends on what it is for. */
+/**
+ * Where it gets used first depends on what it is for. Each one is taken by
+ * name: a line that would fit any answer tells them nobody listened.
+ */
 const WHERE: Record<string, readonly Option[]> = {
   work: [
-    { id: "meetings", label: "Reuniones" },
-    { id: "interviews", label: "Entrevistas de trabajo" },
-    { id: "writing", label: "Mails y mensajes" },
-    { id: "presenting", label: "Presentaciones" },
-    { id: "clients", label: "Con clientes" },
-    { id: "reading", label: "Leer documentación" },
+    {
+      id: "meetings",
+      label: "Reuniones",
+      said: "¡Bien! Vas a entrar a tus reuniones con confianza.",
+    },
+    {
+      id: "interviews",
+      label: "Entrevistas de trabajo",
+      said: "¡Genial! Vamos a practicar esa entrevista hasta que salga sola.",
+    },
+    {
+      id: "writing",
+      label: "Mails y mensajes",
+      said: "¡Perfecto! Vas a escribir tus mails sin dudar.",
+    },
+    {
+      id: "presenting",
+      label: "Presentaciones",
+      said: "¡Bien! Vas a presentar en inglés con seguridad.",
+    },
+    {
+      id: "clients",
+      label: "Con clientes",
+      said: "¡Buenísimo! Tus clientes te van a entender a la primera.",
+    },
+    {
+      id: "reading",
+      label: "Leer documentación",
+      said: "¡Dale! Vas a leer esa documentación de corrido.",
+    },
   ],
   study: [
-    { id: "classes", label: "Clases en inglés" },
-    { id: "reading", label: "Leer papers y libros" },
-    { id: "exam", label: "Un examen" },
-    { id: "exchange", label: "Una beca o un intercambio" },
-    { id: "writing", label: "Escribir trabajos" },
+    {
+      id: "classes",
+      label: "Clases en inglés",
+      said: "¡Bien! Vas a seguir tus clases sin perderte.",
+    },
+    {
+      id: "reading",
+      label: "Leer papers y libros",
+      said: "¡Dale! Vas a leer en inglés de corrido.",
+    },
+    {
+      id: "exam",
+      label: "Un examen",
+      said: "¡Vamos! Vas a llegar preparado a ese examen.",
+    },
+    {
+      id: "exchange",
+      label: "Una beca o un intercambio",
+      said: "¡Qué oportunidad! Vamos a que llegues listo.",
+    },
+    {
+      id: "writing",
+      label: "Escribir trabajos",
+      said: "¡Perfecto! Vas a escribir tus trabajos con claridad.",
+    },
   ],
   travel: [
-    { id: "airport", label: "Aeropuerto y hotel" },
-    { id: "food", label: "Restaurantes" },
-    { id: "directions", label: "Pedir indicaciones" },
-    { id: "people", label: "Conocer gente" },
-    { id: "trouble", label: "Resolver un problema" },
+    {
+      id: "airport",
+      label: "Aeropuerto y hotel",
+      said: "¡Bien! Vas a pasar por el aeropuerto y el hotel sin estrés.",
+    },
+    {
+      id: "food",
+      label: "Restaurantes",
+      said: "¡Rico! Vas a pedir lo que quieras, sin señalar el menú.",
+    },
+    {
+      id: "directions",
+      label: "Pedir indicaciones",
+      said: "¡Dale! No te vas a perder: vas a preguntar y entender.",
+    },
+    {
+      id: "people",
+      label: "Conocer gente",
+      said: "¡Me gusta! Lo mejor de viajar es la gente que conocés.",
+    },
+    {
+      id: "trouble",
+      label: "Resolver un problema",
+      said: "¡Bien pensado! Vas a poder resolver cualquier imprevisto.",
+    },
   ],
   move: [
-    { id: "paperwork", label: "Trámites" },
-    { id: "job", label: "El trabajo" },
-    { id: "daily", label: "El día a día" },
-    { id: "friends", label: "Hacer amigos" },
-    { id: "doctor", label: "El médico" },
+    {
+      id: "paperwork",
+      label: "Trámites",
+      said: "¡Dale! Vas a hacer tus trámites sin depender de nadie.",
+    },
+    {
+      id: "job",
+      label: "El trabajo",
+      said: "¡Bien! Vas a llegar a tu trabajo nuevo hablando.",
+    },
+    {
+      id: "daily",
+      label: "El día a día",
+      said: "¡Perfecto! El día a día es donde más se usa, y se aprende rápido.",
+    },
+    {
+      id: "friends",
+      label: "Hacer amigos",
+      said: "¡Qué lindo! Vas a hacer amigos desde el primer día.",
+    },
+    {
+      id: "doctor",
+      label: "El médico",
+      said: "¡Importante! Vas a poder explicarle al médico qué te pasa.",
+    },
   ],
   people: [
-    { id: "friends", label: "Con amigos" },
-    { id: "family", label: "Con mi pareja o mi familia" },
-    { id: "games", label: "Jugando online" },
-    { id: "social", label: "En redes" },
-    { id: "new", label: "Conociendo gente nueva" },
+    {
+      id: "friends",
+      label: "Con amigos",
+      said: "¡Qué bueno! Vas a charlar con tus amigos sin pensar cada palabra.",
+    },
+    {
+      id: "family",
+      label: "Con mi pareja o mi familia",
+      said: "¡Qué lindo motivo! Vas a hablar con ellos de verdad.",
+    },
+    {
+      id: "games",
+      label: "Jugando online",
+      said: "¡Genial! Vas a hablar con tu equipo mientras jugás.",
+    },
+    {
+      id: "social",
+      label: "En redes",
+      said: "¡Dale! Vas a comentar y escribir en inglés como si nada.",
+    },
+    {
+      id: "new",
+      label: "Conociendo gente nueva",
+      said: "¡Me gusta! Vas a animarte a empezar la charla vos.",
+    },
   ],
   fun: [
-    { id: "shows", label: "Series y películas" },
-    { id: "music", label: "Música" },
-    { id: "books", label: "Libros" },
-    { id: "games", label: "Videojuegos" },
-    { id: "videos", label: "Videos y podcasts" },
+    {
+      id: "shows",
+      label: "Series y películas",
+      said: "¡Genial! Vas a ver tus series sin subtítulos.",
+    },
+    {
+      id: "music",
+      label: "Música",
+      said: "¡Qué bueno! Vas a entender lo que cantás.",
+    },
+    {
+      id: "books",
+      label: "Libros",
+      said: "¡Me encanta! Vas a leer tus libros en su idioma.",
+    },
+    {
+      id: "games",
+      label: "Videojuegos",
+      said: "¡Genial! Vas a jugar entendiendo todo.",
+    },
+    {
+      id: "videos",
+      label: "Videos y podcasts",
+      said: "¡Bien! Vas a seguir tus videos y podcasts sin pausar.",
+    },
   ],
   other: [
-    { id: "work", label: "En el trabajo" },
-    { id: "trips", label: "En viajes" },
-    { id: "people", label: "Con gente" },
-    { id: "media", label: "Con series y música" },
-    { id: "unsure", label: "Todavía no sé", alone: true },
+    {
+      id: "work",
+      label: "En el trabajo",
+      said: "¡Bien! El trabajo es un gran lugar para usarlo.",
+    },
+    {
+      id: "trips",
+      label: "En viajes",
+      said: "¡Qué lindo! Vas a viajar hablando.",
+    },
+    {
+      id: "people",
+      label: "Con gente",
+      said: "¡Me gusta! Hablando con gente es como más se aprende.",
+    },
+    {
+      id: "media",
+      label: "Con series y música",
+      said: "¡Genial! Vas a entender tus series y tus canciones.",
+    },
+    {
+      id: "unsure",
+      label: "Todavía no sé",
+      alone: true,
+      said: "¡No pasa nada! Lo descubrimos juntos.",
+    },
   ],
 };
 
 const SELF: readonly Option[] = [
-  { id: "starting", label: "Recién empiezo" },
-  { id: "words", label: "Sé algunas palabras y frases" },
-  { id: "simple", label: "Puedo tener charlas simples" },
-  { id: "topics", label: "Puedo hablar de varios temas" },
-  { id: "detail", label: "Puedo hablar de casi todo" },
+  {
+    id: "starting",
+    label: "Recién empiezo",
+    said: "¡Perfecto! Empezar de cero es empezar bien. Vamos paso a paso.",
+  },
+  {
+    id: "words",
+    label: "Sé algunas palabras y frases",
+    said: "¡Bien! Ya tenés una base, y sobre eso construimos.",
+  },
+  {
+    id: "simple",
+    label: "Puedo tener charlas simples",
+    said: "¡Muy bien! Ya te animás a charlar, que es lo más difícil.",
+  },
+  {
+    id: "topics",
+    label: "Puedo hablar de varios temas",
+    said: "¡Qué buen nivel! Vamos a pulirlo.",
+  },
+  {
+    id: "detail",
+    label: "Puedo hablar de casi todo",
+    said: "¡Excelente! Vamos por los detalles que te faltan.",
+  },
 ];
 
 const HARD: readonly Option[] = [
-  { id: "listening", label: "Entender cuando hablan" },
-  { id: "words", label: "Que me salgan las palabras" },
-  { id: "speaking", label: "Animarme a hablar" },
-  { id: "pronunciation", label: "Pronunciar bien" },
-  { id: "grammar", label: "La gramática" },
-  { id: "writing", label: "Escribir" },
-  { id: "all", label: "Todo un poco", alone: true },
+  {
+    id: "listening",
+    label: "Entender cuando hablan",
+    said: "¡Tranqui! El oído se entrena, y lo vamos a entrenar hablando.",
+  },
+  {
+    id: "words",
+    label: "Que me salgan las palabras",
+    said: "¡Le pasa a todos! Las palabras salen solas cuando las usás, y acá las vas a usar.",
+  },
+  {
+    id: "speaking",
+    label: "Animarme a hablar",
+    said: "¡Acá nadie te juzga! Conmigo podés equivocarte todo lo que quieras.",
+  },
+  {
+    id: "pronunciation",
+    label: "Pronunciar bien",
+    said: "¡Se puede! La pronunciación mejora rápido cuando alguien te escucha.",
+  },
+  {
+    id: "grammar",
+    label: "La gramática",
+    said: "¡Sin miedo! La gramática la vas a aprender usándola, no de memoria.",
+  },
+  {
+    id: "writing",
+    label: "Escribir",
+    said: "¡Bien! Escribir mejor es cuestión de práctica, y la vamos a tener.",
+  },
+  {
+    id: "all",
+    label: "Todo un poco",
+    alone: true,
+    said: "¡Normal! Vamos de a una cosa, y vas a notar el cambio.",
+  },
 ];
 
 const TRIED: readonly Option[] = [
-  { id: "apps", label: "Apps" },
-  { id: "school", label: "Clases" },
-  { id: "tutor", label: "Profesor particular" },
-  { id: "media", label: "Series, música o videos" },
-  { id: "alone", label: "Por mi cuenta" },
+  {
+    id: "apps",
+    label: "Apps",
+    said: "¡Bien! Acá vas a hablar de verdad, no solo a tocar la pantalla.",
+  },
+  {
+    id: "school",
+    label: "Clases",
+    said: "¡Bien! Esto es como una clase solo para vos, a tu ritmo.",
+  },
+  {
+    id: "tutor",
+    label: "Profesor particular",
+    said: "¡Qué bueno! Esto se parece, y estoy cuando vos quieras.",
+  },
+  {
+    id: "media",
+    label: "Series, música o videos",
+    said: "¡Genial! Ya tenés el oído acostumbrado. Ahora te toca hablar.",
+  },
+  {
+    id: "alone",
+    label: "Por mi cuenta",
+    said: "¡Eso habla bien de vos! Ahora no estás solo.",
+  },
   {
     id: "nothing",
     label: "Nunca estudié",
     alone: true,
-    said: "Mejor, empezamos de cero.",
+    said: "¡Mejor! Empezamos de cero y sin malas costumbres.",
   },
 ];
 
 const EXPLAIN: readonly Option[] = [
-  { id: "es", label: "En español" },
-  { id: "en", label: "En inglés" },
-  { id: "auto", label: "Elegí vos" },
+  { id: "es", label: "En español", said: "¡Dale! Te explico en español." },
+  { id: "en", label: "En inglés", said: "¡Me gusta! Todo en inglés, entonces." },
+  { id: "auto", label: "Elegí vos", said: "¡Hecho! Lo voy viendo según cómo te sienta." },
 ];
 
 export function optionsOf(id: QuestionId, answers: Answers): readonly Option[] {
