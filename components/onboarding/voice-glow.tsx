@@ -70,19 +70,22 @@ const CORNER = {
   /** Higher slices of speech are quieter; each is lifted so the ends move too. */
   gainPerBand: 0.55,
   /** Past 1, a loud slice stands out from a quiet one instead of levelling. */
-  contrast: 1.5,
+  contrast: 1.3,
   /** How much higher the middle of the row rests than its ends. */
   arch: 0.3,
   /**
-   * The whole row rests this much higher, away from the line under which the
-   * glow is not drawn. With the row on that line, the far side of the light
-   * was missing, and the corner itself showed as a white triangle cut out of
-   * it (Joaquin, 2/dic). Raised, whoever places the glow can sink it until the
-   * light covers the corner on both sides.
+   * Where the whole row rests, against where a field's row does: lower, so
+   * that laid across a corner its middle is just past the corner, out of
+   * sight. The light is then strongest in the corner itself and only thins
+   * away from it. With the row inside the screen, the light thinned on both
+   * sides of it, and the side toward the corner showed as a white triangle
+   * cut out of the glow (Joaquin, 2/dic, twice).
    */
-  raise: 0.35,
-  /** Smaller lobes: at full size they merge into one slab with a straight edge. */
-  size: 0.7,
+  raise: -0.32,
+  /** Full width: narrower, each lobe showed as its own bump along the edge. */
+  size: 1,
+  /** Taller, since the row is out of sight and the light has to reach in. */
+  tall: 1.8,
 } as const;
 
 const CORNER_LIFT = Array.from({ length: LOBES }, (_, index) => {
@@ -239,7 +242,7 @@ function GlowCanvas(props: {
         color[c] = color[c]! + (toward[c]! - color[c]!) * COLOR_EASE;
       }
 
-      if (corner) renderer.draw(t, color, slow, CORNER_LIFT, CORNER.size);
+      if (corner) renderer.draw(t, color, slow, CORNER_LIFT, CORNER.size, CORNER.tall);
       else renderer.draw(t, color, slow);
       frame = requestAnimationFrame(tick);
     };

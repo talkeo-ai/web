@@ -961,13 +961,25 @@ function QuestionsGlow({ shown }: { shown: boolean }) {
       talkingAloud
       micMeter={null}
       talkeoMeter={talkeoVoice}
-      talkeoColor={dark ? undefined : GLOW_ON_WHITE}
+      talkeoColor={dark ? undefined : CORNER_GLOW_ON_WHITE}
       shape="corner"
     />
   );
 }
 
 const talkeoVoice = () => voice().meter();
+
+/**
+ * The same blue, thinner. In a corner the light is seen at its thickest, where
+ * behind a field that part is hidden, and at the field's density it was a
+ * block of flat colour with no gradient left in it.
+ */
+const CORNER_GLOW_ON_WHITE: [number, number, number, number] = [
+  GLOW_ON_WHITE[0],
+  GLOW_ON_WHITE[1],
+  GLOW_ON_WHITE[2],
+  1,
+];
 
 /** Placeholder steps; the second is the one in progress. */
 const STEPS = [
