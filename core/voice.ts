@@ -5,8 +5,8 @@ import "server-only";
  *
  * Beside the port and not in it: the port is the catalog of what is known
  * about a learner, and this is neither a read nor a write of that. It follows
- * the same switch, though. With no `CORE_URL` there is no voice, and the
- * screens that ask for a line run silent.
+ * the same switch, though. With no `CORE_URL`, or no secret to present there,
+ * there is no voice, and the screens that ask for a line run silent.
  *
  * Null means "no voice here", for any reason: not configured, the service has
  * none, or it failed. A line that is not heard is never an error for whoever
@@ -18,18 +18,24 @@ export async function sayLine(
   signal?: AbortSignal,
 ): Promise<{ audio: ReadableStream<Uint8Array>; sampleRate: number } | null> {
   const baseUrl = process.env.CORE_URL;
-  if (!baseUrl) return null;
+  // The service says a line only for a surface's server, and this is how it
+  // knows one: a secret the two share, which never reaches a browser.
+  const secret = process.env.CORE_SURFACE_SECRET;
+  if (!baseUrl || !secret) return null;
 
   try {
     const response = await fetch(new URL("/v1/voice/say", baseUrl), {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-surface-secret": secret },
       body: JSON.stringify({ text, language }),
       cache: "no-store",
       signal,
     });
     const sampleRate = Number(response.headers.get("x-sample-rate"));
-    if (!response.ok || !response.body || !Number.isFinite(sampleRate) || sampleRate <= 0) {
+    // Raw 16-bit samples is what the player downstream takes. Anything else
+    // would be played as noise, so it is no voice at all.
+    const raw = response.headers.get("content-type")?.startsWith("audio/pcm") ?? false;
+    if (!response.ok || !response.body || !raw || !Number.isFinite(sampleRate) || sampleRate <= 0) {
       return null;
     }
     return { audio: response.body, sampleRate };

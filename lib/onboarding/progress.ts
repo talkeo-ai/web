@@ -16,19 +16,16 @@ const STORAGE_KEY = "talkeo:onboarding-questions";
 
 export type Progress = { step: number; answers: Answers };
 
-let found: Progress | null | undefined;
-
 /**
- * What was there when this page loaded, or null on a first visit. Read once
- * per load: saving starts as soon as the questions mount, and a second read
- * would find this visit's own first save and take it for an earlier one.
+ * What an earlier visit left, or null when there was none.
+ *
+ * ⚠ Read it where state is first made, once per time the questions come on
+ * screen, and never keep it in this module. Kept here it lasted for the whole
+ * document: somebody who answered three questions, went back to the landing
+ * and came in again was started over from what the page had found when it
+ * first loaded, and their answers were then overwritten with that.
  */
-export function progressAtLoad(): Progress | null {
-  if (found === undefined) found = read();
-  return found;
-}
-
-function read(): Progress | null {
+export function readProgress(): Progress | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;

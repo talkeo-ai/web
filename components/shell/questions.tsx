@@ -14,7 +14,7 @@ import {
   type Option,
   type Question,
 } from "@/lib/onboarding/questions";
-import { clearProgress, progressAtLoad, saveProgress } from "@/lib/onboarding/progress";
+import { clearProgress, readProgress, saveProgress } from "@/lib/onboarding/progress";
 import { playSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
@@ -56,7 +56,7 @@ export function Questions(props: Props) {
 }
 
 function Asked({ active, onStep, onDone }: Props) {
-  const [from] = useState(progressAtLoad);
+  const [from] = useState(readProgress);
   const [step, setStep] = useState(from?.step ?? 0);
   const [answers, setAnswers] = useState<Answers>(from?.answers ?? {});
   const [leaving, setLeaving] = useState(false);

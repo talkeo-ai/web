@@ -6,14 +6,23 @@ import { cleanAnswers, lineFor, personal } from "@/lib/onboarding/questions";
  *
  * The browser says which question and what was answered so far; the line is
  * composed here, from the same table the screen draws its titles from. So the
- * only words a visitor can put into the voice are their own name.
+ * only words a visitor can put into the voice through this route are their
+ * own name, cleaned to letters and cut short.
+ *
+ * ⚠ Nothing here knows who is asking or how often. The lines with a name are
+ * made for each request, so this route can be made to spend. Who may ask and
+ * how much belongs to the allowance that every paid thing here will share,
+ * not to a counter of this route's own.
  *
  * 204 when there is no voice to give. The screen does not wait on this.
  */
 export async function POST(request: Request): Promise<Response> {
   let body: { step?: unknown; answers?: unknown; again?: unknown };
   try {
-    body = (await request.json()) as typeof body;
+    const sent: unknown = await request.json();
+    // `null` is JSON too, and has no fields to read.
+    if (typeof sent !== "object" || sent === null) return new Response(null, { status: 400 });
+    body = sent;
   } catch {
     return new Response(null, { status: 400 });
   }
@@ -37,11 +46,23 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   // Whoever asks first hears it as it is made, and what they hear is kept on
-  // the side for everybody after them.
+  // the side for everybody after them. The place is taken before the voice is
+  // asked, so somebody a moment behind waits for this one instead of making
+  // a second.
+  const whole = Promise.withResolvers<Kept | null>();
+  keep(line, whole.promise);
   const spoken = await sayLine(line, "es");
-  if (!spoken) return new Response(null, { status: 204 });
+  if (!spoken) {
+    whole.resolve(null);
+    return new Response(null, { status: 204 });
+  }
   const [theirs, ours] = spoken.audio.tee();
-  keep(line, ours, spoken.sampleRate);
+  new Response(ours)
+    .arrayBuffer()
+    .then((audio) =>
+      whole.resolve(audio.byteLength > 0 ? { audio, sampleRate: spoken.sampleRate } : null),
+    )
+    .catch(() => whole.resolve(null));
   return heard(theirs, spoken.sampleRate);
 }
 
@@ -71,13 +92,9 @@ type Kept = { audio: ArrayBuffer; sampleRate: number };
  */
 const kept = new Map<string, Promise<Kept | null>>();
 
-function keep(text: string, audio: ReadableStream<Uint8Array>, sampleRate: number): void {
-  const whole = new Response(audio)
-    .arrayBuffer()
-    .then((bytes) => (bytes.byteLength > 0 ? { audio: bytes, sampleRate } : null))
-    .catch(() => null);
+function keep(text: string, whole: Promise<Kept | null>): void {
   kept.set(text, whole);
   void whole.then((made) => {
-    if (!made) kept.delete(text);
+    if (!made && kept.get(text) === whole) kept.delete(text);
   });
 }
