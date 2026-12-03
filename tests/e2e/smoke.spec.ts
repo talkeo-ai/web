@@ -139,10 +139,11 @@ test("the footer reaches every legal page, and each one renders", async ({
   }
 });
 
-test("a route under (app) renders its shell and then its dynamic part", async ({
-  page,
-}) => {
-  await page.goto("/home");
+test("a route under (app) answers", async ({ page }) => {
+  // The home is blank on purpose for now, so there is nothing in it to look
+  // for: what is checked is that the route is there.
+  const response = await page.goto("/home");
 
-  await expect(page.getByText("Session active")).toBeVisible();
+  expect(response?.ok()).toBe(true);
+  await expect(page.getByRole("main")).toBeAttached();
 });

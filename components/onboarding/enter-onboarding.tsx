@@ -1,9 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 
 import { unlockVoice } from "@/lib/audio/voice";
 import { Link } from "@/lib/i18n/navigation";
+import { playSound, preloadSounds } from "@/lib/sound";
 
 /**
  * The way into the conversation, and the press that lets it speak.
@@ -28,6 +29,10 @@ export function EnterOnboarding({
   className?: string;
   label?: string;
 }) {
+  // Fetched while the visitor is still reading, so the press is answered on
+  // the same frame instead of after a download.
+  useEffect(() => preloadSounds("onboarding.start"), []);
+
   return (
     <Link
       href="/onboarding"
@@ -38,6 +43,14 @@ export function EnterOnboarding({
       // earliest point in it — the claim is made while the navigation is still
       // being decided rather than after it.
       onPointerDown={() => void unlockVoice()}
+      // The sound waits for the click: that is the press that goes through
+      // (a pointer down can still be dragged away), and it is also what Enter
+      // fires. A press that opens another tab leaves this page as it was, so
+      // it stays quiet.
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+        playSound("onboarding.start");
+      }}
     >
       {children}
     </Link>

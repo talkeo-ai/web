@@ -443,12 +443,6 @@
     "errorLogged": "Error logged",
     "errorAge": "\"I have 25 years\" → \"I am 25\""
   },
-  "home": {
-    "placeholder": "Foundation ready. No app yet.",
-    "loading": "Loading",
-    "sessionReady": "Session active",
-    "sessionMissing": "No session"
-  },
   "onboarding": {
     "name": {
       "question": "What's your name?",
