@@ -51,6 +51,18 @@ import { cn } from "@/lib/utils";
 
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
+/**
+ * OPTION, switched off (Joaquin, 2/dec): the sidebar and the dark frame
+ * around the panel. Not in use for now, so every screen is the white panel
+ * alone, edge to edge. It is kept as one of the candidates for how the inside
+ * is navigated, not as the decision: `true` brings both back as they were.
+ *
+ * If another navigation is confirmed instead, this goes: the flag, `ITEMS`,
+ * `GEARS`, the `<nav>` in `ShellMock`, the `shell-nav` rules in `globals.css`
+ * and the icons only the sidebar uses.
+ */
+const SIDEBAR: boolean = false;
+
 const ITEMS = [
   { icon: NavHomeIcon, label: "Inicio", href: "/onboarding" },
   { icon: BubbleThreeIcon, label: "Práctica", href: "/practice" },
@@ -110,10 +122,7 @@ export function ShellMock() {
   // Trying three settings icons side by side: a click on the row cycles them.
   const [gear, setGear] = useState(0);
   const Gear = GEARS[gear % GEARS.length];
-  // For now `/onboarding` shows the white screen alone, edge to edge: no
-  // sidebar and no dark frame around it (Joaquin, 2/dec). The sidebar stays
-  // mounted, so bringing it back is this one line.
-  const bare = view === "home";
+  const bare = !SIDEBAR;
 
   return (
     <div
