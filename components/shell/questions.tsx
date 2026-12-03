@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import { hush, sayQuestion } from "@/lib/audio/say";
@@ -14,6 +14,7 @@ import {
   type Option,
   type Question,
 } from "@/lib/onboarding/questions";
+import { clearProgress, progressAtLoad, saveProgress } from "@/lib/onboarding/progress";
 import { playSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
@@ -32,22 +33,38 @@ import { QuestionIcon } from "./question-icons";
 
 const LEAVE_MS = 170;
 
-export function Questions({
-  active,
-  onStep,
-  onDone,
-}: {
+type Props = {
   /** These are the screen right now. Off, nothing here speaks or takes focus. */
   active: boolean;
   /** Which question is on screen, so whoever shows progress can follow. */
   onStep: (step: number) => void;
   onDone: (answers: Answers) => void;
-}) {
-  const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState<Answers>({});
+};
+
+const onBrowser = () => true;
+const onServer = () => false;
+const never = () => () => {};
+
+/**
+ * Drawn in the browser only. Where they left off is on their device, so the
+ * server cannot know which question to draw, and drawing the first one to
+ * swap it a moment later would show them a question they already answered.
+ */
+export function Questions(props: Props) {
+  const here = useSyncExternalStore(never, onBrowser, onServer);
+  return here ? <Asked {...props} /> : null;
+}
+
+function Asked({ active, onStep, onDone }: Props) {
+  const [from] = useState(progressAtLoad);
+  const [step, setStep] = useState(from?.step ?? 0);
+  const [answers, setAnswers] = useState<Answers>(from?.answers ?? {});
   const [leaving, setLeaving] = useState(false);
   const question = QUESTIONS[step]!;
   const ready = answered(question, answers);
+
+  useEffect(() => onStep(step), [onStep, step]);
+  useEffect(() => saveProgress({ step, answers }), [step, answers]);
 
   // The line is asked for when the question changes, with the answers as they
   // stand then. Read through a ref so picking an option does not ask again.
@@ -57,14 +74,18 @@ export function Questions({
   }, [answers]);
   // Each question is said the first time it comes. Going back, or forward
   // again over ground already covered, is done in silence: hearing the same
-  // line twice is the voice not noticing what they did.
-  const said = useRef(new Set<number>());
+  // line twice is the voice not noticing what they did. Coming back to the
+  // questions, what was answered on the earlier visit is ground covered too,
+  // and the first thing heard says this is where they were.
+  const said = useRef<Set<number> | null>(null);
   useEffect(() => {
     if (!active) return;
+    const first = said.current === null;
+    said.current ??= new Set(Array.from({ length: step }, (_, index) => index));
     if (said.current.has(step)) return hush();
     said.current.add(step);
-    void sayQuestion(step, latest.current);
-  }, [active, step]);
+    void sayQuestion(step, latest.current, first && from !== null);
+  }, [active, step, from]);
 
   useEffect(() => claimVoiceOnFirstGesture(), []);
   useEffect(() => hush, []);
@@ -76,7 +97,6 @@ export function Questions({
     setLeaving(true);
     swap.current = setTimeout(() => {
       setStep(next);
-      onStep(next);
       setLeaving(false);
     }, LEAVE_MS);
   };
@@ -88,6 +108,7 @@ export function Questions({
     // The last one hands over: its line is the goodbye of this part, and what
     // comes after is not this component's to show.
     void sayQuestion(QUESTIONS.length, answers);
+    clearProgress();
     onDone(answers);
   };
 
@@ -350,9 +371,9 @@ function Bars({ level, of, lit }: { level: number; of: number; lit: boolean }) {
             "w-[3px] rounded-full transition-colors duration-200",
             index < level
               ? lit
-                ? "bg-[#22a6d6]"
-                : "bg-foreground/55"
-              : "bg-foreground/15",
+                ? "bg-[#0f8fc4]"
+                : "bg-[#22a6d6]"
+              : "bg-[#22a6d6]/20",
           )}
         />
       ))}

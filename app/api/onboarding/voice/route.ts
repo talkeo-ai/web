@@ -19,13 +19,13 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const answers = cleanAnswers(body.answers);
-  const line =
-    typeof body.step === "number" ? lineFor(body.step, answers, body.again === true) : null;
+  const again = body.again === true;
+  const line = typeof body.step === "number" ? lineFor(body.step, answers, again) : null;
   if (line === null || typeof body.step !== "number") {
     return new Response(null, { status: 400 });
   }
 
-  if (personal(body.step, answers)) {
+  if (personal(body.step, answers, again)) {
     const spoken = await sayLine(line, "es", request.signal);
     return spoken ? heard(spoken.audio, spoken.sampleRate) : new Response(null, { status: 204 });
   }

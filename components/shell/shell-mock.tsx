@@ -97,10 +97,10 @@ export function ShellMock() {
               on the corner and turns about that point, and its height is how
               far out of the screen the light sits: about half of it is cut
               by the corner. Set by eye, not worked out (Joaquin, 2/dic). */}
-          <div className="pointer-events-none absolute top-full -left-1/4 aspect-[10/1] w-1/2 origin-top rotate-[40deg]">
+          <div className="pointer-events-none absolute top-full -left-[40%] aspect-[20/1] w-4/5 origin-top rotate-[40deg]">
             <QuestionsGlow shown={asking && mode === "voice"} />
           </div>
-          <div className="pointer-events-none absolute top-full -right-1/4 aspect-[10/1] w-1/2 origin-top -rotate-[40deg]">
+          <div className="pointer-events-none absolute top-full -right-[40%] aspect-[20/1] w-4/5 origin-top -rotate-[40deg]">
             <QuestionsGlow shown={asking && mode === "voice"} />
           </div>
           <div className="pointer-events-none absolute inset-0 animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_280ms_backwards] *:pointer-events-auto">

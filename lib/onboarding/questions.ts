@@ -246,10 +246,13 @@ function taken(question: Question, answers: Answers): string {
  * before, then the question itself, word for word as the title has it.
  * `step` one past the last is the line that hands over to the conversation.
  *
- * Only the line after the name carries anything of theirs. Every other one is
- * out of a short list that is the same for everybody, which is what lets
- * whoever serves them make each one once. `again` is somebody opening these
- * questions a second time: the greeting they already heard is not said twice.
+ * Their name is said twice, where it counts: right after they give it, and in
+ * the goodbye. Every other line is out of a short list that is the same for
+ * everybody, which is what lets whoever serves them make each one once.
+ *
+ * `again` is somebody coming back to these questions, by a reload or on
+ * another day: they are told this is where they were, not greeted from the
+ * top and not answered for something they said last time.
  */
 export function lineFor(step: number, answers: Answers, again = false): string | null {
   if (!Number.isInteger(step) || step < 0 || step > QUESTIONS.length) return null;
@@ -259,15 +262,22 @@ export function lineFor(step: number, answers: Answers, again = false): string |
       ? `¡Hola de nuevo! ${QUESTIONS[0]!.title}`
       : `¡Hola! Soy Talkeo. Para empezar, ${lower(QUESTIONS[0]!.title)}`;
   }
+  if (again && step < QUESTIONS.length) {
+    return `¡Hola de nuevo! Nos quedamos acá. ${QUESTIONS[step]!.title}`;
+  }
 
   const before = taken(QUESTIONS[step - 1]!, answers);
-  if (step === QUESTIONS.length) return `${before} ¡Listo! Ahora hablemos un rato.`;
+  if (step === QUESTIONS.length) {
+    const name = cleanName(answers.name);
+    return `${before} ¡Listo${name ? `, ${name}` : ""}! Ya sé por dónde empezar con vos. Ahora hablemos un rato.`;
+  }
   return `${before} ${QUESTIONS[step]!.title}`;
 }
 
 /** Whether a line was made for one person, and so is no use to the next. */
-export function personal(step: number, answers: Answers): boolean {
-  return step === 1 && cleanName(answers.name).length > 0;
+export function personal(step: number, answers: Answers, again = false): boolean {
+  if (cleanName(answers.name).length === 0) return false;
+  return step === QUESTIONS.length || (step === 1 && !again);
 }
 
 /** A title set inside a sentence: its opening mark stays, its capital goes. */
