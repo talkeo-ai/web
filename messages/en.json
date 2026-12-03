@@ -443,14 +443,6 @@
     "errorLogged": "Error logged",
     "errorAge": "\"I have 25 years\" → \"I am 25\""
   },
-  "home": {
-    "greeting": "Hi",
-    "today": {
-      "title": "Your class for today",
-      "body": "Not built yet.",
-      "start": "Start"
-    }
-  },
   "onboarding": {
     "name": {
       "question": "What's your name?",

@@ -56,14 +56,6 @@
     "errorLogged": "Erro registrado",
     "errorAge": "\"I have 25 years\" → \"I am 25\""
   },
-  "home": {
-    "greeting": "Oi",
-    "today": {
-      "title": "Sua aula de hoje",
-      "body": "Ainda não está pronta.",
-      "start": "Começar"
-    }
-  },
   "onboarding": {
     "name": {
       "question": "Como você se chama?",
