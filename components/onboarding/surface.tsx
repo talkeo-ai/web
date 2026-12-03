@@ -382,7 +382,7 @@ function ScopeSurface({
 
   const toggle = (area: string) => {
     const on = picked.includes(area);
-    playSound(on ? "deselect" : "select");
+    playSound(on ? "option.deselect" : "option.select");
     setTheirs(on ? picked.filter((a) => a !== area) : [...picked, area]);
   };
 
