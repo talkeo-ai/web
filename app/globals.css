@@ -737,18 +737,23 @@ body[data-scroll-locked] {
 ::view-transition-new(root) {
   animation: shell-fade-in 420ms var(--ease-standard) both;
 }
+/* The second control point sits a little past the target, so the orb lands
+   with a small settle instead of easing to a dead stop. */
 ::view-transition-group(.shell-orb) {
   animation-duration: 640ms;
-  animation-timing-function: cubic-bezier(0.2, 0.8, 0, 1);
+  animation-timing-function: cubic-bezier(0.2, 0.9, 0.1, 1.03);
   z-index: 3;
 }
 ::view-transition-group(.shell-panel) {
   animation: shell-panel-in 640ms cubic-bezier(0.2, 0.8, 0, 1) both;
   z-index: 1;
 }
+/* The panel fades in over the landing rather than covering it on the first
+   frame: on `/onboarding` it is the whole window, so an opaque panel cut the
+   landing off before it could leave. */
 ::view-transition-new(.shell-panel) {
   block-size: 100%;
-  animation: none;
+  animation: shell-fade-in 300ms var(--ease-standard) both;
 }
 ::view-transition-group(.shell-nav) {
   z-index: 2;
