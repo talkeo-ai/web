@@ -6,10 +6,16 @@ and the tables there decide which file that is.
 
 | File | Sound | Length |
 |---|---|---|
-| `select.wav` | a tap lands | 18 ms |
-| `deselect.wav` | a tap comes undone | 21 ms |
+| `select.wav` | an option is picked | 70 ms |
+| `snap.wav` | a box is ticked, where more than one can be | 70 ms |
+| `tick.wav` | a pick comes undone | 35 ms |
+| `press.wav` | the visitor goes back a question | 120 ms |
 | `start.wav` | the visitor starts | 1.0 s |
 | `next.wav` | a question is answered and the next one comes | 130 ms |
+
+`select`, `snap`, `tick` and `press` are not recordings: they are four recipes of the beUI
+sound kit (MIT, Copyright (c) 2026 Saurabh Chauhan, `starc007/ui-components`), rendered to a
+file through the kit's own engine and then given the edit below.
 
 ## One edit for all of them
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { hush, sayQuestion } from "@/lib/audio/say";
@@ -31,12 +31,9 @@ const LEAVE_MS = 170;
 
 export function Questions({
   active,
-  glow,
   onStep,
   onDone,
 }: {
-  /** What shows the voice, drawn behind the way on. */
-  glow: ReactNode;
   /** These are the screen right now. Off, nothing here speaks or takes focus. */
   active: boolean;
   /** Which question is on screen, so whoever shows progress can follow. */
@@ -85,6 +82,12 @@ export function Questions({
     onDone(answers);
   };
 
+  const back = () => {
+    if (leaving) return;
+    playSound("question.back");
+    goTo(step - 1);
+  };
+
   const pick = (option: Option) => {
     if (question.kind === "one") {
       playSound("option.select");
@@ -102,7 +105,7 @@ export function Questions({
     const answer = answers[question.id];
     const had = Array.isArray(answer) ? answer : [];
     const on = had.includes(option.id);
-    playSound(on ? "option.deselect" : "option.select");
+    playSound(on ? "option.uncheck" : "option.check");
     if (on) {
       setAnswers({ ...answers, [question.id]: had.filter((id) => id !== option.id) });
       return;
@@ -154,11 +157,7 @@ export function Questions({
         </div>
       </div>
 
-      <div className="relative mt-auto w-full max-w-[400px] pt-6 pb-6">
-        {/* Behind the way on, and cut by it: the voice shows as a glow that
-            rises from there, the same way it does behind the chat's field. */}
-        <div className="absolute inset-x-0 bottom-6 h-11">{glow}</div>
-        <div className="relative z-10 flex items-center">
+      <div className="mt-auto flex w-full max-w-[400px] items-center pt-6 pb-6">
         {/* The way back takes no room on the first question, where there is
             nowhere to go back to: its column opens from nothing, so the way
             on gives it the room instead of jumping aside. */}
@@ -170,19 +169,23 @@ export function Questions({
           )}
         >
           <div className="min-w-0 overflow-hidden pr-2">
-            <Button type="button" variant="ghost" onClick={() => goTo(step - 1)}>
+            <Button type="button" variant="ghost" onClick={back}>
               Atrás
             </Button>
           </div>
         </div>
-        <Button
-          type="button"
-          onClick={next}
-          disabled={!ready}
-          className="flex-1"
-        >
-          Continuar
-        </Button>
+        {/* The way on is see-through while it waits for an answer, and the
+            voice's glow rises behind it: backed by the page, what shows
+            through it is the page and never the glow. */}
+        <div className="bg-background flex flex-1 rounded-2xl">
+          <Button
+            type="button"
+            onClick={next}
+            disabled={!ready}
+            className="flex-1"
+          >
+            Continuar
+          </Button>
         </div>
       </div>
     </div>

@@ -90,6 +90,13 @@ export function ShellMock() {
               animation (its filter, its translate) is left on the element
               once it has arrived. The wrapper is the panel's own box, so
               what is placed against the panel inside it stays where it was. */}
+          {/* The voice shows at the foot of the screen, behind everything else
+              on it. The glow keeps its lowest 24px for a field to cut, and
+              here there is no field, so its anchor sits that far below the
+              edge and the edge is what cuts it. */}
+          <div className="pointer-events-none absolute inset-x-0 -bottom-6 mx-auto h-0 max-w-[720px]">
+            <QuestionsGlow shown={asking && mode === "voice"} />
+          </div>
           <div className="pointer-events-none absolute inset-0 animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_280ms_backwards] *:pointer-events-auto">
             {/* It never opens on zero: the first question already counts as
                 being on the way, and every answer moves it. */}
@@ -167,7 +174,6 @@ export function ShellMock() {
           >
             <Questions
               active={asking && mode === "voice"}
-              glow={<QuestionsGlow shown={asking && mode === "voice"} />}
               onStep={setStep}
               onDone={() => {
                 setStage("call");
