@@ -732,20 +732,20 @@ body[data-scroll-locked] {
    viewport and settles into its rounded box, which is what uncovers the dark
    margin and the sidebar instead of having them pop in. */
 ::view-transition-old(root) {
-  animation: shell-fade-out 260ms var(--ease-standard) both;
+  animation: shell-fade-out 180ms var(--ease-standard) both;
 }
 ::view-transition-new(root) {
-  animation: shell-fade-in 420ms var(--ease-standard) both;
+  animation: shell-fade-in 280ms var(--ease-standard) both;
 }
 /* The second control point sits a little past the target, so the orb lands
    with a small settle instead of easing to a dead stop. */
 ::view-transition-group(.shell-orb) {
-  animation-duration: 640ms;
+  animation-duration: 460ms;
   animation-timing-function: cubic-bezier(0.2, 0.9, 0.1, 1.03);
   z-index: 3;
 }
 ::view-transition-group(.shell-panel) {
-  animation: shell-panel-in 640ms cubic-bezier(0.2, 0.8, 0, 1) both;
+  animation: shell-panel-in 460ms cubic-bezier(0.2, 0.8, 0, 1) both;
   z-index: 1;
 }
 /* The panel fades in over the landing rather than covering it on the first
@@ -753,13 +753,13 @@ body[data-scroll-locked] {
    landing off before it could leave. */
 ::view-transition-new(.shell-panel) {
   block-size: 100%;
-  animation: shell-fade-in 300ms var(--ease-standard) both;
+  animation: shell-fade-in 200ms var(--ease-standard) both;
 }
 ::view-transition-group(.shell-nav) {
   z-index: 2;
 }
 ::view-transition-new(.shell-nav) {
-  animation: shell-nav-in 520ms cubic-bezier(0.2, 0.8, 0, 1) 120ms both;
+  animation: shell-nav-in 380ms cubic-bezier(0.2, 0.8, 0, 1) 80ms both;
 }
 @keyframes shell-panel-in {
   from {

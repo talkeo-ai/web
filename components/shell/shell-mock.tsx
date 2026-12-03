@@ -253,13 +253,13 @@ export function ShellMock() {
             )}
           >
           {/* The screen is set after the orb, not before it: the orb takes
-              640ms from the landing, and each piece comes into focus behind
+              460ms from the landing, and each piece comes into focus behind
               it, the line under the orb first, then the top row, then the
               call's controls. `backwards` and not `both`, so nothing of the
               animation (its filter, its translate) is left on the element
               once it has arrived. The wrapper is the panel's own box, so
               what is placed against the panel inside it stays where it was. */}
-          <div className="pointer-events-none absolute inset-0 animate-[shell-arrive_520ms_cubic-bezier(0.2,0.8,0,1)_480ms_backwards] *:pointer-events-auto">
+          <div className="pointer-events-none absolute inset-0 animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_280ms_backwards] *:pointer-events-auto">
             <Progress done={2} of={5} />
             <ModeSwitch mode={mode} onChange={changeMode} />
           </div>
@@ -289,13 +289,13 @@ export function ShellMock() {
             </div>
           </ViewTransition>
 
-          <div className="animate-[shell-arrive_520ms_cubic-bezier(0.2,0.8,0,1)_380ms_backwards]">
+          <div className="animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_220ms_backwards]">
             <Status key={call} />
           </div>
 
           {/* The call's two controls, at the foot of the panel. Round, 48px,
               with the same soft drop the reference uses. */}
-          <div className="mt-auto flex animate-[shell-arrive_520ms_cubic-bezier(0.2,0.8,0,1)_580ms_backwards] items-center gap-11 pb-6">
+          <div className="mt-auto flex animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_340ms_backwards] items-center gap-11 pb-6">
             <button
               type="button"
               aria-label={muted ? "Activar micrófono" : "Silenciar micrófono"}
