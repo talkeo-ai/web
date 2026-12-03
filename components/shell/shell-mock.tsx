@@ -110,6 +110,10 @@ export function ShellMock() {
   // Trying three settings icons side by side: a click on the row cycles them.
   const [gear, setGear] = useState(0);
   const Gear = GEARS[gear % GEARS.length];
+  // For now `/onboarding` shows the white screen alone, edge to edge: no
+  // sidebar and no dark frame around it (Joaquin, 2/dec). The sidebar stays
+  // mounted, so bringing it back is this one line.
+  const bare = view === "home";
 
   return (
     <div
@@ -119,10 +123,11 @@ export function ShellMock() {
       <ViewTransition enter="shell-nav" default="none">
         <nav
           data-open={open}
+          inert={bare}
           className={cn(
-            "relative flex shrink-0 flex-col overflow-hidden pt-4 transition-[width] duration-250",
+            "relative flex shrink-0 flex-col overflow-hidden pt-4 transition-[width,opacity] duration-250",
             EASE,
-            open ? "w-[220px]" : "w-[60px]",
+            bare ? "w-0 opacity-0" : open ? "w-[220px]" : "w-[60px]",
           )}
         >
           {/* Nothing in this row changes place or swaps: the logo and both
@@ -232,7 +237,13 @@ export function ShellMock() {
       </ViewTransition>
 
       <ViewTransition enter="shell-panel" default="none">
-        <main className="bg-background relative m-1 ml-0 min-w-0 flex-1 overflow-hidden rounded-2xl">
+        <main
+          className={cn(
+            "bg-background relative min-w-0 flex-1 overflow-hidden transition-[margin,border-radius] duration-250",
+            EASE,
+            bare ? "m-0 rounded-none" : "m-1 ml-0 rounded-2xl",
+          )}
+        >
           <div
             inert={view !== "home"}
             className={cn(
