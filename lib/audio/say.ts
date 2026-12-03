@@ -17,6 +17,27 @@ import { voice } from "./voice";
 let current: AbortController | null = null;
 let count = 0;
 
+const GREETED_STORAGE_KEY = "talkeo:onboarding-greeted";
+let before: boolean | null = null;
+
+/**
+ * Whether this browser opened these questions before this page load, so the
+ * greeting it already heard is not said again. Read once per load and marked
+ * in the same breath: asking twice in one load must give the same answer,
+ * which a development double-mount would otherwise get wrong.
+ */
+function cameBefore(): boolean {
+  if (before === null) {
+    try {
+      before = localStorage.getItem(GREETED_STORAGE_KEY) === "1";
+      localStorage.setItem(GREETED_STORAGE_KEY, "1");
+    } catch {
+      before = false;
+    }
+  }
+  return before;
+}
+
 export async function sayQuestion(step: number, answers: Answers): Promise<void> {
   hush();
   if (soundsMuted()) return;
@@ -30,7 +51,7 @@ export async function sayQuestion(step: number, answers: Answers): Promise<void>
     const response = await fetch("/api/onboarding/voice", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ step, answers }),
+      body: JSON.stringify({ step, answers, again: step === 0 && cameBefore() }),
       signal: mine.signal,
     });
     if (response.status !== 200 || !response.body) return;

@@ -91,10 +91,11 @@ export function ShellMock() {
               once it has arrived. The wrapper is the panel's own box, so
               what is placed against the panel inside it stays where it was. */}
           {/* The voice shows at the foot of the screen, behind everything else
-              on it. The glow keeps its lowest 24px for a field to cut, and
-              here there is no field, so its anchor sits that far below the
-              edge and the edge is what cuts it. */}
-          <div className="pointer-events-none absolute inset-x-0 -bottom-6 mx-auto h-0 max-w-[720px]">
+              on it, as wide as the panel and more. Its anchor hangs under the
+              edge, a sixteenth of the panel's width down, which puts the
+              middle of the row of light below the edge at any width: what is
+              seen is its upper half, cut by the screen itself. */}
+          <div className="pointer-events-none absolute inset-x-0 top-full aspect-[16/1]">
             <QuestionsGlow shown={asking && mode === "voice"} />
           </div>
           <div className="pointer-events-none absolute inset-0 animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_280ms_backwards] *:pointer-events-auto">

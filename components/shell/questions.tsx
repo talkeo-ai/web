@@ -17,6 +17,8 @@ import {
 import { playSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
+import { ArrowRightIcon } from "./icons/generated/arrow-right-icon";
+
 /**
  * The tapped questions under the orb: one on screen at a time, its title, its
  * options in a narrow column and the way on at the foot. The orb above is who
@@ -52,8 +54,14 @@ export function Questions({
   useEffect(() => {
     latest.current = answers;
   }, [answers]);
+  // Each question is said the first time it comes. Going back, or forward
+  // again over ground already covered, is done in silence: hearing the same
+  // line twice is the voice not noticing what they did.
+  const said = useRef(new Set<number>());
   useEffect(() => {
     if (!active) return;
+    if (said.current.has(step)) return hush();
+    said.current.add(step);
     void sayQuestion(step, latest.current);
   }, [active, step]);
 
@@ -169,9 +177,19 @@ export function Questions({
           )}
         >
           <div className="min-w-0 overflow-hidden pr-2">
-            <Button type="button" variant="ghost" onClick={back}>
-              Atrás
-            </Button>
+            {/* A square of the way on's own height and corner, in the grey of
+                the other secondary controls: an arrow says "back" in less
+                room than the word, and the pair reads as one row. */}
+            <button
+              type="button"
+              aria-label="Atrás"
+              onClick={back}
+              className="bg-background text-foreground flex size-11 cursor-pointer items-center justify-center rounded-2xl outline-none transition-[scale] duration-200 focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)] active:scale-95"
+            >
+              <span className="flex size-full items-center justify-center rounded-2xl bg-black/[0.05] transition-colors duration-200 hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12]">
+                <ArrowRightIcon className="rotate-180" />
+              </span>
+            </button>
           </div>
         </div>
         {/* The way on is see-through while it waits for an answer, and the

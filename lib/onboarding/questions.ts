@@ -40,48 +40,48 @@ export type Question = {
 export type Answers = Partial<Record<QuestionId, string | string[]>>;
 
 export const QUESTIONS: readonly Question[] = [
-  { id: "name", title: "¿Cómo te llamo?", kind: "text", said: "Un gusto." },
+  { id: "name", title: "¿Cuál es tu nombre?", kind: "text", said: "Mucho gusto." },
   {
     id: "purpose",
-    title: "¿Para qué querés el inglés?",
+    title: "¿Para qué querés aprender inglés?",
     kind: "one",
     said: "Dale, lo vamos viendo.",
   },
   {
     id: "where",
-    title: "¿Dónde lo vas a usar primero?",
+    title: "¿Dónde vas a usar el inglés?",
     kind: "many",
-    said: "Perfecto, arrancamos por ahí.",
+    said: "Perfecto, empezamos por ahí.",
   },
   {
     id: "self",
-    title: "¿Cómo te ves hoy?",
+    title: "¿Cuánto inglés sabés hoy?",
     kind: "one",
     said: "Anotado. Después lo comparamos con lo que yo vea.",
   },
   {
     id: "hard",
-    title: "¿Qué es lo que más te cuesta?",
+    title: "¿Qué te cuesta más?",
     kind: "many",
-    said: "Eso se trabaja, y se nota rápido.",
+    said: "Eso se practica, y se nota rápido.",
   },
   {
     id: "tried",
-    title: "¿Qué probaste antes?",
+    title: "¿Cómo estudiaste inglés antes?",
     kind: "many",
-    said: "Bien, así no te propongo lo mismo.",
+    said: "Bien, así no te doy lo mismo.",
   },
   {
     id: "explain",
-    title: "¿Te explico en español o en inglés?",
+    title: "¿En qué idioma te explico?",
     kind: "one",
     said: "Hecho.",
   },
 ];
 
 const PURPOSE: readonly Option[] = [
-  { id: "work", label: "Para el trabajo", said: "Buenísimo, eso se entrena." },
-  { id: "study", label: "Para estudiar", said: "Bien, vamos a que te rinda." },
+  { id: "work", label: "Para el trabajo", said: "Buenísimo, eso se practica." },
+  { id: "study", label: "Para estudiar", said: "Bien, te va a servir mucho." },
   { id: "travel", label: "Para viajar", said: "Qué lindo plan." },
   { id: "move", label: "Para vivir afuera", said: "Un paso grande. Vamos." },
   { id: "people", label: "Para hablar con gente", said: "Me gusta." },
@@ -144,18 +144,18 @@ const WHERE: Record<string, readonly Option[]> = {
 };
 
 const SELF: readonly Option[] = [
-  { id: "starting", label: "Estoy empezando" },
-  { id: "words", label: "Sé palabras y frases sueltas" },
-  { id: "simple", label: "Puedo tener conversaciones simples" },
+  { id: "starting", label: "Recién empiezo" },
+  { id: "words", label: "Sé algunas palabras y frases" },
+  { id: "simple", label: "Puedo tener charlas simples" },
   { id: "topics", label: "Puedo hablar de varios temas" },
-  { id: "detail", label: "Puedo hablar de casi todo con detalle" },
+  { id: "detail", label: "Puedo hablar de casi todo" },
 ];
 
 const HARD: readonly Option[] = [
   { id: "listening", label: "Entender cuando hablan" },
-  { id: "words", label: "Encontrar las palabras" },
+  { id: "words", label: "Que me salgan las palabras" },
   { id: "speaking", label: "Animarme a hablar" },
-  { id: "pronunciation", label: "La pronunciación" },
+  { id: "pronunciation", label: "Pronunciar bien" },
   { id: "grammar", label: "La gramática" },
   { id: "writing", label: "Escribir" },
   { id: "all", label: "Todo un poco", alone: true },
@@ -163,22 +163,22 @@ const HARD: readonly Option[] = [
 
 const TRIED: readonly Option[] = [
   { id: "apps", label: "Apps" },
-  { id: "school", label: "Clases o academia" },
+  { id: "school", label: "Clases" },
   { id: "tutor", label: "Profesor particular" },
   { id: "media", label: "Series, música o videos" },
   { id: "alone", label: "Por mi cuenta" },
   {
     id: "nothing",
-    label: "Nada todavía",
+    label: "Nunca estudié",
     alone: true,
-    said: "Mejor, arrancamos de cero y sin vicios.",
+    said: "Mejor, empezamos de cero.",
   },
 ];
 
 const EXPLAIN: readonly Option[] = [
   { id: "es", label: "En español" },
   { id: "en", label: "En inglés" },
-  { id: "auto", label: "Decidí vos" },
+  { id: "auto", label: "Elegí vos" },
 ];
 
 export function optionsOf(id: QuestionId, answers: Answers): readonly Option[] {
@@ -230,7 +230,7 @@ function taken(question: Question, answers: Answers): string {
   const answer = answers[question.id];
   if (question.kind === "text") {
     const name = cleanName(answer);
-    return name ? `Un gusto, ${name}.` : question.said;
+    return name ? `Mucho gusto, ${name}.` : question.said;
   }
   // A line of its own only when there is exactly one pick to speak to.
   const picked = Array.isArray(answer) ? answer : answer ? [answer] : [];
@@ -245,18 +245,29 @@ function taken(question: Question, answers: Answers): string {
  * What the voice says as a question comes on screen: how it took the answer
  * before, then the question itself, word for word as the title has it.
  * `step` one past the last is the line that hands over to the conversation.
+ *
+ * Only the line after the name carries anything of theirs. Every other one is
+ * out of a short list that is the same for everybody, which is what lets
+ * whoever serves them make each one once. `again` is somebody opening these
+ * questions a second time: the greeting they already heard is not said twice.
  */
-export function lineFor(step: number, answers: Answers): string | null {
+export function lineFor(step: number, answers: Answers, again = false): string | null {
   if (!Number.isInteger(step) || step < 0 || step > QUESTIONS.length) return null;
 
-  if (step === 0) return `¡Hola! Soy Talkeo. Antes de empezar, ${lower(QUESTIONS[0]!.title)}`;
+  if (step === 0) {
+    return again
+      ? `¡Hola de nuevo! ${QUESTIONS[0]!.title}`
+      : `¡Hola! Soy Talkeo. Para empezar, ${lower(QUESTIONS[0]!.title)}`;
+  }
 
   const before = taken(QUESTIONS[step - 1]!, answers);
-  if (step === QUESTIONS.length) {
-    const name = cleanName(answers.name);
-    return `${before} Listo${name ? `, ${name}` : ""}. Ahora contame vos.`;
-  }
+  if (step === QUESTIONS.length) return `${before} ¡Listo! Ahora hablemos un rato.`;
   return `${before} ${QUESTIONS[step]!.title}`;
+}
+
+/** Whether a line was made for one person, and so is no use to the next. */
+export function personal(step: number, answers: Answers): boolean {
+  return step === 1 && cleanName(answers.name).length > 0;
 }
 
 /** A title set inside a sentence: its opening mark stays, its capital goes. */

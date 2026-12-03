@@ -7,6 +7,7 @@ import {
   cleanName,
   lineFor,
   optionsOf,
+  personal,
 } from "./questions";
 
 describe("the onboarding's tapped questions", () => {
@@ -14,13 +15,31 @@ describe("the onboarding's tapped questions", () => {
     for (let step = 1; step < QUESTIONS.length; step += 1) {
       expect(lineFor(step, {})).toContain(QUESTIONS[step]!.title);
     }
-    expect(lineFor(0, {})).toBe("¡Hola! Soy Talkeo. Antes de empezar, ¿cómo te llamo?");
+    expect(lineFor(0, {})).toBe("¡Hola! Soy Talkeo. Para empezar, ¿cuál es tu nombre?");
+  });
+
+  it("does not greet twice somebody who opens the questions again", () => {
+    expect(lineFor(0, {}, true)).toBe("¡Hola de nuevo! ¿Cuál es tu nombre?");
+    expect(lineFor(2, { purpose: "work" }, true)).toBe(lineFor(2, { purpose: "work" }));
+  });
+
+  it("makes for one person only the line that says their name", () => {
+    const answers = { name: "Caro", purpose: "work", explain: "es" };
+
+    expect(personal(1, answers)).toBe(true);
+    for (const step of [0, 2, 3, QUESTIONS.length]) {
+      expect(personal(step, answers)).toBe(false);
+      expect(lineFor(step, answers)).not.toContain("Caro");
+    }
+    expect(personal(1, {})).toBe(false);
   });
 
   it("takes the answer before, on the way to the next question", () => {
-    expect(lineFor(1, { name: "Caro" })).toBe("Un gusto, Caro. ¿Para qué querés el inglés?");
+    expect(lineFor(1, { name: "Caro" })).toBe(
+      "Mucho gusto, Caro. ¿Para qué querés aprender inglés?",
+    );
     expect(lineFor(2, { purpose: "work" })).toBe(
-      "Buenísimo, eso se entrena. ¿Dónde lo vas a usar primero?",
+      "Buenísimo, eso se practica. ¿Dónde vas a usar el inglés?",
     );
   });
 
@@ -28,15 +47,14 @@ describe("the onboarding's tapped questions", () => {
     const one = lineFor(6, { tried: ["nothing"] });
     const several = lineFor(6, { tried: ["apps", "tutor"] });
 
-    expect(one).toContain("arrancamos de cero");
+    expect(one).toContain("empezamos de cero");
     expect(several).toBe(`${QUESTIONS[5]!.said} ${QUESTIONS[6]!.title}`);
   });
 
   it("hands over to the conversation after the last one", () => {
     expect(lineFor(QUESTIONS.length, { name: "Caro", explain: "es" })).toBe(
-      "Hecho. Listo, Caro. Ahora contame vos.",
+      "Hecho. ¡Listo! Ahora hablemos un rato.",
     );
-    expect(lineFor(QUESTIONS.length, {})).toBe("Hecho. Listo. Ahora contame vos.");
   });
 
   it("has no line for a step that is not one", () => {
