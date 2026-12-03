@@ -68,7 +68,7 @@ describe("the interface's sounds", () => {
 
     expect(FakeAudio.created.map((audio) => audio.src)).toEqual([
       "/sounds/select.wav",
-      "/sounds/deselect.wav",
+      "/sounds/tick.wav",
       "/sounds/start.wav",
     ]);
   });
@@ -106,7 +106,7 @@ describe("the interface's sounds", () => {
 
     preloadSounds();
 
-    expect(FakeAudio.created).toHaveLength(3);
+    expect(FakeAudio.created).toHaveLength(6);
     expect(FakeAudio.created.every((audio) => audio.loads === 1)).toBe(true);
   });
 

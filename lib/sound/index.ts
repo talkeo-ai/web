@@ -19,14 +19,21 @@
 
 const SOUNDS = {
   select: "/sounds/select.wav",
-  deselect: "/sounds/deselect.wav",
+  snap: "/sounds/snap.wav",
+  tick: "/sounds/tick.wav",
+  press: "/sounds/press.wav",
   start: "/sounds/start.wav",
+  next: "/sounds/next.wav",
 } as const;
 
 const EVENTS = {
   "option.select": "select",
-  "option.deselect": "deselect",
+  "option.deselect": "tick",
+  "option.check": "snap",
+  "option.uncheck": "tick",
   "onboarding.start": "start",
+  "question.next": "next",
+  "question.back": "press",
 } as const satisfies Record<string, keyof typeof SOUNDS>;
 
 export type SoundEvent = keyof typeof EVENTS;
