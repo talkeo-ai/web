@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { hush, sayQuestion } from "@/lib/audio/say";
@@ -31,9 +31,12 @@ const LEAVE_MS = 170;
 
 export function Questions({
   active,
+  glow,
   onStep,
   onDone,
 }: {
+  /** What shows the voice, drawn behind the way on. */
+  glow: ReactNode;
   /** These are the screen right now. Off, nothing here speaks or takes focus. */
   active: boolean;
   /** Which question is on screen, so whoever shows progress can follow. */
@@ -151,7 +154,11 @@ export function Questions({
         </div>
       </div>
 
-      <div className="mt-auto flex w-full max-w-[400px] items-center pt-6 pb-6">
+      <div className="relative mt-auto w-full max-w-[400px] pt-6 pb-6">
+        {/* Behind the way on, and cut by it: the voice shows as a glow that
+            rises from there, the same way it does behind the chat's field. */}
+        <div className="absolute inset-x-0 bottom-6 h-11">{glow}</div>
+        <div className="relative z-10 flex items-center">
         {/* The way back takes no room on the first question, where there is
             nowhere to go back to: its column opens from nothing, so the way
             on gives it the room instead of jumping aside. */}
@@ -176,6 +183,7 @@ export function Questions({
         >
           Continuar
         </Button>
+        </div>
       </div>
     </div>
   );

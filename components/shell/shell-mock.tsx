@@ -138,7 +138,6 @@ export function ShellMock() {
           {/* Lower on a tall window and higher on a short one, so the longest
               question still fits under it without the panel scrolling. */}
           <div className="relative mt-[clamp(40px,14dvh,128px)] shrink-0">
-            <VoiceHalo />
             <ViewTransition name="talkeo-orb" share="shell-orb" default="none">
               <div className="bg-surface-secondary border-border shadow-raised relative size-14 overflow-hidden rounded-full border">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -168,6 +167,7 @@ export function ShellMock() {
           >
             <Questions
               active={asking && mode === "voice"}
+              glow={<QuestionsGlow shown={asking && mode === "voice"} />}
               onStep={setStep}
               onDone={() => {
                 setStage("call");
@@ -910,48 +910,41 @@ function SoundToggle() {
 }
 
 /**
- * The orb's own breath while Talkeo speaks: a soft ring behind it that swells
- * with the voice. Written straight to the element each frame, never through
- * state, so a sentence does not re-render the screen sixty times a second.
+ * Talkeo's voice at the foot of the questions: the same glow the call has in
+ * chat, rising from behind the way on. It follows the voice and nothing else,
+ * so with nothing being said there is nothing to see.
  */
-function VoiceHalo() {
-  const ring = useRef<HTMLSpanElement>(null);
-
+function QuestionsGlow({ shown }: { shown: boolean }) {
+  const dark = useSyncExternalStore(
+    watchTheme,
+    () => document.documentElement.classList.contains("dark"),
+    () => false,
+  );
+  // The glow draws a stand-in movement when it is told somebody is talking
+  // and has no meter to read. Here that would be a voice nobody hears, so it
+  // waits for the meter, which exists from the first gesture on.
+  const [heard, setHeard] = useState(false);
   useEffect(() => {
-    let frame = 0;
-    let level = 0;
-    let samples = new Uint8Array(0);
-    const draw = () => {
-      frame = requestAnimationFrame(draw);
-      const meter = voice().meter();
-      let loud = 0;
-      if (meter) {
-        if (samples.length !== meter.fftSize) samples = new Uint8Array(meter.fftSize);
-        meter.getByteTimeDomainData(samples);
-        let sum = 0;
-        for (const sample of samples) sum += ((sample - 128) / 128) ** 2;
-        loud = Math.min(1, Math.sqrt(sum / samples.length) * 4);
-      }
-      // Up fast and down slow: a syllable lifts it and lets it down.
-      level += (loud - level) * (loud > level ? 0.35 : 0.08);
-      const element = ring.current;
-      if (!element) return;
-      element.style.opacity = String(Math.min(1, level * 1.6));
-      element.style.scale = String(1 + level * 0.5);
-    };
-    frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
-  }, []);
+    if (heard) return;
+    const look = setInterval(() => {
+      if (voice().meter()) setHeard(true);
+    }, 250);
+    return () => clearInterval(look);
+  }, [heard]);
 
   return (
-    <span
-      ref={ring}
-      aria-hidden
-      style={{ opacity: 0 }}
-      className="absolute -inset-2 rounded-full bg-[#22a6d6]/25 blur-[6px]"
+    <VoiceGlow
+      shown={shown && heard}
+      talking
+      talkingAloud
+      micMeter={null}
+      talkeoMeter={talkeoVoice}
+      talkeoColor={dark ? undefined : GLOW_ON_WHITE}
     />
   );
 }
+
+const talkeoVoice = () => voice().meter();
 
 /** Placeholder steps; the second is the one in progress. */
 const STEPS = [
