@@ -1,0 +1,299 @@
+/**
+ * The tapped questions that open the onboarding, before the conversation.
+ *
+ * One table for the screen and for the voice, so what is heard is always the
+ * question that is on screen: a question's `title` is what the screen shows
+ * and what the voice asks, and an option's `said` is how the voice takes that
+ * answer on the way to the next question.
+ *
+ * Placeholder copy in Spanish, like the rest of this screen. It moves to
+ * `messages/` when the wording is settled.
+ */
+
+export type QuestionId =
+  | "name"
+  | "purpose"
+  | "where"
+  | "self"
+  | "hard"
+  | "tried"
+  | "explain";
+
+export type Option = {
+  id: string;
+  label: string;
+  /** How the voice takes this answer. Falls back to the question's own. */
+  said?: string;
+  /** Chosen alone: picking it clears the rest, and picking another clears it. */
+  alone?: boolean;
+};
+
+export type Question = {
+  id: QuestionId;
+  title: string;
+  /** `text` is typed, `one` is a single pick, `many` is any number. */
+  kind: "text" | "one" | "many";
+  /** How the voice takes any answer to this, when the option has no line. */
+  said: string;
+};
+
+export type Answers = Partial<Record<QuestionId, string | string[]>>;
+
+export const QUESTIONS: readonly Question[] = [
+  { id: "name", title: "¿Cómo te llamo?", kind: "text", said: "Un gusto." },
+  {
+    id: "purpose",
+    title: "¿Para qué querés el inglés?",
+    kind: "one",
+    said: "Dale, lo vamos viendo.",
+  },
+  {
+    id: "where",
+    title: "¿Dónde lo vas a usar primero?",
+    kind: "many",
+    said: "Perfecto, arrancamos por ahí.",
+  },
+  {
+    id: "self",
+    title: "¿Cómo te ves hoy?",
+    kind: "one",
+    said: "Anotado. Después lo comparamos con lo que yo vea.",
+  },
+  {
+    id: "hard",
+    title: "¿Qué es lo que más te cuesta?",
+    kind: "many",
+    said: "Eso se trabaja, y se nota rápido.",
+  },
+  {
+    id: "tried",
+    title: "¿Qué probaste antes?",
+    kind: "many",
+    said: "Bien, así no te propongo lo mismo.",
+  },
+  {
+    id: "explain",
+    title: "¿Te explico en español o en inglés?",
+    kind: "one",
+    said: "Hecho.",
+  },
+];
+
+const PURPOSE: readonly Option[] = [
+  { id: "work", label: "Para el trabajo", said: "Buenísimo, eso se entrena." },
+  { id: "study", label: "Para estudiar", said: "Bien, vamos a que te rinda." },
+  { id: "travel", label: "Para viajar", said: "Qué lindo plan." },
+  { id: "move", label: "Para vivir afuera", said: "Un paso grande. Vamos." },
+  { id: "people", label: "Para hablar con gente", said: "Me gusta." },
+  { id: "fun", label: "Porque me gusta", said: "La mejor razón que hay." },
+  { id: "other", label: "Otra cosa" },
+];
+
+/** Where it gets used first depends on what it is for. */
+const WHERE: Record<string, readonly Option[]> = {
+  work: [
+    { id: "meetings", label: "Reuniones" },
+    { id: "interviews", label: "Entrevistas de trabajo" },
+    { id: "writing", label: "Mails y mensajes" },
+    { id: "presenting", label: "Presentaciones" },
+    { id: "clients", label: "Con clientes" },
+    { id: "reading", label: "Leer documentación" },
+  ],
+  study: [
+    { id: "classes", label: "Clases en inglés" },
+    { id: "reading", label: "Leer papers y libros" },
+    { id: "exam", label: "Un examen" },
+    { id: "exchange", label: "Una beca o un intercambio" },
+    { id: "writing", label: "Escribir trabajos" },
+  ],
+  travel: [
+    { id: "airport", label: "Aeropuerto y hotel" },
+    { id: "food", label: "Restaurantes" },
+    { id: "directions", label: "Pedir indicaciones" },
+    { id: "people", label: "Conocer gente" },
+    { id: "trouble", label: "Resolver un problema" },
+  ],
+  move: [
+    { id: "paperwork", label: "Trámites" },
+    { id: "job", label: "El trabajo" },
+    { id: "daily", label: "El día a día" },
+    { id: "friends", label: "Hacer amigos" },
+    { id: "doctor", label: "El médico" },
+  ],
+  people: [
+    { id: "friends", label: "Con amigos" },
+    { id: "family", label: "Con mi pareja o mi familia" },
+    { id: "games", label: "Jugando online" },
+    { id: "social", label: "En redes" },
+    { id: "new", label: "Conociendo gente nueva" },
+  ],
+  fun: [
+    { id: "shows", label: "Series y películas" },
+    { id: "music", label: "Música" },
+    { id: "books", label: "Libros" },
+    { id: "games", label: "Videojuegos" },
+    { id: "videos", label: "Videos y podcasts" },
+  ],
+  other: [
+    { id: "work", label: "En el trabajo" },
+    { id: "trips", label: "En viajes" },
+    { id: "people", label: "Con gente" },
+    { id: "media", label: "Con series y música" },
+    { id: "unsure", label: "Todavía no sé", alone: true },
+  ],
+};
+
+const SELF: readonly Option[] = [
+  { id: "starting", label: "Estoy empezando" },
+  { id: "words", label: "Sé palabras y frases sueltas" },
+  { id: "simple", label: "Puedo tener conversaciones simples" },
+  { id: "topics", label: "Puedo hablar de varios temas" },
+  { id: "detail", label: "Puedo hablar de casi todo con detalle" },
+];
+
+const HARD: readonly Option[] = [
+  { id: "listening", label: "Entender cuando hablan" },
+  { id: "words", label: "Encontrar las palabras" },
+  { id: "speaking", label: "Animarme a hablar" },
+  { id: "pronunciation", label: "La pronunciación" },
+  { id: "grammar", label: "La gramática" },
+  { id: "writing", label: "Escribir" },
+  { id: "all", label: "Todo un poco", alone: true },
+];
+
+const TRIED: readonly Option[] = [
+  { id: "apps", label: "Apps" },
+  { id: "school", label: "Clases o academia" },
+  { id: "tutor", label: "Profesor particular" },
+  { id: "media", label: "Series, música o videos" },
+  { id: "alone", label: "Por mi cuenta" },
+  {
+    id: "nothing",
+    label: "Nada todavía",
+    alone: true,
+    said: "Mejor, arrancamos de cero y sin vicios.",
+  },
+];
+
+const EXPLAIN: readonly Option[] = [
+  { id: "es", label: "En español" },
+  { id: "en", label: "En inglés" },
+  { id: "auto", label: "Decidí vos" },
+];
+
+export function optionsOf(id: QuestionId, answers: Answers): readonly Option[] {
+  switch (id) {
+    case "purpose":
+      return PURPOSE;
+    case "where": {
+      const purpose = answers.purpose;
+      return WHERE[typeof purpose === "string" ? purpose : "other"] ?? WHERE.other!;
+    }
+    case "self":
+      return SELF;
+    case "hard":
+      return HARD;
+    case "tried":
+      return TRIED;
+    case "explain":
+      return EXPLAIN;
+    case "name":
+      return [];
+  }
+}
+
+const NAME_MAX = 24;
+
+/**
+ * Their name as it may be said and shown: letters, spaces, hyphens and
+ * apostrophes, one line, short. It is the one free text in these questions
+ * and it goes to a synthesizer, so what it can carry is decided here.
+ */
+export function cleanName(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/[^\p{L}\p{M}' -]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, NAME_MAX);
+}
+
+export function answered(question: Question, answers: Answers): boolean {
+  const answer = answers[question.id];
+  if (question.kind === "text") return cleanName(answer).length > 0;
+  if (question.kind === "one") return typeof answer === "string";
+  return Array.isArray(answer) && answer.length > 0;
+}
+
+/** How the voice takes the answer to a question, on the way to the next. */
+function taken(question: Question, answers: Answers): string {
+  const answer = answers[question.id];
+  if (question.kind === "text") {
+    const name = cleanName(answer);
+    return name ? `Un gusto, ${name}.` : question.said;
+  }
+  // A line of its own only when there is exactly one pick to speak to.
+  const picked = Array.isArray(answer) ? answer : answer ? [answer] : [];
+  if (picked.length !== 1) return question.said;
+  const option = optionsOf(question.id, answers).find(
+    (candidate) => candidate.id === picked[0],
+  );
+  return option?.said ?? question.said;
+}
+
+/**
+ * What the voice says as a question comes on screen: how it took the answer
+ * before, then the question itself, word for word as the title has it.
+ * `step` one past the last is the line that hands over to the conversation.
+ */
+export function lineFor(step: number, answers: Answers): string | null {
+  if (!Number.isInteger(step) || step < 0 || step > QUESTIONS.length) return null;
+
+  if (step === 0) return `¡Hola! Soy Talkeo. Antes de empezar, ${lower(QUESTIONS[0]!.title)}`;
+
+  const before = taken(QUESTIONS[step - 1]!, answers);
+  if (step === QUESTIONS.length) {
+    const name = cleanName(answers.name);
+    return `${before} Listo${name ? `, ${name}` : ""}. Ahora contame vos.`;
+  }
+  return `${before} ${QUESTIONS[step]!.title}`;
+}
+
+/** A title set inside a sentence: its opening mark stays, its capital goes. */
+function lower(title: string): string {
+  return title.replace(/^(¿?)(\p{Lu})/u, (_, mark: string, letter: string) =>
+    mark + letter.toLowerCase(),
+  );
+}
+
+/**
+ * Answers as they arrive from a browser, kept only where they are answers this
+ * table knows: an id that is not an option of its question is dropped, so
+ * nothing but the name reaches a line that was not written here.
+ */
+export function cleanAnswers(raw: unknown): Answers {
+  if (typeof raw !== "object" || raw === null) return {};
+  const given = raw as Record<string, unknown>;
+  const clean: Answers = {};
+
+  for (const question of QUESTIONS) {
+    const answer = given[question.id];
+    if (question.kind === "text") {
+      const name = cleanName(answer);
+      if (name) clean[question.id] = name;
+      continue;
+    }
+    const known = new Set(optionsOf(question.id, clean).map((option) => option.id));
+    if (question.kind === "one") {
+      if (typeof answer === "string" && known.has(answer)) clean[question.id] = answer;
+      continue;
+    }
+    if (Array.isArray(answer)) {
+      const picked = answer.filter(
+        (id): id is string => typeof id === "string" && known.has(id),
+      );
+      if (picked.length > 0) clean[question.id] = [...new Set(picked)];
+    }
+  }
+  return clean;
+}

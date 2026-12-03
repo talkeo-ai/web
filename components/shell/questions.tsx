@@ -1,0 +1,325 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { hush, sayQuestion } from "@/lib/audio/say";
+import { claimVoiceOnFirstGesture } from "@/lib/audio/voice";
+import {
+  QUESTIONS,
+  answered,
+  cleanName,
+  optionsOf,
+  type Answers,
+  type Option,
+  type Question,
+} from "@/lib/onboarding/questions";
+import { playSound } from "@/lib/sound";
+import { cn } from "@/lib/utils";
+
+/**
+ * The tapped questions under the orb: one on screen at a time, its title, its
+ * options in a narrow column and the way on at the foot. The orb above is who
+ * asks, and each question is said aloud as it arrives.
+ *
+ * A question leaves before the next one comes: the block fades and sinks, its
+ * content is swapped while it is out of sight, and it comes back with the
+ * options arriving one after another.
+ */
+
+const LEAVE_MS = 170;
+
+export function Questions({
+  active,
+  onStep,
+  onDone,
+}: {
+  /** These are the screen right now. Off, nothing here speaks or takes focus. */
+  active: boolean;
+  /** Which question is on screen, so whoever shows progress can follow. */
+  onStep: (step: number) => void;
+  onDone: (answers: Answers) => void;
+}) {
+  const [step, setStep] = useState(0);
+  const [answers, setAnswers] = useState<Answers>({});
+  const [leaving, setLeaving] = useState(false);
+  const question = QUESTIONS[step]!;
+  const ready = answered(question, answers);
+
+  // The line is asked for when the question changes, with the answers as they
+  // stand then. Read through a ref so picking an option does not ask again.
+  const latest = useRef(answers);
+  useEffect(() => {
+    latest.current = answers;
+  }, [answers]);
+  useEffect(() => {
+    if (!active) return;
+    void sayQuestion(step, latest.current);
+  }, [active, step]);
+
+  useEffect(() => claimVoiceOnFirstGesture(), []);
+  useEffect(() => hush, []);
+
+  const swap = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(swap.current), []);
+  const goTo = (next: number) => {
+    if (leaving) return;
+    setLeaving(true);
+    swap.current = setTimeout(() => {
+      setStep(next);
+      onStep(next);
+      setLeaving(false);
+    }, LEAVE_MS);
+  };
+
+  const next = () => {
+    if (!ready || leaving) return;
+    playSound("question.next");
+    if (step < QUESTIONS.length - 1) return goTo(step + 1);
+    // The last one hands over: its line is the goodbye of this part, and what
+    // comes after is not this component's to show.
+    void sayQuestion(QUESTIONS.length, answers);
+    onDone(answers);
+  };
+
+  const pick = (option: Option) => {
+    if (question.kind === "one") {
+      playSound("option.select");
+      setAnswers({
+        ...answers,
+        [question.id]: option.id,
+        // What the purpose is decides what "where" offers, so a different
+        // purpose leaves the picks made there meaning nothing.
+        ...(question.id === "purpose" &&
+          answers.purpose !== option.id && { where: undefined }),
+      });
+      return;
+    }
+
+    const answer = answers[question.id];
+    const had = Array.isArray(answer) ? answer : [];
+    const on = had.includes(option.id);
+    playSound(on ? "option.deselect" : "option.select");
+    if (on) {
+      setAnswers({ ...answers, [question.id]: had.filter((id) => id !== option.id) });
+      return;
+    }
+    // An option that stands alone ("all of it", "nothing yet") and the rest
+    // do not mix: picking either side clears the other.
+    const alone = new Set(
+      optionsOf(question.id, answers)
+        .filter((candidate) => candidate.alone)
+        .map((candidate) => candidate.id),
+    );
+    const kept = option.alone ? [] : had.filter((id) => !alone.has(id));
+    setAnswers({ ...answers, [question.id]: [...kept, option.id] });
+  };
+
+  return (
+    <div className="flex w-full flex-1 flex-col items-center px-6">
+      <div
+        className={cn(
+          "flex w-full max-w-[400px] flex-col items-center transition-[opacity,translate,filter] ease-[cubic-bezier(0.2,0.8,0,1)]",
+          leaving
+            ? "translate-y-1 opacity-0 blur-[3px] duration-150"
+            : "duration-300",
+        )}
+      >
+        <h1
+          key={question.id}
+          className="font-heading text-foreground mt-6 animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_backwards] text-center text-[22px] leading-7 font-semibold tracking-[-0.01em]"
+        >
+          {question.title}
+        </h1>
+
+        <div key={`${question.id}-answer`} className="mt-7 w-full">
+          {question.kind === "text" ? (
+            <NameField
+              active={active && !leaving}
+              value={typeof answers.name === "string" ? answers.name : ""}
+              onChange={(name) => setAnswers((before) => ({ ...before, name }))}
+              onEnter={next}
+            />
+          ) : (
+            <Options
+              question={question}
+              options={optionsOf(question.id, answers)}
+              answer={answers[question.id]}
+              onPick={pick}
+            />
+          )}
+        </div>
+      </div>
+
+      <div className="mt-auto flex w-full max-w-[400px] items-center pt-6 pb-6">
+        {/* The way back takes no room on the first question, where there is
+            nowhere to go back to: its column opens from nothing, so the way
+            on gives it the room instead of jumping aside. */}
+        <div
+          inert={step === 0}
+          className={cn(
+            "grid transition-[grid-template-columns,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+            step === 0 ? "grid-cols-[0fr] opacity-0" : "grid-cols-[1fr]",
+          )}
+        >
+          <div className="min-w-0 overflow-hidden pr-2">
+            <Button type="button" variant="ghost" onClick={() => goTo(step - 1)}>
+              Atrás
+            </Button>
+          </div>
+        </div>
+        <Button
+          type="button"
+          onClick={next}
+          disabled={!ready}
+          className="flex-1"
+        >
+          Continuar
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function NameField({
+  active,
+  value,
+  onChange,
+  onEnter,
+}: {
+  active: boolean;
+  value: string;
+  onChange: (name: string) => void;
+  onEnter: () => void;
+}) {
+  const field = useRef<HTMLInputElement>(null);
+  // Focused once the screen has arrived, not on mount: a caret blinking in a
+  // field that is still fading in reads as a glitch.
+  useEffect(() => {
+    if (!active) return;
+    const wait = setTimeout(() => field.current?.focus({ preventScroll: true }), 420);
+    return () => clearTimeout(wait);
+  }, [active]);
+
+  return (
+    <input
+      ref={field}
+      type="text"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onBlur={() => onChange(cleanName(value))}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") onEnter();
+      }}
+      maxLength={40}
+      autoComplete="given-name"
+      autoCapitalize="words"
+      spellCheck={false}
+      aria-label="Tu nombre"
+      placeholder="Tu nombre"
+      className="border-border text-foreground placeholder:text-text-secondary/70 focus:border-[#22a6d6] h-13 w-full animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_60ms_backwards] rounded-2xl border bg-transparent px-4 text-center text-[17px] outline-none transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_3px_rgb(34_166_214/0.16)]"
+    />
+  );
+}
+
+function Options({
+  question,
+  options,
+  answer,
+  onPick,
+}: {
+  question: Question;
+  options: readonly Option[];
+  answer: string | string[] | undefined;
+  onPick: (option: Option) => void;
+}) {
+  const many = question.kind === "many";
+  const on = (id: string) => (Array.isArray(answer) ? answer.includes(id) : answer === id);
+
+  return (
+    <div
+      role={many ? "group" : "radiogroup"}
+      aria-label={question.title}
+      className="flex flex-col gap-2"
+    >
+      {options.map((option, index) => {
+        const chosen = on(option.id);
+        return (
+          <button
+            key={option.id}
+            type="button"
+            role={many ? "checkbox" : "radio"}
+            aria-checked={chosen}
+            onClick={() => onPick(option)}
+            style={{ animationDelay: `${60 + index * 35}ms` }}
+            className={cn(
+              "flex h-12 w-full animate-[shell-arrive_340ms_cubic-bezier(0.2,0.8,0,1)_backwards] cursor-pointer items-center gap-3 rounded-2xl border px-4 text-left text-[15px] leading-5 outline-none transition-[background-color,border-color,color,scale] duration-200 active:scale-[0.985]",
+              "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
+              chosen
+                ? "border-[#22a6d6] bg-[#22a6d6]/[0.08] text-[#0f6f96] dark:text-[#7fd3f0]"
+                : "border-border text-foreground hover:bg-surface-secondary",
+            )}
+          >
+            {question.id === "self" && (
+              <Bars level={index + 1} of={options.length} lit={chosen} />
+            )}
+            <span className="min-w-0 flex-1 font-[500]">{option.label}</span>
+            {many && <Check on={chosen} />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A multiple pick says so with a box, never with a radio's dot. */
+function Check({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-5 shrink-0 items-center justify-center rounded-md border transition-[background-color,border-color] duration-200",
+        on ? "border-[#22a6d6] bg-[#22a6d6]" : "border-border-strong",
+      )}
+    >
+      <svg
+        viewBox="0 0 12 12"
+        className={cn(
+          "size-3 transition-[opacity,scale] duration-200",
+          on ? "opacity-100" : "scale-75 opacity-0",
+        )}
+      >
+        <path
+          d="M2.5 6.2 5 8.6l4.5-5"
+          fill="none"
+          stroke="white"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
+/** How far along an answer is, as bars: the scale is seen before it is read. */
+function Bars({ level, of, lit }: { level: number; of: number; lit: boolean }) {
+  return (
+    <span aria-hidden className="flex h-4 shrink-0 items-end gap-[2px]">
+      {Array.from({ length: of }, (_, index) => (
+        <span
+          key={index}
+          style={{ height: `${40 + (index * 60) / (of - 1)}%` }}
+          className={cn(
+            "w-[3px] rounded-full transition-colors duration-200",
+            index < level
+              ? lit
+                ? "bg-[#22a6d6]"
+                : "bg-foreground/55"
+              : "bg-foreground/15",
+          )}
+        />
+      ))}
+    </span>
+  );
+}

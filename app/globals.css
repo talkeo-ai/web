@@ -791,6 +791,13 @@ body[data-scroll-locked] {
     translate: 0 0;
   }
 }
+/* Registered as a number so the progress ring can travel to a new value: a
+   custom property with no type cannot be transitioned, only swapped. */
+@property --ring-to {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
 @keyframes shell-ring {
   from {
     /* The ring's whole length, so it starts empty. */

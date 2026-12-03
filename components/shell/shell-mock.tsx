@@ -18,7 +18,12 @@ import { PhoneIcon } from "./icons/generated/phone-icon";
 
 import { OrbWidget } from "@/components/landing/orb-widget";
 import { VoiceGlow } from "@/components/onboarding/voice-glow";
+import { hush } from "@/lib/audio/say";
+import { voice } from "@/lib/audio/voice";
 import { composerAction } from "@/lib/onboarding/outbox";
+import { setSoundsMuted, soundsMuted, subscribeSoundsMuted } from "@/lib/sound";
+
+import { Questions } from "./questions";
 
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
 import { BubbleThreeIcon } from "./icons/generated/bubble-three-icon";
@@ -35,13 +40,18 @@ import { cn } from "@/lib/utils";
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
 export function ShellMock() {
+  // The screen opens on the tapped questions and becomes the call when the
+  // last one is answered. Both sit under the same orb, which never moves.
+  const [stage, setStage] = useState<"questions" | "call">("questions");
+  const [step, setStep] = useState(0);
+  const asking = stage === "questions";
   const [muted, setMuted] = useState(false);
   const [mode, setMode] = useState<Mode>("voice");
   // The call and the mode are two things: the switch changes how a live call
   // is shown, and only hanging up ends it. Hanging up never leaves the shell;
   // it lands in the chat, where the thread says the call ended. The voice
   // screen only exists during a call, so going to it starts one.
-  const [inCall, setInCall] = useState(true);
+  const [inCall, setInCall] = useState(false);
   // Which call this is. The status under the orb is keyed on it, so every
   // call opens on "starting" again. And once one has ended, the thread keeps
   // saying so, including through the calls that come after.
@@ -81,8 +91,37 @@ export function ShellMock() {
               once it has arrived. The wrapper is the panel's own box, so
               what is placed against the panel inside it stays where it was. */}
           <div className="pointer-events-none absolute inset-0 animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_280ms_backwards] *:pointer-events-auto">
-            <Progress done={2} of={5} />
-            <ModeSwitch mode={mode} onChange={changeMode} />
+            {/* It never opens on zero: the first question already counts as
+                being on the way, and every answer moves it. */}
+            <Progress
+              done={asking && step === 0 ? 1 : 2}
+              percent={asking ? 5 + step * 5 : 40}
+            />
+            {/* The corner holds one control at a time: the sound while there
+                is only a voice to turn off, the voice and chat switch once
+                there is a call to show two ways. */}
+            <div
+              inert={!asking}
+              className={cn(
+                "absolute top-4 right-4 z-10 transition-[opacity,scale] duration-300",
+                EASE,
+                !asking && "scale-90 opacity-0",
+              )}
+            >
+              <SoundToggle />
+            </div>
+            {/* Opacity alone: a scale here would make this box the one the
+                switch is placed against, and it would leave its corner. */}
+            <div
+              inert={asking}
+              className={cn(
+                "transition-opacity duration-300",
+                EASE,
+                asking && "opacity-0",
+              )}
+            >
+              <ModeSwitch mode={mode} onChange={changeMode} />
+            </div>
           </div>
 
           {/* Voice and chat are two layers of the same panel, both mounted:
@@ -96,27 +135,63 @@ export function ShellMock() {
               mode !== "voice" && "pointer-events-none scale-[0.98] opacity-0",
             )}
           >
-          <ViewTransition name="talkeo-orb" share="shell-orb" default="none">
-            <div className="bg-surface-secondary border-border shadow-raised relative mt-32 size-14 shrink-0 overflow-hidden rounded-full border">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/logo.png"
-                alt=""
-                className="absolute inset-[4.5%] h-[91%] w-[91%] rounded-full object-cover"
-              />
-              <div className="relative h-full w-full">
-                <OrbWidget />
+          {/* Lower on a tall window and higher on a short one, so the longest
+              question still fits under it without the panel scrolling. */}
+          <div className="relative mt-[clamp(40px,14dvh,128px)] shrink-0">
+            <VoiceHalo />
+            <ViewTransition name="talkeo-orb" share="shell-orb" default="none">
+              <div className="bg-surface-secondary border-border shadow-raised relative size-14 overflow-hidden rounded-full border">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logo.png"
+                  alt=""
+                  className="absolute inset-[4.5%] h-[91%] w-[91%] rounded-full object-cover"
+                />
+                <div className="relative h-full w-full">
+                  <OrbWidget />
+                </div>
               </div>
-            </div>
-          </ViewTransition>
+            </ViewTransition>
+          </div>
 
-          <div className="animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_220ms_backwards]">
+          {/* What is under the orb: the questions first, then the call. Two
+              layers of the same space, both mounted, so one gives way to the
+              other without the orb noticing. */}
+          <div className="relative min-h-0 w-full flex-1">
+          <div
+            inert={!asking}
+            className={cn(
+              "absolute inset-0 flex animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_220ms_backwards] flex-col items-center transition-[opacity,scale] duration-300",
+              EASE,
+              !asking && "pointer-events-none scale-[0.98] opacity-0",
+            )}
+          >
+            <Questions
+              active={asking && mode === "voice"}
+              onStep={setStep}
+              onDone={() => {
+                setStage("call");
+                setInCall(true);
+                setCall((value) => value + 1);
+              }}
+            />
+          </div>
+
+          <div
+            inert={asking}
+            className={cn(
+              "absolute inset-0 flex flex-col items-center transition-[opacity,scale] delay-150 duration-400",
+              EASE,
+              asking && "pointer-events-none scale-[0.98] opacity-0 delay-0",
+            )}
+          >
+          <div>
             <Status key={call} />
           </div>
 
           {/* The call's two controls, at the foot of the panel. Round, 48px,
               with the same soft drop the reference uses. */}
-          <div className="mt-auto flex animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_340ms_backwards] items-center gap-11 pb-6">
+          <div className="mt-auto flex items-center gap-11 pb-6">
             <button
               type="button"
               aria-label={muted ? "Activar micrófono" : "Silenciar micrófono"}
@@ -156,6 +231,8 @@ export function ShellMock() {
             >
               <PhoneIcon size={20} className="rotate-[135deg]" />
             </button>
+          </div>
+          </div>
           </div>
           </div>
 
@@ -567,8 +644,7 @@ function ComposerButton({
  * bare 14px pie drew none. This is the middle one, with only what refines it
  * without making it louder.
  */
-function Progress({ done, of }: { done: number; of: number }) {
-  const percent = Math.round((done / of) * 100);
+function Progress({ done, percent }: { done: number; percent: number }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLSpanElement>(null);
@@ -661,18 +737,21 @@ function Progress({ done, of }: { done: number; of: number }) {
           strokeLinecap="round"
           stroke="url(#shell-ring-ink)"
           strokeDasharray={RING_LENGTH}
-          // Drawn in from empty when the shell arrives.
+          // Drawn in from empty when the shell arrives. After that the
+          // animation rests on its last frame, which reads `--ring-to`; the
+          // property is registered as a number (`globals.css`), so a new
+          // value is travelled to rather than jumped to.
           style={
             {
               "--ring-from": RING_LENGTH,
-              "--ring-to": RING_LENGTH * (1 - done / of),
+              "--ring-to": RING_LENGTH * (1 - percent / 100),
             } as CSSProperties
           }
-          className="animate-[shell-ring_900ms_cubic-bezier(0.2,0.8,0,1)_500ms_both]"
+          className="animate-[shell-ring_900ms_cubic-bezier(0.2,0.8,0,1)_500ms_both] transition-[--ring-to] duration-500 ease-[cubic-bezier(0.2,0.8,0,1)]"
         />
       </svg>
       <span className="text-foreground text-[13px] font-[500] tracking-[-0.005em]">
-        Conociéndote
+        {STEPS[done - 1]![0]}
       </span>
       <span className="bg-text-secondary/40 size-[3px] rounded-full" aria-hidden />
       <span className="text-text-secondary text-[13px] tabular-nums">
@@ -779,6 +858,98 @@ function Progress({ done, of }: { done: number; of: number }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The sound, on or off, for the whole app: it is the same setting the tapped
+ * sounds read, so one press quiets the voice and the taps together.
+ */
+function SoundToggle() {
+  const off = useSyncExternalStore(subscribeSoundsMuted, soundsMuted, () => false);
+
+  return (
+    <button
+      type="button"
+      aria-pressed={off}
+      aria-label={off ? "Activar el sonido" : "Silenciar el sonido"}
+      title={off ? "Activar el sonido" : "Silenciar el sonido"}
+      onClick={() => {
+        if (!off) hush();
+        setSoundsMuted(!off);
+      }}
+      className="text-text-secondary hover:text-foreground flex size-[42px] cursor-pointer items-center justify-center rounded-full bg-black/[0.05] transition-[color,scale] duration-200 active:scale-95 dark:bg-white/[0.08]"
+    >
+      <svg viewBox="0 0 18 18" className="size-[18px]" fill="none" aria-hidden>
+        <path
+          d="M8.5 3.4 5.4 6.2H3.2a.7.7 0 0 0-.7.7v4.2c0 .4.3.7.7.7h2.2l3.1 2.8c.4.4 1 .1 1-.5V3.9c0-.6-.6-.9-1-.5Z"
+          fill="currentColor"
+        />
+        {/* The waves and the cross share the place and cross-fade. */}
+        <g
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          className={cn("transition-opacity duration-200", off && "opacity-0")}
+        >
+          <path d="M12.2 6.9a3 3 0 0 1 0 4.2" />
+          <path d="M14 5a5.6 5.6 0 0 1 0 8" />
+        </g>
+        <g
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          className={cn("transition-opacity duration-200", !off && "opacity-0")}
+        >
+          <path d="m12.4 7 3.6 4" />
+          <path d="m16 7-3.6 4" />
+        </g>
+      </svg>
+    </button>
+  );
+}
+
+/**
+ * The orb's own breath while Talkeo speaks: a soft ring behind it that swells
+ * with the voice. Written straight to the element each frame, never through
+ * state, so a sentence does not re-render the screen sixty times a second.
+ */
+function VoiceHalo() {
+  const ring = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    let frame = 0;
+    let level = 0;
+    let samples = new Uint8Array(0);
+    const draw = () => {
+      frame = requestAnimationFrame(draw);
+      const meter = voice().meter();
+      let loud = 0;
+      if (meter) {
+        if (samples.length !== meter.fftSize) samples = new Uint8Array(meter.fftSize);
+        meter.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (const sample of samples) sum += ((sample - 128) / 128) ** 2;
+        loud = Math.min(1, Math.sqrt(sum / samples.length) * 4);
+      }
+      // Up fast and down slow: a syllable lifts it and lets it down.
+      level += (loud - level) * (loud > level ? 0.35 : 0.08);
+      const element = ring.current;
+      if (!element) return;
+      element.style.opacity = String(Math.min(1, level * 1.6));
+      element.style.scale = String(1 + level * 0.5);
+    };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  return (
+    <span
+      ref={ring}
+      aria-hidden
+      style={{ opacity: 0 }}
+      className="absolute -inset-2 rounded-full bg-[#22a6d6]/25 blur-[6px]"
+    />
   );
 }
 

@@ -9,6 +9,7 @@ and the tables there decide which file that is.
 | `select.wav` | a tap lands | 18 ms |
 | `deselect.wav` | a tap comes undone | 21 ms |
 | `start.wav` | the visitor starts | 1.0 s |
+| `next.wav` | a question is answered and the next one comes | 130 ms |
 
 ## One edit for all of them
 
