@@ -202,7 +202,10 @@ function Asked({ active, onStep, onDone }: Props) {
       </div>
       </div>
 
-      <div className="flex w-full max-w-[448px] shrink-0 items-center px-6 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:pt-4 short:pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {/* Over the keyboard the row sits close to the keys, the way a native
+          bar does: the room it keeps from the screen's edge is not needed
+          there, and the keyboard has taken half the screen already. */}
+      <div className="flex w-full max-w-[448px] shrink-0 items-center px-6 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:pt-4 short:pb-[max(1rem,env(safe-area-inset-bottom))] in-data-keyboard:pt-3! in-data-keyboard:pb-3!">
         {/* The way back takes no room on the first question, where there is
             nowhere to go back to: its column opens from nothing, so the way
             on gives it the room instead of jumping aside. */}

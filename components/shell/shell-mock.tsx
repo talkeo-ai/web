@@ -21,6 +21,7 @@ import { OrbWidget } from "@/components/landing/orb-widget";
 import { VoiceGlow } from "@/components/onboarding/voice-glow";
 import { hush } from "@/lib/audio/say";
 import { voice } from "@/lib/audio/voice";
+import { followKeyboard } from "@/lib/keyboard";
 import { composerAction } from "@/lib/onboarding/outbox";
 import { setSoundsMuted, soundsMuted, subscribeSoundsMuted } from "@/lib/sound";
 
@@ -87,10 +88,16 @@ export function ShellMock() {
     setMode(next);
   };
 
+  const shell = useRef<HTMLDivElement>(null);
+  useEffect(() => followKeyboard(shell.current!), []);
+
   return (
     <div
+      ref={shell}
       data-slot="shell"
-      className="relative flex h-dvh overflow-hidden text-[13px] leading-5 [--foreground:#303030] [--text-secondary:#616161] dark:[--foreground:#e3e3e3] dark:[--text-secondary:#a6a6a6]"
+      // The height is travelled to, so the foot rises with the keyboard and
+      // comes back down with it instead of jumping (`followKeyboard`).
+      className="relative flex h-dvh overflow-hidden transition-[height] duration-250 ease-[cubic-bezier(0.2,0.8,0,1)] text-[13px] leading-5 [--foreground:#303030] [--text-secondary:#616161] dark:[--foreground:#e3e3e3] dark:[--text-secondary:#a6a6a6]"
     >
       <ViewTransition enter="shell-panel" default="none">
         {/* Clipped, not hidden: a hidden box can still be scrolled by a focus
@@ -574,7 +581,7 @@ function ChatMock({
             send();
           }}
           placeholder="Escribile a Talkeo"
-          className="text-foreground placeholder:text-text-secondary field-sizing-content max-h-40 min-h-[42px] w-full resize-none bg-transparent px-2 text-[14px] leading-[1.5] outline-none"
+          className="text-foreground placeholder:text-text-secondary field-sizing-content max-h-40 min-h-[42px] w-full resize-none bg-transparent px-2 text-[14px] leading-[1.5] outline-none max-sm:text-[16px]"
         />
         {/* One row of 36px circles on an 8px inset: the logo, attach, and the
             call's two controls at the size of everything else in the row. */}

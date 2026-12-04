@@ -73,6 +73,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // Where the browser can make room for the keyboard itself, it does: the
+  // page gets shorter and what is at its foot stays in sight. Where it cannot,
+  // `lib/keyboard.ts` does it for the screens that are one window tall.
+  interactiveWidget: "resizes-content",
   themeColor: "#ffffff",
   colorScheme: "light",
 };
