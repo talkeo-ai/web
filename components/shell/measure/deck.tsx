@@ -275,7 +275,7 @@ export function Deck({
         ref={words}
         inert={!card}
         className={cn(
-          "flex shrink-0 items-start gap-7 pt-5 pb-6 transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+          "flex shrink-0 items-start gap-7 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:pt-4 short:pb-[max(1rem,env(safe-area-inset-bottom))] transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
           !card && "scale-[0.98] opacity-0",
         )}
       >

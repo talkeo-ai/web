@@ -14,6 +14,9 @@
    rule. Fields keep plain `focus-visible`: one clicked into should look
    active. */
 @custom-variant focus-key (&:is([data-modality="keyboard"] *):focus-visible);
+/* A window too short for the roomy layout: a small phone, or a phone with its
+   keyboard up. Spacing tightens there before anything has to scroll. */
+@custom-variant short (@media (height <= 700px));
 
 /* ─────────────────────────────────────────────────────────────────────────
    1 · Primitives

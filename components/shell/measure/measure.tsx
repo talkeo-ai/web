@@ -226,18 +226,20 @@ export function Measure({
           the voice does not explain a gesture to somebody already making it. */}
       <div
         className={cn(
-          "mt-5 shrink-0 text-center transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+          "mt-5 shrink-0 text-center transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)] short:mt-3",
           card === null && "scale-[0.98] opacity-0",
         )}
       >
         <h1 className="font-heading text-foreground text-[22px] leading-7 font-semibold tracking-[-0.01em]">
           Deslizá cada palabra
         </h1>
-        <p className="text-text-secondary mt-1 text-[14px] leading-5">
+        {/* On a short window the card needs these lines' room more than the
+            person needs the sentence: each answer is named under its button. */}
+        <p className="text-text-secondary mt-1 text-[14px] leading-5 short:hidden">
           A la derecha si la conocés, a la izquierda si no
         </p>
       </div>
-      <div className="mt-5 flex min-h-0 w-full flex-1 flex-col">
+      <div className="mt-5 flex min-h-0 w-full flex-1 flex-col short:mt-3">
         <Deck
           ref={deck}
           card={card}

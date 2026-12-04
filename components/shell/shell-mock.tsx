@@ -196,9 +196,11 @@ export function ShellMock() {
             className={cn(
               "relative shrink-0 transition-[margin-top] duration-500",
               EASE,
+              // On a phone the progress pill reaches under the orb's place,
+              // so the orb never rises past the pill's foot there.
               measuring
-                ? "mt-[clamp(20px,6.5dvh,72px)]"
-                : "mt-[clamp(40px,14dvh,128px)]",
+                ? "mt-[clamp(20px,6.5dvh,72px)] max-sm:mt-[clamp(66px,9dvh,84px)]"
+                : "mt-[clamp(40px,14dvh,128px)] max-sm:mt-[clamp(66px,calc(22dvh_-_76px),128px)]",
             )}
           >
             <ViewTransition name="talkeo-orb" share="shell-orb" default="none">
