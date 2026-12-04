@@ -7,8 +7,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 // The questions' screen stays mounted under this one, inert, so the heading is
 // asked for by name.
-const title = (page: Page) => page.getByRole("heading", { name: "¿Conocés esta palabra?" });
-const word = (page: Page) => page.locator('[data-slot="card-deck"] p[lang="en"]').last();
+const title = (page: Page) => page.getByRole("heading", { name: "Midiendo tu nivel" });
+const word = (page: Page) => page.locator('[data-slot="card-live"] p[lang="en"]');
 
 async function reachTheCards(page: Page) {
   const next = () => page.getByRole("button", { name: "Continuar" }).click();
@@ -36,15 +36,15 @@ test("the questions hand over to the word cards", async ({ page }) => {
   await reachTheCards(page);
 
   await expect(word(page)).toBeVisible();
-  await expect(page.getByRole("button", { name: "La sé", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "No la sé", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "La conozco", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "No la conozco", exact: true })).toBeVisible();
 });
 
 test("a button, a key and a drag each answer the card on screen", async ({ page }) => {
   await reachTheCards(page);
 
   const first = await word(page).textContent();
-  await page.getByRole("button", { name: "La sé", exact: true }).click();
+  await page.getByRole("button", { name: "La conozco", exact: true }).click();
   await expect(word(page)).not.toHaveText(first!);
 
   const second = await word(page).textContent();
@@ -71,7 +71,8 @@ test("a drag let go near where it started answers nothing", async ({ page }) => 
   const y = box.y + box.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + 40, y, { steps: 4 });
+  // Short of the distance a quick shove needs to count as a throw.
+  await page.mouse.move(x + 24, y, { steps: 4 });
   await page.mouse.up();
 
   await expect(word(page)).toHaveText(first!);
@@ -80,7 +81,7 @@ test("a drag let go near where it started answers nothing", async ({ page }) => 
 test("the last card leaves the screen to what comes next", async ({ page }) => {
   await reachTheCards(page);
 
-  const yes = page.getByRole("button", { name: "La sé", exact: true });
+  const yes = page.getByRole("button", { name: "La conozco", exact: true });
   for (let answered = 0; answered < 30; answered += 1) {
     const shown = await word(page).textContent();
     await yes.click();

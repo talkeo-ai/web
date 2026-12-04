@@ -4,6 +4,7 @@ import {
   BANDS,
   DECK_SIZE,
   INVENTED,
+  bandShown,
   level,
   nextWord,
   runningBand,
@@ -42,7 +43,7 @@ describe("the stand-in deck", () => {
 
   it("climbs after two yes in a row and comes down after two no", () => {
     const yes = (word: string, band: Band): Answer => ({
-      word: { word, band },
+      word: { word, band, pos: "noun", ipa: "" },
       known: true,
       latencyMs: 0,
     });
@@ -52,8 +53,22 @@ describe("the stand-in deck", () => {
     expect(runningBand([yes("a", "A2"), yes("b", "A2")])).toBe("B1");
     expect(runningBand([no("a", "A2"), no("b", "A2")])).toBe("A1");
     expect(
-      runningBand([yes("a", "A2"), { word: { word: "x" }, known: true, latencyMs: 0 }]),
+      runningBand([
+        yes("a", "A2"),
+        { word: { word: "x", pos: "noun", ipa: "" }, known: true, latencyMs: 0 },
+      ]),
     ).toBe("A2");
+  });
+
+  it("puts on an invented word the band the ladder stands on", () => {
+    const climbed: Answer[] = ["a", "b"].map((word) => ({
+      word: { word, band: "A2", pos: "noun", ipa: "" },
+      known: true,
+      latencyMs: 0,
+    }));
+
+    expect(bandShown(INVENTED[0]!, climbed)).toBe("B1");
+    expect(bandShown({ word: "c", band: "C1", pos: "verb", ipa: "" }, climbed)).toBe("C1");
   });
 
   it.each(["A1", "A2", "B1", "B2", "C1"] as const)(

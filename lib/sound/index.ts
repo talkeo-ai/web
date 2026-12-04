@@ -24,9 +24,6 @@ const SOUNDS = {
   press: "/sounds/press.wav",
   start: "/sounds/start.wav",
   next: "/sounds/next.wav",
-  cardYes: "/sounds/card-yes.wav",
-  cardNo: "/sounds/card-no.wav",
-  measureDone: "/sounds/measure-done.wav",
 } as const;
 
 const EVENTS = {
@@ -37,9 +34,6 @@ const EVENTS = {
   "onboarding.start": "start",
   "question.next": "next",
   "question.back": "press",
-  "card.yes": "cardYes",
-  "card.no": "cardNo",
-  "measure.done": "measureDone",
 } as const satisfies Record<string, keyof typeof SOUNDS>;
 
 export type SoundEvent = keyof typeof EVENTS;

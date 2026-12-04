@@ -587,9 +587,16 @@ body[data-scroll-locked] {
       rotate(var(--card-from-rotate, 0deg));
     opacity: 1;
   }
+  /* Fading with the distance rather than after it: on a decelerating curve
+     most of the travel happens early, so the card thins as it goes and is
+     gone as it slows. The slight shrink is what makes it recede instead of
+     just turning transparent. No blur: an animated filter repaints the whole
+     card, shadow included, every frame, and with several cards in the air
+     from fast swiping that stalled the deck. Transform and opacity alone stay
+     on the compositor. */
   to {
     transform: translate3d(var(--card-to-x), 0, 0)
-      rotate(var(--card-to-rotate));
+      rotate(var(--card-to-rotate)) scale(0.94);
     opacity: 0;
   }
 }
@@ -599,12 +606,26 @@ body[data-scroll-locked] {
    played. */
 @keyframes card-in {
   from {
-    transform: scale(var(--card-behind-scale));
-    opacity: 0.72;
+    transform: translate3d(0, var(--card-behind-y, 0), 0)
+      scale(var(--card-behind-scale));
   }
   to {
     transform: none;
+  }
+}
+
+/* Coming into focus: out of a blur and a little below full size, the way an
+   eye finds something rather than the way a screen switches it on. */
+@keyframes blur-in {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: scale(0.97);
+  }
+  to {
     opacity: 1;
+    filter: none;
+    transform: none;
   }
 }
 

@@ -13,10 +13,15 @@
 export const BANDS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 export type Band = (typeof BANDS)[number];
 
+export type Pos = "noun" | "verb" | "adjective" | "adverb" | "preposition";
+
 export type Word = {
   word: string;
   /** The band a real word belongs to; absent on an invented one. */
   band?: Band;
+  pos: Pos;
+  /** How it sounds. An invented word gets a plausible one. */
+  ipa: string;
 };
 
 export const KNOBS = {
@@ -29,8 +34,8 @@ export const KNOBS = {
 
 export type Answer = { word: Word; known: boolean; latencyMs: number };
 
-const real = (band: Band, words: string): Word[] =>
-  words.split(" ").map((word) => ({ word, band }));
+const R = (word: string, band: Band, pos: Pos, ipa: string): Word => ({ word, band, pos, ipa });
+const P = (word: string, pos: Pos, ipa: string): Word => ({ word, pos, ipa });
 
 /**
  * Eight per band, so the ladder can stay on one for a while without running
@@ -39,12 +44,59 @@ const real = (band: Band, words: string): Word[] =>
  * Spanish reader past where they are.
  */
 export const REAL: Word[] = [
-  ...real("A1", "house water friend happy eat morning cheap buy"),
-  ...real("A2", "borrow journey careful neighbor angry luggage forget quiet"),
-  ...real("B1", "achieve deserve crowded ashamed rely bother wage however"),
-  ...real("B2", "reluctant thorough cope outcome keen nevertheless overwhelm awkward"),
-  ...real("C1", "notwithstanding undermine hinder wary foster setback compelling thwart"),
-  ...real("C2", "quandary cajole umbrage wistful beguile forlorn quibble uncanny"),
+  R("house", "A1", "noun", "/haʊs/"),
+  R("water", "A1", "noun", "/ˈwɔːtər/"),
+  R("friend", "A1", "noun", "/frɛnd/"),
+  R("happy", "A1", "adjective", "/ˈhæpi/"),
+  R("eat", "A1", "verb", "/iːt/"),
+  R("morning", "A1", "noun", "/ˈmɔːrnɪŋ/"),
+  R("cheap", "A1", "adjective", "/tʃiːp/"),
+  R("buy", "A1", "verb", "/baɪ/"),
+
+  R("borrow", "A2", "verb", "/ˈbɑːroʊ/"),
+  R("journey", "A2", "noun", "/ˈdʒɜːrni/"),
+  R("careful", "A2", "adjective", "/ˈkɛrfəl/"),
+  R("neighbor", "A2", "noun", "/ˈneɪbər/"),
+  R("angry", "A2", "adjective", "/ˈæŋɡri/"),
+  R("luggage", "A2", "noun", "/ˈlʌɡɪdʒ/"),
+  R("forget", "A2", "verb", "/fərˈɡɛt/"),
+  R("quiet", "A2", "adjective", "/ˈkwaɪət/"),
+
+  R("achieve", "B1", "verb", "/əˈtʃiːv/"),
+  R("deserve", "B1", "verb", "/dɪˈzɜːrv/"),
+  R("crowded", "B1", "adjective", "/ˈkraʊdɪd/"),
+  R("ashamed", "B1", "adjective", "/əˈʃeɪmd/"),
+  R("rely", "B1", "verb", "/rɪˈlaɪ/"),
+  R("bother", "B1", "verb", "/ˈbɑːðər/"),
+  R("wage", "B1", "noun", "/weɪdʒ/"),
+  R("however", "B1", "adverb", "/haʊˈɛvər/"),
+
+  R("reluctant", "B2", "adjective", "/rɪˈlʌktənt/"),
+  R("thorough", "B2", "adjective", "/ˈθɜːroʊ/"),
+  R("cope", "B2", "verb", "/koʊp/"),
+  R("outcome", "B2", "noun", "/ˈaʊtkʌm/"),
+  R("keen", "B2", "adjective", "/kiːn/"),
+  R("nevertheless", "B2", "adverb", "/ˌnɛvərðəˈlɛs/"),
+  R("overwhelm", "B2", "verb", "/ˌoʊvərˈwɛlm/"),
+  R("awkward", "B2", "adjective", "/ˈɔːkwərd/"),
+
+  R("notwithstanding", "C1", "preposition", "/ˌnɑːtwɪθˈstændɪŋ/"),
+  R("undermine", "C1", "verb", "/ˌʌndərˈmaɪn/"),
+  R("hinder", "C1", "verb", "/ˈhɪndər/"),
+  R("wary", "C1", "adjective", "/ˈwɛri/"),
+  R("foster", "C1", "verb", "/ˈfɔːstər/"),
+  R("setback", "C1", "noun", "/ˈsɛtbæk/"),
+  R("compelling", "C1", "adjective", "/kəmˈpɛlɪŋ/"),
+  R("thwart", "C1", "verb", "/θwɔːrt/"),
+
+  R("quandary", "C2", "noun", "/ˈkwɑːndəri/"),
+  R("cajole", "C2", "verb", "/kəˈdʒoʊl/"),
+  R("umbrage", "C2", "noun", "/ˈʌmbrɪdʒ/"),
+  R("wistful", "C2", "adjective", "/ˈwɪstfəl/"),
+  R("beguile", "C2", "verb", "/bɪˈɡaɪl/"),
+  R("forlorn", "C2", "adjective", "/fərˈlɔːrn/"),
+  R("quibble", "C2", "verb", "/ˈkwɪbəl/"),
+  R("uncanny", "C2", "adjective", "/ʌnˈkæni/"),
 ];
 
 /**
@@ -53,13 +105,22 @@ export const REAL: Word[] = [
  * answering by likeness says yes to the second kind and not to the first.
  */
 export const INVENTED: Word[] = [
-  { word: "flurbish" },
-  { word: "aburrition" },
-  { word: "plimter" },
-  { word: "famosity" },
-  { word: "glumber" },
-  { word: "tranquilment" },
+  P("flurbish", "verb", "/ˈflɜːrbɪʃ/"),
+  P("aburrition", "noun", "/ˌæbəˈrɪʃən/"),
+  P("plimter", "noun", "/ˈplɪmtər/"),
+  P("famosity", "noun", "/fəˈmɑːsəti/"),
+  P("glumber", "noun", "/ˈɡlʌmbər/"),
+  P("tranquilment", "noun", "/ˈtræŋkwɪlmənt/"),
 ];
+
+/**
+ * The band a card wears. A real word wears its own; an invented one wears
+ * the band the ladder stands on, so it cannot be spotted by being the one
+ * without one.
+ */
+export function bandShown(word: Word, answers: Answer[]): Band {
+  return word.band ?? runningBand(answers);
+}
 
 /** How many cards a whole run shows. */
 export const DECK_SIZE = KNOBS.total;

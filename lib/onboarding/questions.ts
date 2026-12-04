@@ -574,8 +574,9 @@ function listed(names: readonly string[]): string {
  */
 /**
  * How the last line hands over to the word cards: what comes, and the one
- * gesture it takes. Said here and not when the cards appear, so the first
- * card is met in silence and timed from a clean start.
+ * gesture it takes. It is one line with the answer to the last question, so
+ * the voice does not stop and start again, and it is still being said as the
+ * first card arrives.
  */
 const TO_THE_CARDS =
   "Ahora quiero ver cuánto inglés sabés. Te muestro palabras: a la derecha las que conocés, a la izquierda las que no.";
