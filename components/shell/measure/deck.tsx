@@ -275,21 +275,15 @@ export function Deck({
         ref={words}
         inert={!card}
         className={cn(
-          "flex shrink-0 items-start gap-2 pt-5 pb-6 transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+          "flex shrink-0 items-start gap-7 pt-5 pb-6 transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
           !card && "scale-[0.98] opacity-0",
         )}
       >
         <Answer tone="no" label={NO} onHold={hold} onClick={() => choose("left")} />
-        {/* Where you are stays where it is. What each side means is under
-            its own button, and takes its colour as the card goes that way. */}
-        <p
-          aria-live="polite"
-          aria-label={`Palabra ${Math.min(index + 1, total)} de ${total}`}
-          className="text-text-secondary flex h-12 w-[72px] items-center justify-center text-[13px] font-medium tabular-nums transition-opacity duration-150"
-          style={{ opacity: "calc(1 - max(var(--yes, 0), var(--no, 0)) * 0.6)" }}
-        >
-          {Math.min(index + 1, total)}
-          <span className="opacity-60">&nbsp;/ {total}</span>
+        {/* How far along is drawn in the progress pill; here it is only said
+            to a screen reader, which cannot see the ring fill. */}
+        <p aria-live="polite" className="sr-only">
+          Palabra {Math.min(index + 1, total)} de {total}
         </p>
         <Answer tone="yes" label={YES} onHold={hold} onClick={() => choose("right")} />
       </div>
