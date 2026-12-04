@@ -12,19 +12,23 @@ and the tables there decide which file that is.
 | `press.wav` | the visitor goes back a question | 120 ms |
 | `start.wav` | the visitor starts | 1.0 s |
 | `next.wav` | a question is answered and the next one comes | 130 ms |
-| `swipe.wav` | a word card is thrown, to either side | 130 ms |
+| `swipe.wav` | a word card is thrown, to either side | 200 ms |
 
-`swipe.wav` is made differently, because it is a breath of noise rather than a click and is the
-one sound played thirty times in a row. It peaks at −14 dBFS, not −6: at the same peak noise is
-heard louder than a click. And it is rounded off: slowed to 72% of its speed, everything above
-about 3 kHz taken out (that is where it scratched), and brought in over 45 ms and out over 75 ms
-instead of starting at full level.
+`swipe.wav` is made and played differently. It is the one sound heard thirty times in a row,
+so it is never played the same way twice: `lib/sound/throw.ts` plays it faster, brighter and
+louder the harder the card was thrown, slightly to the side it went, and quieter in a run
+(Joaquin, 4/dic). The file is the middle of that range.
+
+The original is a film whoosh: 83% of it under 400 Hz, 160 ms of build before its loudest
+point, 415 ms long. Here it starts 85 ms in and is let go by 200 ms, the rumble under 200 Hz is
+out (a phone's speaker cannot play it), a little presence is added at 1.5 kHz so it sits with
+the other sounds, and it peaks at −14 dBFS to leave room for the brightest playing.
 
 ```
 ffmpeg -i original \
-  -af "atrim=start=<start>:end=<end>,asetpts=PTS-STARTPTS,asetrate=44100*0.72,aresample=44100,\
-highpass=f=180,lowpass=f=3000,lowpass=f=3400,\
-afade=t=in:st=0:d=0.045:curve=hsin,afade=t=out:st=0.055:d=0.075:curve=hsin,volume=<gain>dB" \
+  -af "atrim=start=0.200:end=0.400,asetpts=PTS-STARTPTS,pan=mono|c0=0.5*c0+0.5*c1,\
+highpass=f=200,highpass=f=200,equalizer=f=1500:t=q:w=0.8:g=3,\
+afade=t=in:st=0:d=0.035:curve=qsin,afade=t=out:st=0.095:d=0.105:curve=hsin,volume=<gain>dB" \
   -ac 1 -ar 44100 -c:a pcm_s16le -map_metadata -1 swipe.wav
 ```
 

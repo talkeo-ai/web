@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { Geist_Mono, Inter, Outfit } from "next/font/google";
@@ -53,6 +53,10 @@ export async function generateMetadata(): Promise<Metadata> {
     ),
     title: t("name"),
     description: t("description"),
+    // Installable from the browser's menu: on a phone's home screen it opens
+    // in its own window, without the browser's bars.
+    manifest: "/manifest.webmanifest",
+    appleWebApp: { capable: true, title: t("name"), statusBarStyle: "default" },
     openGraph: {
       title: t("name"),
       description: t("description"),
@@ -60,6 +64,22 @@ export async function generateMetadata(): Promise<Metadata> {
     },
   };
 }
+
+// The page is laid out to the edges of the screen and keeps its own distance
+// from the notch and the home indicator (`env(safe-area-inset-*)`). The bar
+// takes the page's colour, which is the light one while the theme is not a
+// choice (`THEME_CHOICE`).
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  // Where the browser can make room for the keyboard itself, it does: the
+  // page gets shorter and what is at its foot stays in sight. Where it cannot,
+  // `lib/keyboard.ts` does it for the screens that are one window tall.
+  interactiveWidget: "resizes-content",
+  themeColor: "#ffffff",
+  colorScheme: "light",
+};
 
 // Required by Cache Components: every root parameter needs at least one value
 // at build time, or the build fails.

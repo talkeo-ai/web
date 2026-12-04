@@ -21,6 +21,7 @@ import { OrbWidget } from "@/components/landing/orb-widget";
 import { VoiceGlow } from "@/components/onboarding/voice-glow";
 import { hush } from "@/lib/audio/say";
 import { voice } from "@/lib/audio/voice";
+import { followKeyboard } from "@/lib/keyboard";
 import { composerAction } from "@/lib/onboarding/outbox";
 import { setSoundsMuted, soundsMuted, subscribeSoundsMuted } from "@/lib/sound";
 
@@ -87,10 +88,17 @@ export function ShellMock() {
     setMode(next);
   };
 
+  const shell = useRef<HTMLDivElement>(null);
+  useEffect(() => followKeyboard(shell.current!), []);
+
   return (
     <div
+      ref={shell}
       data-slot="shell"
-      className="relative flex h-dvh overflow-hidden text-[13px] leading-5 [--foreground:#303030] [--text-secondary:#616161] dark:[--foreground:#e3e3e3] dark:[--text-secondary:#a6a6a6]"
+      // An app's screen, not a page of text: nothing on it is selected by a
+      // long press or a drag, and a tap leaves no grey flash. What is typed
+      // or was written by somebody says so itself (`select-text`).
+      className="relative flex h-dvh overflow-hidden select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] text-[13px] leading-5 [--foreground:#303030] [--text-secondary:#616161] dark:[--foreground:#e3e3e3] dark:[--text-secondary:#a6a6a6]"
     >
       <ViewTransition enter="shell-panel" default="none">
         {/* Clipped, not hidden: a hidden box can still be scrolled by a focus
@@ -118,6 +126,7 @@ export function ShellMock() {
             // up the side on the left and along the foot on the right.
             <div
               key={String(mirrored)}
+              data-rides-keyboard
               className={cn(
                 "pointer-events-none absolute inset-0",
                 mirrored && "-scale-x-100",
@@ -196,19 +205,15 @@ export function ShellMock() {
             className={cn(
               "relative shrink-0 transition-[margin-top] duration-500",
               EASE,
+              // On a phone the progress pill reaches under the orb's place,
+              // so the orb never rises past the pill's foot there.
               measuring
-                ? "mt-[clamp(20px,6.5dvh,72px)]"
-                : "mt-[clamp(40px,14dvh,128px)]",
+                ? "mt-[clamp(20px,6.5dvh,72px)] max-sm:mt-[clamp(66px,9dvh,84px)]"
+                : "mt-[clamp(40px,14dvh,128px)] max-sm:mt-[clamp(66px,calc(22dvh_-_76px),128px)]",
             )}
           >
             <ViewTransition name="talkeo-orb" share="shell-orb" default="none">
               <div className="bg-surface-secondary border-border shadow-raised relative size-14 overflow-hidden rounded-full border">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/logo.png"
-                  alt=""
-                  className="absolute inset-[4.5%] h-[91%] w-[91%] rounded-full object-cover"
-                />
                 <div className="relative h-full w-full">
                   <OrbWidget />
                 </div>
@@ -533,7 +538,7 @@ function ChatMock({
               </span>
               <span className="text-text-secondary">3:27</span>
             </p>
-            <p className="text-foreground text-[14px] leading-[1.55]">
+            <p className="text-foreground text-[14px] leading-[1.55] select-text">
               Hablamos de tu trabajo y de las reuniones en inglés que tenés
               cada semana. Tu primera clase va a empezar por ahí.
             </p>
@@ -546,7 +551,7 @@ function ChatMock({
         {sent.map((message, index) => (
           <p
             key={index}
-            className="bg-surface-secondary text-foreground max-w-[80%] animate-[message-in_320ms_var(--ease-entrance)_both] self-end rounded-2xl rounded-br-md px-3.5 py-2 text-[14px] leading-[1.5] whitespace-pre-wrap"
+            className="bg-surface-secondary text-foreground max-w-[80%] animate-[message-in_320ms_var(--ease-entrance)_both] self-end select-text rounded-2xl rounded-br-md px-3.5 py-2 text-[14px] leading-[1.5] whitespace-pre-wrap"
           >
             {message}
           </p>
@@ -557,7 +562,7 @@ function ChatMock({
           onboarding already had: it rises from behind the field with whoever
           is talking, and the field's own row carries mute and hang up. Fed
           their microphone here, so it can be seen moving. */}
-      <div className="relative">
+      <div className="relative" data-rides-keyboard>
         <VoiceGlow
           shown={live}
           talking={mic !== null}
@@ -578,7 +583,7 @@ function ChatMock({
             send();
           }}
           placeholder="Escribile a Talkeo"
-          className="text-foreground placeholder:text-text-secondary field-sizing-content max-h-40 min-h-[42px] w-full resize-none bg-transparent px-2 text-[14px] leading-[1.5] outline-none"
+          className="text-foreground placeholder:text-text-secondary field-sizing-content max-h-40 min-h-[42px] w-full resize-none bg-transparent px-2 text-[14px] leading-[1.5] outline-none select-text max-sm:text-[16px]"
         />
         {/* One row of 36px circles on an 8px inset: the logo, attach, and the
             call's two controls at the size of everything else in the row. */}

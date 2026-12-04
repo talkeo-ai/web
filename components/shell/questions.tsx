@@ -161,7 +161,12 @@ function Asked({ active, onStep, onDone }: Props) {
   };
 
   return (
-    <div className="flex w-full flex-1 flex-col items-center px-6">
+    <div className="flex min-h-0 w-full flex-1 flex-col items-center">
+      {/* The question takes the room there is. On a phone too short for the
+          longest list it scrolls here, under the orb, and the way on stays
+          on screen: a button below the fold of a page that cannot be
+          scrolled is a question that cannot be answered. */}
+      <div className="scroll-quiet flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain px-6">
       <div
         className={cn(
           "flex w-full max-w-[400px] flex-col items-center transition-[opacity,translate,filter] ease-[cubic-bezier(0.2,0.8,0,1)]",
@@ -172,12 +177,12 @@ function Asked({ active, onStep, onDone }: Props) {
       >
         <h1
           key={question.id}
-          className="font-heading text-foreground mt-6 animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_backwards] text-center text-[22px] leading-7 font-semibold tracking-[-0.01em]"
+          className="font-heading text-foreground mt-6 animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_backwards] text-center text-[22px] leading-7 font-semibold tracking-[-0.01em] short:mt-4"
         >
           {question.title}
         </h1>
 
-        <div key={`${question.id}-answer`} className="mt-7 w-full">
+        <div key={`${question.id}-answer`} className="mt-7 w-full pb-1 short:mt-5">
           {question.kind === "text" ? (
             <NameField
               active={active && !leaving}
@@ -195,8 +200,12 @@ function Asked({ active, onStep, onDone }: Props) {
           )}
         </div>
       </div>
+      </div>
 
-      <div className="mt-auto flex w-full max-w-[400px] items-center pt-6 pb-6">
+      {/* Over the keyboard the row sits close to the keys, the way a native
+          bar does: the room it keeps from the screen's edge is not needed
+          there, and the keyboard has taken half the screen already. */}
+      <div data-rides-keyboard className="flex w-full max-w-[448px] shrink-0 items-center px-6 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:pt-4 short:pb-[max(1rem,env(safe-area-inset-bottom))] in-data-keyboard:pt-3! in-data-keyboard:pb-3!">
         {/* The way back takes no room on the first question, where there is
             nowhere to go back to: its column opens from nothing, so the way
             on gives it the room instead of jumping aside. */}
@@ -277,7 +286,7 @@ function NameField({
       spellCheck={false}
       aria-label="Tu nombre"
       placeholder="Tu nombre"
-      className="border-border text-foreground placeholder:text-text-secondary/70 focus:border-[#22a6d6] h-13 w-full animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_60ms_backwards] rounded-2xl border bg-transparent px-4 text-center text-[17px] outline-none transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_3px_rgb(34_166_214/0.16)]"
+      className="border-border text-foreground placeholder:text-text-secondary/70 focus:border-[#22a6d6] h-13 w-full animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_60ms_backwards] rounded-2xl border bg-transparent px-4 text-center text-[17px] outline-none select-text transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_3px_rgb(34_166_214/0.16)]"
     />
   );
 }
@@ -300,7 +309,7 @@ function Options({
     <div
       role={many ? "group" : "radiogroup"}
       aria-label={question.title}
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-2 short:gap-1.5"
     >
       {options.map((option, index) => {
         const chosen = on(option.id);
@@ -313,7 +322,7 @@ function Options({
             onClick={() => onPick(option)}
             style={{ animationDelay: `${60 + index * 35}ms` }}
             className={cn(
-              "flex h-12 w-full animate-[shell-arrive_340ms_cubic-bezier(0.2,0.8,0,1)_backwards] cursor-pointer items-center gap-3 rounded-2xl border px-4 text-left text-[15px] leading-5 outline-none transition-[background-color,border-color,color,scale] duration-200 active:scale-[0.985]",
+              "flex h-12 w-full shrink-0 short:h-[46px] animate-[shell-arrive_340ms_cubic-bezier(0.2,0.8,0,1)_backwards] cursor-pointer items-center gap-3 rounded-2xl border px-4 text-left text-[15px] leading-5 outline-none transition-[background-color,border-color,color,scale] duration-200 active:scale-[0.985]",
               "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
               chosen
                 ? "border-[#22a6d6] bg-[#22a6d6]/[0.08] text-[#0f6f96] dark:text-[#7fd3f0]"

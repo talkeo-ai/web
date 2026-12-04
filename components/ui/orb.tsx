@@ -1,328 +1,317 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
-import { useTexture } from "@react-three/drei";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import * as THREE from "three";
+import { useEffect, useRef } from "react";
 
 export type AgentState = null | "thinking" | "listening" | "talking";
 
 type OrbProps = {
   colors?: [string, string] | [string, string, string];
-  colorsRef?: React.RefObject<[string, string] | [string, string, string]>;
-  resizeDebounce?: number;
   seed?: number;
   agentState?: AgentState;
-  volumeMode?: "auto" | "manual";
-  manualInput?: number;
-  manualOutput?: number;
-  inputVolumeRef?: React.RefObject<number>;
-  outputVolumeRef?: React.RefObject<number>;
-  getInputVolume?: () => number;
-  getOutputVolume?: () => number;
   className?: string;
 };
 
+/**
+ * The orb: one shader on one square, drawn with the browser's own WebGL.
+ *
+ * It used to be drawn through a 3D library (a scene, a camera, a mesh, a
+ * texture loader). The picture is the same one: the same fragment shader, the
+ * same colours and the same motion. What changed is everything around it, and
+ * each change answers something that went wrong for months (Joaquin, 4/dic):
+ *
+ * - It came late. The library was 900 KB of script to fetch and start before
+ *   the first frame, then the texture, then a half-second fade. This is a few
+ *   kilobytes in the page's own script, so it starts when the page does.
+ * - It did not come back. The router keeps a visited screen mounted and
+ *   hidden; the browser takes the graphics memory of a hidden canvas, and the
+ *   library's canvas, reused, came back blank. Here the canvas is not kept:
+ *   it is made when the orb is shown and thrown away when it is hidden, so
+ *   there is no old one to come back empty.
+ * - The still picture under it was another picture, so the change from one
+ *   to the other showed. The still (`/orb.png`) is now this shader's first
+ *   frame, and every time the orb starts it starts from that frame: what is
+ *   seen is a picture that begins to move.
+ *
+ * The still stays under the canvas in both places that show the orb. It is
+ * what a browser without WebGL 2 shows, and what is there for the instant
+ * before the first frame.
+ */
 export function Orb({
   colors = ["#CADCFC", "#A0B9D1"],
-  colorsRef,
-  resizeDebounce = 100,
-  seed,
+  seed = 42,
   agentState = null,
-  volumeMode = "auto",
-  manualInput,
-  manualOutput,
-  inputVolumeRef,
-  outputVolumeRef,
-  getInputVolume,
-  getOutputVolume,
   className,
 }: OrbProps) {
-  /**
-   * The canvas is mounted once and never rebuilt from here.
-   *
-   * Swapping it out on a `key` — to recover from a context the browser
-   * reclaimed — tears the renderer down while the library's provider still
-   * holds a reference to the element, and the next thing it touches is null.
-   * The blank-orb case that motivated it belongs to the route tree above, not
-   * to this component.
-   */
-  return (
-    <div className={className ?? "relative h-full w-full"}>
-      <Canvas
-        dpr={[1, 1.5]}
-        resize={{ debounce: resizeDebounce }}
-        gl={{
-          alpha: true,
-          antialias: false,
-          premultipliedAlpha: true,
-          powerPreference: "low-power",
-        }}
-      >
-        <Scene
-          colors={colors}
-          colorsRef={colorsRef}
-          seed={seed}
-          agentState={agentState}
-          volumeMode={volumeMode}
-          manualInput={manualInput}
-          manualOutput={manualOutput}
-          inputVolumeRef={inputVolumeRef}
-          outputVolumeRef={outputVolumeRef}
-          getInputVolume={getInputVolume}
-          getOutputVolume={getOutputVolume}
-        />
-      </Canvas>
-    </div>
-  );
-}
-
-function Scene({
-  colors,
-  colorsRef,
-  seed,
-  agentState,
-  volumeMode,
-  manualInput,
-  manualOutput,
-  inputVolumeRef,
-  outputVolumeRef,
-  getInputVolume,
-  getOutputVolume,
-}: {
-  colors: [string, string] | [string, string, string];
-  colorsRef?: React.RefObject<[string, string] | [string, string, string]>;
-  seed?: number;
-  agentState: AgentState;
-  volumeMode: "auto" | "manual";
-  manualInput?: number;
-  manualOutput?: number;
-  inputVolumeRef?: React.RefObject<number>;
-  outputVolumeRef?: React.RefObject<number>;
-  getInputVolume?: () => number;
-  getOutputVolume?: () => number;
-}) {
-  const { gl } = useThree();
-  const circleRef =
-    useRef<THREE.Mesh<THREE.CircleGeometry, THREE.ShaderMaterial>>(null);
-  const initialColorsRef = useRef(colors);
-  const targetColor1Ref = useRef(new THREE.Color(colors[0]));
-  const targetColor2Ref = useRef(new THREE.Color(colors[1]));
-  const targetColor3Ref = useRef(new THREE.Color(colors[2] ?? colors[1]));
-  const animSpeedRef = useRef(0.1);
-  // Served from our own origin. Fetching it from somewhere else made the hero
-  // depend on a third party staying up: the loader throws on a failed request
-  // and takes the whole route down with it, so an ad blocker or a corporate
-  // proxy was enough to replace the landing page with an error screen.
-  // Generated by `scripts/generate-noise-texture.py`.
-  const noiseTexture = useTexture("/noise.png");
-
-  /**
-   * Re-uploads the texture to whatever context is current.
-   *
-   * The loader caches by URL, so every mount gets the same `THREE.Texture`
-   * instance back. Its pixels live on the GPU of the context that first
-   * uploaded them, and once that context is gone the copy is invalid — but the
-   * instance still reports `needsUpdate === false`, so nothing ever re-uploads
-   * it. The shader then samples an empty texture and the orb renders blank,
-   * permanently, because the dead instance stays in the cache.
-   *
-   * Setting the flag on mount costs one upload and makes the component
-   * survive any context it did not create.
-   */
+  const holder = useRef<HTMLDivElement>(null);
+  const state = useRef<AgentState>(agentState);
   useEffect(() => {
-    noiseTexture.needsUpdate = true;
-  }, [noiseTexture]);
-
-  const agentRef = useRef<AgentState>(agentState);
-  const modeRef = useRef<"auto" | "manual">(volumeMode);
-  const manualInRef = useRef<number>(manualInput ?? 0);
-  const manualOutRef = useRef<number>(manualOutput ?? 0);
-  const curInRef = useRef(0);
-  const curOutRef = useRef(0);
-
-  useEffect(() => {
-    agentRef.current = agentState;
+    state.current = agentState;
   }, [agentState]);
 
+  const [first, second, third = second] = colors;
   useEffect(() => {
-    modeRef.current = volumeMode;
-  }, [volumeMode]);
+    const box = holder.current;
+    if (!box) return;
+    return draw(box, [first, second, third], seed, () => state.current);
+  }, [first, second, third, seed]);
 
-  useEffect(() => {
-    manualInRef.current = clamp01(
-      manualInput ?? inputVolumeRef?.current ?? getInputVolume?.() ?? 0,
-    );
-  }, [manualInput, inputVolumeRef, getInputVolume]);
+  return <div ref={holder} className={className ?? "relative h-full w-full"} />;
+}
 
-  useEffect(() => {
-    manualOutRef.current = clamp01(
-      manualOutput ?? outputVolumeRef?.current ?? getOutputVolume?.() ?? 0,
-    );
-  }, [manualOutput, outputVolumeRef, getOutputVolume]);
+/**
+ * How much of the canvas's height the circle takes: a circle of radius 3.5
+ * seen from 5 away through a 75° lens, which is what the scene was. The still
+ * and the frame around the orb are sized against it.
+ */
+const CIRCLE = 3.5 / (5 * Math.tan((75 * Math.PI) / 360));
+/** Sharp enough on a phone without shading three times the pixels for it. */
+const MAX_DPR = 2;
+const NOISE = "/noise.png";
 
-  const random = useMemo(
-    () => splitmix32(seed ?? Math.floor(Math.random() * 2 ** 32)),
-    [seed],
-  );
-  const offsets = useMemo(
-    () =>
-      new Float32Array(Array.from({ length: 7 }, () => random() * Math.PI * 2)),
-    [random],
-  );
-
-  useEffect(() => {
-    targetColor1Ref.current = new THREE.Color(colors[0]);
-    targetColor2Ref.current = new THREE.Color(colors[1]);
-    targetColor3Ref.current = new THREE.Color(colors[2] ?? colors[1]);
-  }, [colors]);
-
-  // Keep orb colors consistent regardless of theme
-  useEffect(() => {
-    if (circleRef.current) {
-      circleRef.current.material.uniforms.uInverted.value = 0;
-    }
-  }, []);
-
-  useFrame((_, delta: number) => {
-    const mat = circleRef.current?.material;
-    if (!mat) return;
-    const live = colorsRef?.current;
-    if (live) {
-      if (live[0]) targetColor1Ref.current.set(live[0]);
-      if (live[1]) targetColor2Ref.current.set(live[1]);
-    }
-    const u = mat.uniforms;
-    u.uTime.value += delta * 0.5;
-
-    if (u.uOpacity.value < 1) {
-      u.uOpacity.value = Math.min(1, u.uOpacity.value + delta * 2);
-    }
-
-    let targetIn = 0;
-    let targetOut = 0.3;
-    if (modeRef.current === "manual") {
-      targetIn = clamp01(
-        manualInput ?? inputVolumeRef?.current ?? getInputVolume?.() ?? 0,
-      );
-      targetOut = clamp01(
-        manualOutput ?? outputVolumeRef?.current ?? getOutputVolume?.() ?? 0,
-      );
-    } else {
-      const t = u.uTime.value * 2;
-      if (agentRef.current === null) {
-        targetIn = 0;
-        targetOut = 0.3;
-      } else if (agentRef.current === "listening") {
-        targetIn = clamp01(0.55 + Math.sin(t * 3.2) * 0.35);
-        targetOut = 0.45;
-      } else if (agentRef.current === "talking") {
-        targetIn = clamp01(0.65 + Math.sin(t * 4.8) * 0.22);
-        targetOut = clamp01(0.75 + Math.sin(t * 3.6) * 0.22);
-      } else {
-        const base = 0.38 + 0.07 * Math.sin(t * 0.7);
-        const wander = 0.05 * Math.sin(t * 2.1) * Math.sin(t * 0.37 + 1.2);
-        targetIn = clamp01(base + wander);
-        targetOut = clamp01(0.48 + 0.12 * Math.sin(t * 1.05 + 0.6));
-      }
-    }
-
-    curInRef.current += (targetIn - curInRef.current) * 0.2;
-    curOutRef.current += (targetOut - curOutRef.current) * 0.2;
-
-    const targetSpeed = 0.1 + (1 - Math.pow(curOutRef.current - 1, 2)) * 0.9;
-    animSpeedRef.current += (targetSpeed - animSpeedRef.current) * 0.12;
-
-    u.uAnimation.value += delta * animSpeedRef.current;
-    u.uInputVolume.value = curInRef.current;
-    u.uOutputVolume.value = curOutRef.current;
-    u.uColor1.value.lerp(targetColor1Ref.current, 0.08);
-    u.uColor2.value.lerp(targetColor2Ref.current, 0.08);
-    u.uColor3.value.lerp(targetColor3Ref.current, 0.08);
+function draw(
+  box: HTMLElement,
+  colors: [string, string, string],
+  seed: number,
+  agent: () => AgentState,
+): () => void {
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
+  canvas.setAttribute("aria-hidden", "true");
+  const gl = canvas.getContext("webgl2", {
+    alpha: true,
+    antialias: false,
+    premultipliedAlpha: true,
+    powerPreference: "low-power",
   });
+  if (!gl) return () => {};
+  box.appendChild(canvas);
 
-  /**
-   * Keeps the orb alive across a lost context.
-   *
-   * The router leaves the tree of every visited route mounted and hides it
-   * with CSS, so this component is never told it went away — its canvas just
-   * collapses to zero. The browser reclaims the GPU context of a canvas in
-   * that state, and when the route is shown again the same canvas comes back
-   * with nothing behind it: a blank white circle, permanently.
-   *
-   * `preventDefault` on the loss is what makes the context restorable at all.
-   * Recovery is then driven by size rather than by the loss event, because the
-   * loss happens while hidden — when there is no drawing surface to restore
-   * onto and no point in trying. A `ResizeObserver` fires when the route is
-   * shown again, which is exactly when restoring can succeed.
-   */
-  useEffect(() => {
-    const canvas = gl.domElement;
+  let frame = 0;
+  let stopped = false;
+  let program: Uniforms | null = null;
+  let texture: WebGLTexture | null = null;
 
-    const onContextLost = (event: Event) => event.preventDefault();
+  // The same numbers every start, so every start is the still's frame: the
+  // clocks at zero, and the two levels already where this state holds them
+  // instead of rising to it.
+  let time = 0;
+  let animation = 0.1;
+  let [input, output] = levels(agent(), 0);
+  let speed = 0.1 + (1 - (output - 1) ** 2) * 0.9;
 
-    // A restored context starts empty: every texture has to be uploaded again.
-    // The loader hands back a cached instance whose `needsUpdate` is already
-    // false, so without this the orb comes back with nothing to sample.
-    const onContextRestored = () => {
-      noiseTexture.needsUpdate = true;
-    };
+  const image = new Image();
+  image.decoding = "async";
+  image.src = NOISE;
 
-    canvas.addEventListener("webglcontextlost", onContextLost, false);
-    canvas.addEventListener("webglcontextrestored", onContextRestored, false);
+  const setUp = () => {
+    program = build(gl, colors, seed);
+    if (!program) return;
+    texture = gl.createTexture();
+    if (image.complete && image.naturalWidth > 0) upload();
+  };
+  const upload = () => {
+    if (!texture || stopped) return;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    // As the 3D library handed it to the shader: upside down, untouched, with
+    // its smaller copies, repeating both ways.
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    ready = true;
+    wake();
+  };
+  let ready = false;
+  image.addEventListener("load", upload);
 
-    const observer = new ResizeObserver(([entry]) => {
-      const hasSurface = entry.contentRect.width > 0;
-      if (hasSurface && gl.getContext().isContextLost()) {
-        gl.forceContextRestore();
-      }
-    });
-    observer.observe(canvas);
+  const paint = () => {
+    if (!program || !ready || canvas.width === 0 || canvas.height === 0) return;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(program.scale, canvas.width / canvas.height / CIRCLE, 1 / CIRCLE);
+    gl.uniform1f(program.edge, 2 / (CIRCLE * canvas.height));
+    gl.uniform1f(program.time, time);
+    gl.uniform1f(program.animation, animation);
+    gl.uniform1f(program.input, input);
+    gl.uniform1f(program.output, output);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
 
-    return () => {
-      observer.disconnect();
-      canvas.removeEventListener("webglcontextlost", onContextLost, false);
-      canvas.removeEventListener(
-        "webglcontextrestored",
-        onContextRestored,
-        false,
-      );
-    };
-  }, [gl, noiseTexture]);
+  let last = 0;
+  const tick = (now: number) => {
+    frame = 0;
+    if (stopped) return;
+    // A tab that was away comes back with one long frame; the orb picks up
+    // where it was instead of jumping ahead.
+    const delta = last === 0 ? 0 : Math.min((now - last) / 1000, 0.1);
+    last = now;
 
-  const uniforms = useMemo(() => {
-    noiseTexture.wrapS = THREE.RepeatWrapping;
-    noiseTexture.wrapT = THREE.RepeatWrapping;
-    return {
-      uColor1: new THREE.Uniform(new THREE.Color(initialColorsRef.current[0])),
-      uColor2: new THREE.Uniform(new THREE.Color(initialColorsRef.current[1])),
-      uColor3: new THREE.Uniform(
-        new THREE.Color(
-          initialColorsRef.current[2] ?? initialColorsRef.current[1],
-        ),
-      ),
-      uOffsets: { value: offsets },
-      uNoiseTexture: new THREE.Uniform(noiseTexture),
-      uTime: new THREE.Uniform(0),
-      uAnimation: new THREE.Uniform(0.1),
-      uInverted: new THREE.Uniform(0),
-      uInputVolume: new THREE.Uniform(0),
-      uOutputVolume: new THREE.Uniform(0),
-      uOpacity: new THREE.Uniform(0),
-    };
-  }, [noiseTexture, offsets]);
+    time += delta * 0.5;
+    const [toInput, toOutput] = levels(agent(), time * 2);
+    input += (toInput - input) * 0.2;
+    output += (toOutput - output) * 0.2;
+    const toSpeed = 0.1 + (1 - (output - 1) ** 2) * 0.9;
+    speed += (toSpeed - speed) * 0.12;
+    animation += delta * speed;
 
-  return (
-    <mesh ref={circleRef}>
-      <circleGeometry args={[3.5, 64]} />
-      <shaderMaterial
-        uniforms={uniforms}
-        fragmentShader={fragmentShader}
-        vertexShader={vertexShader}
-        transparent={true}
-      />
-    </mesh>
-  );
+    paint();
+    wake();
+  };
+
+  // It only runs while there is somebody to see it: not in a tab left
+  // behind, not scrolled off the screen.
+  let inView = true;
+  const awake = () => ready && inView && !document.hidden && !stopped && !gl.isContextLost();
+  const wake = () => {
+    if (frame === 0 && awake()) frame = requestAnimationFrame(tick);
+  };
+  const rest = () => {
+    if (frame !== 0) cancelAnimationFrame(frame);
+    frame = 0;
+    last = 0;
+  };
+  const onVisibility = () => (document.hidden ? rest() : wake());
+  document.addEventListener("visibilitychange", onVisibility);
+  const watcher = new IntersectionObserver(([entry]) => {
+    inView = entry?.isIntersecting ?? true;
+    if (inView) wake();
+    else rest();
+  });
+  watcher.observe(box);
+
+  const sizer = new ResizeObserver(() => {
+    const ratio = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    const width = Math.round(box.clientWidth * ratio);
+    const height = Math.round(box.clientHeight * ratio);
+    if (width === canvas.width && height === canvas.height) return;
+    canvas.width = width;
+    canvas.height = height;
+    // Drawn now and not on the next frame: a canvas that changes size is
+    // cleared, and for one frame the orb would be gone.
+    paint();
+  });
+  sizer.observe(box);
+
+  // A context the browser took back while this was on screen. Saying it may
+  // be given back is what lets it be, and then everything is made again.
+  const onLost = (event: Event) => {
+    event.preventDefault();
+    rest();
+    ready = false;
+  };
+  const onRestored = () => setUp();
+  canvas.addEventListener("webglcontextlost", onLost);
+  canvas.addEventListener("webglcontextrestored", onRestored);
+
+  setUp();
+
+  return () => {
+    stopped = true;
+    rest();
+    sizer.disconnect();
+    watcher.disconnect();
+    document.removeEventListener("visibilitychange", onVisibility);
+    image.removeEventListener("load", upload);
+    canvas.removeEventListener("webglcontextlost", onLost);
+    canvas.removeEventListener("webglcontextrestored", onRestored);
+    // Given back now and not when the browser gets round to it: there is a
+    // limit to how many of these a page may hold.
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    canvas.remove();
+  };
+}
+
+/** The two levels the shader moves with, for what the agent is doing. */
+function levels(agent: AgentState, t: number): [number, number] {
+  if (agent === null) return [0, 0.3];
+  if (agent === "listening") return [clamp01(0.55 + Math.sin(t * 3.2) * 0.35), 0.45];
+  if (agent === "talking") {
+    return [
+      clamp01(0.65 + Math.sin(t * 4.8) * 0.22),
+      clamp01(0.75 + Math.sin(t * 3.6) * 0.22),
+    ];
+  }
+  const base = 0.38 + 0.07 * Math.sin(t * 0.7);
+  const wander = 0.05 * Math.sin(t * 2.1) * Math.sin(t * 0.37 + 1.2);
+  return [clamp01(base + wander), clamp01(0.48 + 0.12 * Math.sin(t * 1.05 + 0.6))];
+}
+
+type Uniforms = {
+  scale: WebGLUniformLocation | null;
+  edge: WebGLUniformLocation | null;
+  time: WebGLUniformLocation | null;
+  animation: WebGLUniformLocation | null;
+  input: WebGLUniformLocation | null;
+  output: WebGLUniformLocation | null;
+};
+
+function build(
+  gl: WebGL2RenderingContext,
+  colors: [string, string, string],
+  seed: number,
+): Uniforms | null {
+  const shader = (type: number, source: string) => {
+    const made = gl.createShader(type);
+    if (!made) return null;
+    gl.shaderSource(made, source);
+    gl.compileShader(made);
+    return made;
+  };
+  const vertex = shader(gl.VERTEX_SHADER, VERTEX);
+  const fragment = shader(gl.FRAGMENT_SHADER, FRAGMENT);
+  const program = gl.createProgram();
+  if (!vertex || !fragment || !program) return null;
+  gl.attachShader(program, vertex);
+  gl.attachShader(program, fragment);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+  gl.useProgram(program);
+
+  // One triangle that covers the canvas; the shader cuts the circle out.
+  const corners = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const at = gl.getAttribLocation(program, "aCorner");
+  gl.enableVertexAttribArray(at);
+  gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+
+  const where = (name: string) => gl.getUniformLocation(program, name);
+  const random = splitmix32(seed);
+  gl.uniform1fv(where("uOffsets"), Float32Array.from({ length: 7 }, () => random() * Math.PI * 2));
+  gl.uniform3fv(where("uColor1"), linear(colors[0]));
+  gl.uniform3fv(where("uColor2"), linear(colors[1]));
+  gl.uniform3fv(where("uColor3"), linear(colors[2]));
+  gl.uniform1i(where("uNoiseTexture"), 0);
+  gl.disable(gl.BLEND);
+
+  return {
+    scale: where("uScale"),
+    edge: where("uEdge"),
+    time: where("uTime"),
+    animation: where("uAnimation"),
+    input: where("uInputVolume"),
+    output: where("uOutputVolume"),
+  };
+}
+
+/**
+ * A `#rrggbb` as the three numbers the shader mixes. Taken out of the screen's
+ * curve, as the 3D library did, and written back without putting them in it
+ * again: that is where the orb's deeper blues come from, and it is kept.
+ */
+function linear(hex: string): [number, number, number] {
+  const value = Number.parseInt(hex.slice(1), 16);
+  const channel = (byte: number) => {
+    const c = byte / 255;
+    return c < 0.04045 ? c * 0.0773993808 : (c * 0.9478672986 + 0.0521327014) ** 2.4;
+  };
+  return [channel((value >> 16) & 255), channel((value >> 8) & 255), channel(value & 255)];
 }
 
 function splitmix32(a: number) {
@@ -341,30 +330,34 @@ function clamp01(n: number) {
   if (!Number.isFinite(n)) return 0;
   return Math.min(1, Math.max(0, n));
 }
-const vertexShader = /* glsl */ `
-uniform float uTime;
-uniform sampler2D uNoiseTexture;
-varying vec2 vUv;
+
+const VERTEX = /* glsl */ `#version 300 es
+in vec2 aCorner;
+uniform vec2 uScale;
+out vec2 vAt;
 
 void main() {
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  // Where this is in the circle's own space: its edge is at a length of 1.
+  vAt = aCorner * uScale;
+  gl_Position = vec4(aCorner, 0.0, 1.0);
 }
 `;
 
-const fragmentShader = /* glsl */ `
+const FRAGMENT = /* glsl */ `#version 300 es
+precision highp float;
+
 uniform float uTime;
 uniform float uAnimation;
-uniform float uInverted;
 uniform float uOffsets[7];
 uniform vec3 uColor1;
 uniform vec3 uColor2;
 uniform vec3 uColor3;
 uniform float uInputVolume;
 uniform float uOutputVolume;
-uniform float uOpacity;
+uniform float uEdge;
 uniform sampler2D uNoiseTexture;
-varying vec2 vUv;
+in vec2 vAt;
+out vec4 outColor;
 
 const float PI = 3.14159265358979323846;
 
@@ -406,7 +399,7 @@ vec2 hash2(vec2 p) {
 float noise2D(vec2 p) {
     vec2 i = floor(p);
     vec2 f = fract(p);
-    
+
     vec2 u = f * f * (3.0 - 2.0 * f);
     float n = mix(
         mix(dot(hash2(i + vec2(0.0, 0.0)), f - vec2(0.0, 0.0)),
@@ -460,8 +453,7 @@ float flow(vec3 decomposed, float time) {
 }
 
 void main() {
-    // Normalize vUv to be centered around (0.0, 0.0)
-    vec2 uv = vUv * 2.0 - 1.0;
+    vec2 uv = vAt;
 
     // Convert uv to polar coordinates
     float radius = length(uv);
@@ -500,9 +492,9 @@ void main() {
 
     // Check if the pixel is inside any of the ovals
     for (int i = 0; i < 7; i++) {
-        float noise = texture(uNoiseTexture, vec2(mod(centers[i] + uTime * 0.05, 1.0), 0.5)).r;
-        a = 0.5 + noise * 0.3; // Increased for more coverage
-        b = noise * mix(3.5, 2.5, uInputVolume); // Increased height for fuller appearance
+        float size = texture(uNoiseTexture, vec2(mod(centers[i] + uTime * 0.05, 1.0), 0.5)).r;
+        a = 0.5 + size * 0.3; // Increased for more coverage
+        b = size * mix(3.5, 2.5, uInputVolume); // Increased height for fuller appearance
         bool reverseGradient = (i % 2 == 1); // Reverse gradient for every second oval
 
         // Calculate the distance in polar coordinates
@@ -524,11 +516,11 @@ void main() {
             color.a = max(color.a, ovalColor.a); // Max alpha
         }
     }
-    
+
     // Calculate both noisy rings
     float ringRadius1 = sharpRing(decomposed, uTime * 0.1);
     float ringRadius2 = smoothRing(decomposed, uTime * 0.1);
-    
+
     // Adjust rings based on input volume (reduced for flatter appearance)
     float inputRadius1 = radius + uInputVolume * 0.2;
     float inputRadius2 = radius + uInputVolume * 0.15;
@@ -538,9 +530,9 @@ void main() {
     // Blend both rings
     float ringAlpha1 = (inputRadius2 >= ringRadius1) ? opacity1 : 0.0;
     float ringAlpha2 = smoothstep(ringRadius2 - 0.05, ringRadius2 + 0.05, inputRadius1) * opacity2;
-    
+
     float totalRingAlpha = max(ringAlpha1, ringAlpha2);
-    
+
     // Apply screen blend mode for combined rings
     vec3 ringColor = vec3(1.0); // White ring color
     color.rgb = 1.0 - (1.0 - color.rgb) * (1.0 - ringColor * totalRingAlpha);
@@ -552,12 +544,12 @@ void main() {
     vec3 c4 = uColor2;
     vec3 c5 = mix(uColor2, vec3(1.0), 0.4);
 
-    float luminance = mix(color.r, 1.0 - color.r, uInverted);
-    color.rgb = colorRamp5(luminance, c1, c2, c3, c4, c5);
+    color.rgb = colorRamp5(color.r, c1, c2, c3, c4, c5);
 
-    // Apply fade-in opacity
-    color.a *= uOpacity;
+    // The circle's own edge, a pixel wide and soft. The mesh it used to be
+    // drawn on had a hard one, which showed as steps on a phone.
+    color.a *= 1.0 - smoothstep(1.0 - uEdge, 1.0, radius);
 
-    gl_FragColor = color;
+    outColor = vec4(color.rgb * color.a, color.a);
 }
 `;

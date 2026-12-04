@@ -2,6 +2,7 @@
 
 import { LocaleSelector } from "@/components/locale-selector";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { THEME_CHOICE } from "@/lib/theme";
 import { Link, usePathname } from "@/lib/i18n/navigation";
 import { scrollBehavior } from "@/lib/motion";
 
@@ -54,7 +55,7 @@ export function SiteHeader() {
         </Link>
 
         <div className="flex items-center gap-1 sm:gap-2">
-          <ThemeToggle />
+          {THEME_CHOICE ? <ThemeToggle /> : null}
           <LocaleSelector />
         </div>
       </nav>
