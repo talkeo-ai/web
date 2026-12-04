@@ -35,7 +35,7 @@ export async function newSession(locale: Locale) {
       // change halfway through.
       artefacts: ["text", "audio"],
       // What this client draws of the measurement. Nothing else is asked for.
-      supported_instruments: ["lexical_yesno", "meaning_choice"],
+      supported_instruments: ["lexical_yesno", "meaning_choice", "meaning_explain"],
     },
   });
 

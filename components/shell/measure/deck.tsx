@@ -18,6 +18,9 @@ import { CARD_COMMIT_PX, useCardDrag, type Side } from "@/lib/measure/use-card-d
 import type { Way } from "@/lib/sound/throw";
 import { cn } from "@/lib/utils";
 
+import { Explain } from "./explain";
+import { BLUE_SOFT, BLUE_TEXT, QUIET_TEXT, SURFACE, reducedMotion } from "./look";
+
 /** Degrees per pixel of drag. The card hinges from below, so a little goes far. */
 const TILT = 1 / 22;
 // A throw that glides out: fast off the hand, then a long deceleration while
@@ -112,24 +115,6 @@ function leanAt(ms: number): number {
   return back < 0 ? LEAN.px : LEAN.px * (1 - swing(back / LEAN.outMs));
 }
 
-const reducedMotion = () =>
-  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/**
- * The card's surface, in the screen's own terms: the hairline every option
- * here has, and a short neutral drop so it reads as the thing to pick up.
- * No wide tinted fall under it: on a plain page that is a stain around the
- * card and over the controls below it (Joaquin, 4/dic).
- */
-const SURFACE = cn(
-  "bg-card border-border rounded-[20px] border",
-  "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_10px_24px_-12px_rgb(0_0_0/0.14)]",
-  "dark:shadow-[0_1px_3px_rgb(0_0_0/0.35),0_12px_28px_-12px_rgb(0_0_0/0.6)]",
-);
-/** The blue a picked option has on this screen: a yes is the same colour. */
-const BLUE_TEXT = "text-[#0f6f96] dark:text-[#7fd3f0]";
-const BLUE_SOFT = "bg-[#22a6d6]/[0.12] dark:bg-[#22a6d6]/[0.18]";
-const QUIET_TEXT = "text-text-secondary/70";
 /**
  * The two answers, in the colours anybody reads without being told: green
  * for a word that is known and red for one that is not, on the card and on
@@ -149,6 +134,7 @@ const YES = "La conozco";
 const NO = "No la conozco";
 const UNSURE = "Dudo";
 const NONE = "No sé cuál es";
+const NOT_KNOWN = "No la sé";
 
 export type DeckCard = MeasureCard;
 /** An answer given from outside. One that does not fit the card on top is dropped. */
@@ -200,10 +186,16 @@ export function Deck({
   total,
   done,
   nudge,
+  dictation = null,
   onAnswer,
   onTouch,
+  onListen,
   ref,
 }: {
+  /** Where a spoken answer is sent, or null where there is nowhere to send one. */
+  dictation?: string | null;
+  /** A microphone is about to open on a card. */
+  onListen?: () => void;
   /** The card on top, or null while the next one is on its way and once the deck is played. */
   card: DeckCard | null;
   /** How many were answered before it. */
@@ -306,6 +298,9 @@ export function Deck({
                 shown={top && each.card.kind === "word" ? shown : null}
                 onThrow={claim}
                 onPick={(optionId) => answer({ kind: "meaning", optionId })}
+                onExplain={(text, via) => answer({ kind: "explain", text, via })}
+                dictation={dictation}
+                onListen={onListen}
                 onGone={landed}
                 onTouch={onTouch}
                 onSay={say}
@@ -346,16 +341,22 @@ export function Deck({
           <Answer tone="yes" label={YES} onHold={hold} onClick={() => claim("right")} />
         </div>
         <div
-          inert={answers !== "meaning"}
+          inert={answers === "word"}
           data-slot="answers-meaning"
           className={cn(
             "col-start-1 row-start-1 flex items-center self-center transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.2,0.8,0,1)]",
-            answers !== "meaning" && "scale-[0.96] opacity-0",
+            answers === "word" && "scale-[0.96] opacity-0",
           )}
         >
           <button
             type="button"
-            onClick={() => answer({ kind: "meaning", optionId: null })}
+            onClick={() =>
+              answer(
+                card?.kind === "explain"
+                  ? { kind: "explain", text: null, via: "typed" }
+                  : { kind: "meaning", optionId: null },
+              )
+            }
             className={cn(
               "text-text-secondary cursor-pointer rounded-full px-5 py-3 text-[14px] leading-5 font-medium outline-none",
               "bg-black/[0.05] transition-[background-color,scale] duration-200 hover:bg-black/[0.08] active:scale-[0.97]",
@@ -363,7 +364,28 @@ export function Deck({
               "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
             )}
           >
-            {NONE}
+            {/* Both are always here and trade places: the row is the same
+                size whichever card is on top. */}
+            <span className="grid justify-items-center">
+              <span
+                aria-hidden={answers === "explain"}
+                className={cn(
+                  "col-start-1 row-start-1 transition-opacity duration-200",
+                  answers === "explain" && "opacity-0",
+                )}
+              >
+                {NONE}
+              </span>
+              <span
+                aria-hidden={answers !== "explain"}
+                className={cn(
+                  "col-start-1 row-start-1 transition-opacity duration-200",
+                  answers !== "explain" && "opacity-0",
+                )}
+              >
+                {NOT_KNOWN}
+              </span>
+            </span>
           </button>
         </div>
       </div>
@@ -379,12 +401,19 @@ function Card({
   shown,
   onThrow,
   onPick,
+  onExplain,
+  dictation,
+  onListen,
   onGone,
   onTouch,
   onSay,
   press,
   ref,
 }: {
+  /** A meaning was said, typed or spoken. */
+  onExplain: (text: string, via: "typed" | "spoken") => void;
+  dictation: string | null;
+  onListen?: () => void;
   id: number;
   card: DeckCard;
   /** The one being played. Off, it was answered and is on its way out. */
@@ -601,8 +630,17 @@ function Card({
       >
         {card.kind === "word" ? (
           <Face card={card} />
-        ) : (
+        ) : card.kind === "meaning" ? (
           <Meanings card={card} live={live} onPick={onPick} />
+        ) : (
+          <Explain
+            card={card}
+            live={live}
+            dictation={dictation}
+            onSend={onExplain}
+            onTouch={onTouch}
+            onListen={onListen ?? (() => {})}
+          />
         )}
       </div>
     </div>

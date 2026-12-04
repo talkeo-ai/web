@@ -71,6 +71,19 @@ describe("when the voice speaks during the word cards", () => {
     expect(afterAnswer(at(20, { meaningNext: true }), said("meaning"))).toBeNull();
   });
 
+  it("says how to answer the first card that asks to say a meaning, once, and stops for the answer", () => {
+    expect(afterAnswer(at(15, { explainNext: true }), said())).toBe("explain");
+    expect(afterAnswer(at(15, { explainNext: true }), said("explain"))).toBe("half");
+    // Saying it and picking it are two ways of answering, each told once.
+    expect(afterAnswer(at(16, { meaningNext: true }), said("explain", "half"))).toBe("meaning");
+    expect(yields("explain")).toBe(true);
+    expect(points("explain")).toBeNull();
+  });
+
+  it("only tells a card that is being explained that there is no hurry", () => {
+    expect(whileWaiting(DOUBT_MS, said(), said(), "explain")).toBe("time");
+  });
+
   it("takes a card nobody answers as doubt first, one thing at a time", () => {
     expect(whileWaiting(DOUBT_MS, said(), said())).toBe("doubt");
     expect(whileWaiting(DOUBT_MS, said(), said("doubt"))).toBe("sounds");

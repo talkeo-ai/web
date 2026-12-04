@@ -25,7 +25,8 @@ import { knownSession, newSession } from "./session";
 export type OpenedMeasure =
   /** No service is configured: the page plays its own list and keeps nothing. */
   | { from: "page" }
-  | { from: "service"; step: Step }
+  /** `session` names the run, for the one thing the page opens itself: a dictation. */
+  | { from: "service"; step: Step; session: string }
   /** A service is configured and did not answer. */
   | { from: "nowhere" };
 
@@ -49,10 +50,10 @@ export async function openMeasure(locale: string, fresh = false): Promise<Opened
         if (isCoreError(error) && error.code === "BAD_ID") return null;
         throw error;
       });
-      if (step) return { from: "service", step };
+      if (step) return { from: "service", step, session: known };
     }
     const { session_id } = await newSession(asked satisfies Locale);
-    return { from: "service", step: await cardOf(session_id) };
+    return { from: "service", step: await cardOf(session_id), session: session_id };
   } catch (error) {
     console.error("the measurement did not open:", error instanceof Error ? error.message : error);
     return { from: "nowhere" };
@@ -62,6 +63,11 @@ export async function openMeasure(locale: string, fresh = false): Promise<Opened
 const replySchema = z.union([
   z.object({ kind: z.literal("word"), answer: z.enum(["yes", "no", "unsure"]) }),
   z.object({ kind: z.literal("meaning"), optionId: z.string().max(40).nullable() }),
+  z.object({
+    kind: z.literal("explain"),
+    text: z.string().max(600).nullable(),
+    via: z.enum(["typed", "spoken"]),
+  }),
 ]);
 /** Longer than this on one card is somebody who left, not somebody thinking. */
 const LONGEST_MS = 10 * 60 * 1000;
@@ -83,7 +89,13 @@ export async function answerMeasure(
   const response: ItemResponse =
     given.data.kind === "word"
       ? { answer: given.data.answer, latency_ms: latency }
-      : { chosen_option_id: given.data.optionId, latency_ms: latency };
+      : given.data.kind === "meaning"
+        ? { chosen_option_id: given.data.optionId, latency_ms: latency }
+        : {
+            explanation: given.data.text?.trim() || null,
+            via: given.data.via,
+            latency_ms: latency,
+          };
 
   try {
     await core()
@@ -134,7 +146,14 @@ function stepOf(result: NextItemResult): Step {
       expected,
     };
   }
-  // Said to the service when the run was created: it draws these two and no
-  // others. A third is a service out of step with this client.
+  if (item.instrument === "meaning_explain") {
+    return {
+      card: { kind: "explain", id: item.item_id, word: item.payload.word },
+      answered,
+      expected,
+    };
+  }
+  // Said to the service when the run was created: it draws these three and no
+  // others. A fourth is a service out of step with this client.
   throw new Error(`the measurement served ${item.instrument}, which this client does not draw`);
 }

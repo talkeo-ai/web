@@ -4,6 +4,7 @@ import { useLocale } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { answerMeasure, openMeasure } from "@/app/[locale]/(app)/onboarding/measure-actions";
+import { dictationUrl } from "@/core/dictation";
 import { hush, sayMeasure, speaking } from "@/lib/audio/say";
 import { OPENING, afterAnswer, points, whileWaiting, yields } from "@/lib/measure/coach";
 import type { Answer } from "@/lib/measure/deck";
@@ -211,6 +212,7 @@ export function Measure({
           unknownRun: unknownRun.current,
           over: step.card === null,
           meaningNext: step.card?.kind === "meaning",
+          explainNext: step.card?.kind === "explain",
         },
         said.current,
       );
@@ -218,13 +220,16 @@ export function Measure({
       // How to answer a card that just changed is said even behind another
       // line. A mark is not worth that: it waits for the next card, and past
       // a couple of them it is simply not said.
-      else if (line === "meaning") speak(line, { after: speaking() });
+      else if (line === "meaning" || line === "explain") speak(line, { after: speaking() });
       else if (line && !speaking()) speak(line);
     },
     [finish, speak],
   );
 
   const source = useRef<MeasureSource | null>(null);
+  /** Where a spoken answer goes: only a run on the service has somewhere. */
+  const [dictation, setDictation] = useState<string | null>(null);
+  const listening = useCallback(() => hush("measure"), []);
   const open = useCallback(async () => {
     setTable((last) => ({ ...last, card: null, state: "opening" }));
     let cards: MeasureSource | null = null;
@@ -234,8 +239,10 @@ export function Measure({
       const opened = await openMeasure(locale, from?.fresh === true).catch(
         () => ({ from: "nowhere" }) as const,
       );
-      if (opened.from === "service") cards = coreSource(opened.step, { answer: answerMeasure });
-      else if (opened.from === "page") cards = localSource();
+      if (opened.from === "service") {
+        cards = coreSource(opened.step, { answer: answerMeasure });
+        setDictation(dictationUrl(opened.session));
+      } else if (opened.from === "page") cards = localSource();
     }
     if (!here.current) return;
     if (!cards) {
@@ -366,6 +373,11 @@ export function Measure({
           sub="A la derecha si la conocés, a la izquierda si no"
         />
         <Heading
+          shown={asks === "explain"}
+          title="Contame qué significa"
+          sub="Hablando o escribiendo, con tus palabras"
+        />
+        <Heading
           shown={asks === "meaning"}
           title="Elegí el significado"
           sub="Tocá lo que significa la palabra"
@@ -386,8 +398,10 @@ export function Measure({
             total={table.expected}
             done={over}
             nudge={nudge}
+            dictation={dictation}
             onAnswer={answer}
             onTouch={touched}
+            onListen={listening}
           />
         </div>
         {/* The cards could not be had. Said plainly, with the one thing there
@@ -426,6 +440,8 @@ function replyOf(key: string, card: MeasureCard): Reply | null {
     if (key === "ArrowDown") return { kind: "word", answer: "unsure" };
     return null;
   }
+  // Said or typed into its own field, which has the keyboard.
+  if (card.kind === "explain") return null;
   if (key === "ArrowDown") return { kind: "meaning", optionId: null };
   const option = /^[1-9]$/.test(key) ? card.options[Number(key) - 1] : undefined;
   return option ? { kind: "meaning", optionId: option.id } : null;

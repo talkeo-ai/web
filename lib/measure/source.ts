@@ -29,13 +29,18 @@ export type MeaningCard = {
   options: { id: string; text: string }[];
 };
 
-export type MeasureCard = WordCard | MeaningCard;
+/** A word whose meaning the person says, typing it or speaking it. */
+export type ExplainCard = { kind: "explain"; id: string; word: string };
+
+export type MeasureCard = WordCard | MeaningCard | ExplainCard;
 
 export type Reply =
   /** "unsure" claims neither. It is not a no. */
   | { kind: "word"; answer: "yes" | "no" | "unsure" }
   /** `null` is "none of these". */
-  | { kind: "meaning"; optionId: string | null };
+  | { kind: "meaning"; optionId: string | null }
+  /** `null` is "I do not know it". */
+  | { kind: "explain"; text: string | null; via: "typed" | "spoken" };
 
 /** The card to play, or none once it is over, and how far along that is. */
 export type Step = {

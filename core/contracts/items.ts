@@ -118,6 +118,12 @@ export const meaningChoicePayloadSchema = z.object({
   options: z.array(z.object({ option_id: z.string(), text: z.string() })),
 });
 
+/**
+ * What does the word mean, in the person's own words? The word and nothing to
+ * recognise it by. Served only to a client that declared it can take it.
+ */
+export const meaningExplainPayloadSchema = z.object({ word: z.string() });
+
 /** Build the sentence from a bank; the prompt is in the user's language. */
 export const wordBankPayloadSchema = z.object({
   prompt_l1: z.string(),
@@ -215,6 +221,10 @@ export const meaningChoiceItemSchema = envelope(
   "meaning_choice",
   meaningChoicePayloadSchema,
 );
+export const meaningExplainItemSchema = envelope(
+  "meaning_explain",
+  meaningExplainPayloadSchema,
+);
 
 export const itemSchema = z.discriminatedUnion("instrument", [
   lexicalYesNoItemSchema,
@@ -235,6 +245,7 @@ export const itemSchema = z.discriminatedUnion("instrument", [
   contrastiveCardItemSchema,
   timedRecallItemSchema,
   meaningChoiceItemSchema,
+  meaningExplainItemSchema,
 ]);
 
 export const instrumentSchema = z.enum([
@@ -256,6 +267,7 @@ export const instrumentSchema = z.enum([
   "contrastive_card",
   "timed_recall",
   "meaning_choice",
+  "meaning_explain",
 ]);
 
 /** Every instrument the protocol defines. What this client draws is fewer. */
@@ -344,9 +356,22 @@ export const meaningChoiceResponseSchema = z.object({
   interrupted: z.boolean().optional(),
 });
 
+/**
+ * What the person said the word means, or null for "I do not know it". The
+ * key is always sent, as on the choice. It is judged on the other side and
+ * the judgement never comes back.
+ */
+export const meaningExplainResponseSchema = z.object({
+  explanation: z.string().max(600).nullable(),
+  via: z.enum(["typed", "spoken"]).optional(),
+  latency_ms: z.number().int(),
+  interrupted: z.boolean().optional(),
+});
+
 export const itemResponseSchema = z.union([
   lexicalYesNoResponseSchema,
   meaningChoiceResponseSchema,
+  meaningExplainResponseSchema,
   audioAttemptResponseSchema,
   cTestResponseSchema,
   writtenAttemptResponseSchema,
@@ -373,6 +398,9 @@ export type TeachCardResponse = z.infer<typeof teachCardResponseSchema>;
 export type AssembleResponse = z.infer<typeof assembleResponseSchema>;
 export type MeaningCardResponse = z.infer<typeof meaningCardResponseSchema>;
 export type MeaningChoiceResponse = z.infer<typeof meaningChoiceResponseSchema>;
+export type MeaningExplainResponse = z.infer<
+  typeof meaningExplainResponseSchema
+>;
 
 /**
  * Which response belongs to which instrument.
@@ -405,6 +433,7 @@ export type ResponseByInstrument = {
   contrastive_card: TeachCardResponse;
   timed_recall: RecallTypedResponse;
   meaning_choice: MeaningChoiceResponse;
+  meaning_explain: MeaningExplainResponse;
 };
 
 /** The item of one instrument, for renderers that handle exactly one. */

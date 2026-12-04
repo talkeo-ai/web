@@ -34,7 +34,7 @@ const ALMOST_LEFT = 5;
  */
 export const OPENING: readonly MeasureLine[] = ["intro", "right", "left"];
 /** The part of it that is about how to answer. */
-const HOW: readonly MeasureLine[] = ["right", "left", "meaning"];
+const HOW: readonly MeasureLine[] = ["right", "left", "explain", "meaning"];
 const DOUBTS: readonly MeasureLine[] = ["doubt", "sounds", "time"];
 /** The ones that name the answer for a doubt, which only a bare word has. */
 const TO_THE_MIDDLE: readonly MeasureLine[] = ["doubt", "sounds"];
@@ -51,8 +51,10 @@ export type Run = {
   unknownRun: number;
   /** No card followed the answer. */
   over: boolean;
-  /** The card that followed asks for a meaning. */
+  /** The card that followed asks to pick a meaning. */
   meaningNext: boolean;
+  /** The card that followed asks to say a meaning. */
+  explainNext?: boolean;
 };
 
 /** What an answer calls for, if anything. The last one always calls for the end. */
@@ -60,6 +62,7 @@ export function afterAnswer(run: Run, said: Said): MeasureLine | null {
   if (run.over) return "done";
 
   // The way of answering just changed, which outranks any mark.
+  if (run.explainNext && !said.has("explain")) return "explain";
   if (run.meaningNext && !said.has("meaning")) return "meaning";
 
   const half = Math.floor(run.expected / 2);
@@ -83,7 +86,7 @@ export function whileWaiting(
   idleMs: number,
   onCard: Said,
   said: Said,
-  card: "word" | "meaning" = "word",
+  card: "word" | "meaning" | "explain" = "word",
 ): MeasureLine | null {
   if (AWAYS.some((line) => onCard.has(line))) return null;
 

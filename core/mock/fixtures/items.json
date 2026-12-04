@@ -284,6 +284,20 @@
         "expected": 52
       }
     },
+    "meaning_explain": {
+      "schema_version": 1,
+      "item": {
+        "item_id": "it_0019",
+        "instrument": "meaning_explain",
+        "payload": {
+          "word": "cellar"
+        }
+      },
+      "progress": {
+        "answered": 32,
+        "expected": 52
+      }
+    },
     "step_done": {
       "schema_version": 1,
       "item": null,

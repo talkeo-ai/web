@@ -24,8 +24,13 @@ export const MEASURE_LINES = {
   sounds: "Ante la duda, el del medio.",
   time: "No hay apuro.",
 
-  /** The first card that asks what a word means instead of whether it is known. */
-  meaning: "Ahora elegí qué significa.",
+  /**
+   * The first card that asks what a word means instead of whether it is
+   * known: said in their own words, and then, where that did not settle it,
+   * picked from a few.
+   */
+  explain: "Ahora contame qué significa. Podés hablar o escribir.",
+  meaning: "Acá elegí cuál es.",
 
   /** Somebody who stopped answering altogether. */
   here: "Seguimos cuando quieras.",
