@@ -43,15 +43,18 @@ const LAST_LINE_MAX_MS = 6_000;
  */
 export function Measure({
   active,
+  from,
   onProgress,
   onDone,
 }: {
   /** Whether this is the screen being used: keys and voice follow it. */
   active: boolean;
+  /** Answers already given, for a deck opened part of the way through. */
+  from?: Answer[];
   onProgress: (answered: number, of: number) => void;
   onDone: (level: Level, answers: Answer[]) => void;
 }) {
-  const [answers, setAnswers] = useState<Answer[]>([]);
+  const [answers, setAnswers] = useState<Answer[]>(from ?? []);
   const card = useMemo<DeckCard | null>(() => {
     const word = nextWord(answers);
     return word ? { word, shown: bandShown(word, answers) } : null;
