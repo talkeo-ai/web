@@ -165,8 +165,8 @@ describe("the catalog", () => {
 });
 
 describe("the instrument catalog", () => {
-  it("defines seventeen instruments", () => {
-    expect(INSTRUMENTS).toHaveLength(17);
+  it("defines eighteen instruments", () => {
+    expect(INSTRUMENTS).toHaveLength(18);
   });
 
   it("has a recorded item for every instrument", () => {

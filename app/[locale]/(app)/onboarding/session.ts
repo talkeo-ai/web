@@ -1,0 +1,51 @@
+import "server-only";
+
+import { cookies } from "next/headers";
+
+import { core } from "@/core";
+import type { Locale } from "@/lib/i18n/routing";
+
+/**
+ * The run this browser is in, as the service knows it.
+ *
+ * One id for the whole onboarding: the cards are measured under it and the
+ * conversation that follows is held under it, so what was measured belongs to
+ * the person the conversation meets. It lives in a cookie the page cannot
+ * read, and nothing here takes an id from a caller: the id of a run is not
+ * something a page should be able to hand over for somebody else's.
+ */
+
+const SESSION_COOKIE = "talkeo_interview";
+/** A run somebody can come back to tomorrow, and not much longer. */
+const KEEPS_FOR = 60 * 60 * 24 * 7;
+
+export async function knownSession(): Promise<string | null> {
+  return (await cookies()).get(SESSION_COOKIE)?.value ?? null;
+}
+
+/** A new person and a new run, remembered by this browser. */
+export async function newSession(locale: Locale) {
+  const { user_id } = await core().createAnonymousUser();
+  const created = await core().createSession({
+    user_id,
+    client: {
+      surface: "web",
+      locale,
+      // Text and audio both: the person chooses, and the choice is theirs to
+      // change halfway through.
+      artefacts: ["text", "audio"],
+      // What this client draws of the measurement. Nothing else is asked for.
+      supported_instruments: ["lexical_yesno", "meaning_choice"],
+    },
+  });
+
+  (await cookies()).set(SESSION_COOKIE, created.session_id, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: KEEPS_FOR,
+  });
+
+  return created;
+}

@@ -234,6 +234,14 @@ export const nextItemResultSchema = z.object({
   ...versioned,
   item: itemSchema.nullable().optional(),
   flow: flowSchema.nullable().optional(),
+  /**
+   * How far along the step is, for a bar and nothing else. `expected` is an
+   * estimate: the step ends when the item is null, not at a count.
+   */
+  progress: z
+    .object({ answered: z.number().int(), expected: z.number().int() })
+    .nullable()
+    .optional(),
 });
 
 export const submitResponseRequestSchema = z.object({

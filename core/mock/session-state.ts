@@ -61,7 +61,7 @@ export type MockSession = {
   served: Map<string, Instrument>;
   answered: number;
   /** The yes/no answers to the opening items, in order. */
-  opening_answers: ("yes" | "no")[];
+  opening_answers: ("yes" | "no" | "unsure")[];
   missions_done: Set<string>;
   delta: Delta | null;
 };

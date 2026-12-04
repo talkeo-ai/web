@@ -108,6 +108,16 @@ export const meaningCardPayloadSchema = z.object({
   swipe_left_allowed: z.literal(true),
 });
 
+/**
+ * Which of these does the word mean? Served where saying "I know it" stops
+ * telling knowing from recognising. Which option is right is not here and is
+ * never sent: the pick is judged on the other side.
+ */
+export const meaningChoicePayloadSchema = z.object({
+  word: z.string(),
+  options: z.array(z.object({ option_id: z.string(), text: z.string() })),
+});
+
 /** Build the sentence from a bank; the prompt is in the user's language. */
 export const wordBankPayloadSchema = z.object({
   prompt_l1: z.string(),
@@ -201,6 +211,10 @@ export const timedRecallItemSchema = envelope(
   "timed_recall",
   timedRecallPayloadSchema,
 );
+export const meaningChoiceItemSchema = envelope(
+  "meaning_choice",
+  meaningChoicePayloadSchema,
+);
 
 export const itemSchema = z.discriminatedUnion("instrument", [
   lexicalYesNoItemSchema,
@@ -220,6 +234,7 @@ export const itemSchema = z.discriminatedUnion("instrument", [
   wordBankItemSchema,
   contrastiveCardItemSchema,
   timedRecallItemSchema,
+  meaningChoiceItemSchema,
 ]);
 
 export const instrumentSchema = z.enum([
@@ -240,6 +255,7 @@ export const instrumentSchema = z.enum([
   "word_bank",
   "contrastive_card",
   "timed_recall",
+  "meaning_choice",
 ]);
 
 /** Every instrument the protocol defines. What this client draws is fewer. */
@@ -248,7 +264,8 @@ export const INSTRUMENTS = instrumentSchema.options;
 // --- responses: client to service ---
 
 export const lexicalYesNoResponseSchema = z.object({
-  answer: z.enum(["yes", "no"]),
+  /** "unsure" claims neither: it is not a no, and it is not counted as one. */
+  answer: z.enum(["yes", "no", "unsure"]),
   latency_ms: z.number().int(),
   /**
    * Whatever the user said or typed about the word while answering. Never
@@ -317,8 +334,19 @@ export const meaningCardResponseSchema = z
     message: "a meaning card is answered or swiped left, never passed",
   });
 
+/**
+ * The option picked, or null for "none of these". The key is always sent: an
+ * answer with no pick in it and an answer that forgot to say are different.
+ */
+export const meaningChoiceResponseSchema = z.object({
+  chosen_option_id: z.string().nullable(),
+  latency_ms: z.number().int(),
+  interrupted: z.boolean().optional(),
+});
+
 export const itemResponseSchema = z.union([
   lexicalYesNoResponseSchema,
+  meaningChoiceResponseSchema,
   audioAttemptResponseSchema,
   cTestResponseSchema,
   writtenAttemptResponseSchema,
@@ -344,6 +372,7 @@ export type ChoiceResponse = z.infer<typeof choiceResponseSchema>;
 export type TeachCardResponse = z.infer<typeof teachCardResponseSchema>;
 export type AssembleResponse = z.infer<typeof assembleResponseSchema>;
 export type MeaningCardResponse = z.infer<typeof meaningCardResponseSchema>;
+export type MeaningChoiceResponse = z.infer<typeof meaningChoiceResponseSchema>;
 
 /**
  * Which response belongs to which instrument.
@@ -375,6 +404,7 @@ export type ResponseByInstrument = {
   word_bank: AssembleResponse;
   contrastive_card: TeachCardResponse;
   timed_recall: RecallTypedResponse;
+  meaning_choice: MeaningChoiceResponse;
 };
 
 /** The item of one instrument, for renderers that handle exactly one. */
