@@ -106,7 +106,7 @@ describe("the interface's sounds", () => {
 
     preloadSounds();
 
-    expect(FakeAudio.created).toHaveLength(6);
+    expect(FakeAudio.created).toHaveLength(7);
     expect(FakeAudio.created.every((audio) => audio.loads === 1)).toBe(true);
   });
 

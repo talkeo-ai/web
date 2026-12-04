@@ -12,6 +12,7 @@ import {
   type Level,
 } from "@/lib/measure/deck";
 import type { Side } from "@/lib/measure/use-card-drag";
+import { playSound, preloadSounds } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
 import { DECK_OUT_MS, Deck, type DeckCard, type DeckHandle } from "./deck";
@@ -46,6 +47,9 @@ export function Measure({
     return word ? { word, shown: bandShown(word, answers) } : null;
   }, [answers]);
 
+  useEffect(() => {
+    if (active) preloadSounds("card.swipe");
+  }, [active]);
   useEffect(() => onProgress(answers.length, DECK_SIZE), [onProgress, answers.length]);
 
   // Timed from the paint of the card being answered, not from the answer to
@@ -93,6 +97,9 @@ export function Measure({
         },
       ];
       setAnswers(all);
+      // One sound for both sides: a yes that sounded better than a no would
+      // be the screen grading the answer.
+      playSound("card.swipe");
 
       if (all.length === Math.floor(DECK_SIZE / 2)) say("half");
       if (all.length === DECK_SIZE) {

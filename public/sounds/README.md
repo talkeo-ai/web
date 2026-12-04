@@ -12,6 +12,11 @@ and the tables there decide which file that is.
 | `press.wav` | the visitor goes back a question | 120 ms |
 | `start.wav` | the visitor starts | 1.0 s |
 | `next.wav` | a question is answered and the next one comes | 130 ms |
+| `swipe.wav` | a word card is thrown, to either side | 110 ms |
+
+`swipe.wav` peaks at −12 dBFS, not −6: it is a breath of noise rather than a click, so at the
+same peak it is heard louder than the others, and it is the one sound played thirty times in a
+row.
 
 `select`, `snap`, `tick` and `press` are not recordings: they are four recipes of the beUI
 sound kit (MIT, Copyright (c) 2026 Saurabh Chauhan, `starc007/ui-components`), rendered to a
