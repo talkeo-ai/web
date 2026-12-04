@@ -205,12 +205,6 @@ export function ShellMock() {
           >
             <ViewTransition name="talkeo-orb" share="shell-orb" default="none">
               <div className="bg-surface-secondary border-border shadow-raised relative size-14 overflow-hidden rounded-full border">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/logo.png"
-                  alt=""
-                  className="absolute inset-[4.5%] h-[91%] w-[91%] rounded-full object-cover"
-                />
                 <div className="relative h-full w-full">
                   <OrbWidget />
                 </div>

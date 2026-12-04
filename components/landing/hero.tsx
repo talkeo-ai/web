@@ -146,12 +146,6 @@ export async function Hero() {
                   label={t("cta")}
                   className="bg-surface-secondary border-border focus-key:ring-ring focus-key:ring-offset-background shadow-raised relative block h-full w-full overflow-hidden rounded-full border focus-key:ring-2 focus-key:ring-offset-4 focus-visible:outline-none"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/logo.png"
-                    alt=""
-                    className="absolute inset-[4.5%] h-[91%] w-[91%] rounded-full object-cover"
-                  />
                   <div className="relative h-full w-full">
                     <OrbWidget />
                   </div>
