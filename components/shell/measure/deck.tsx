@@ -200,7 +200,10 @@ export function Deck({
   // Written straight to the row and not through state: it changes on every
   // frame of a drag, and nothing else here needs to be drawn again for it.
   const words = useRef<HTMLDivElement>(null);
-  const say = useCallback((side: Side | null, amount: number) => {
+  const say = useCallback((side: Side | null, amount: number, eased: boolean) => {
+    // Under a hand the answers follow frame by frame; easing each frame's
+    // step would only make them trail the card.
+    words.current?.style.setProperty("--answers-ease", eased ? "150ms" : "0ms");
     words.current?.style.setProperty("--yes", String(side === "right" ? amount : 0));
     words.current?.style.setProperty("--no", String(side === "left" ? amount : 0));
   }, []);
@@ -263,7 +266,7 @@ export function Deck({
                 } as CSSProperties
               }
             >
-              <Face card={gone.card} side={gone.side} commitment={1} />
+              <Face card={gone.card} given={gone.side} />
             </div>
           ))}
         </div>
@@ -306,19 +309,53 @@ function Card({
   onAnswer: (side: Side, fromX: number) => void;
   onTouch: () => void;
   /** The side the card is on its way to, and how far along, for whoever words it. */
-  onSay: (side: Side | null, amount: number) => void;
+  onSay: (side: Side | null, amount: number, eased: boolean) => void;
   /** The answer whose button is being held down, if one is. */
   press: Side | null;
 }) {
   // What is shown runs on its own clock and gives way the moment a hand
   // arrives: the drag goes on from wherever the card was, so catching it in
   // the middle of a lean does not snap it back under the pointer.
-  const [shownDx, setShownDx] = useState(0);
-  const shownNow = useRef(0);
-  const stopShown = useRef<() => void>(() => {});
-  const drag = useCardDrag({ origin: () => shownNow.current, onCommit: onAnswer });
-  const { held, handleProps } = drag;
+  const element = useRef<HTMLDivElement>(null);
+  const at = useRef(0);
 
+  // Where the card is and what its face says about it are written straight
+  // onto the element, never through a render: this runs on every move of a
+  // finger and on every frame of a lean, and the card's own layer is all that
+  // has to change for it. `face` is whether the face answers to the move (a
+  // hand, a lean, a held button) or stays as it is (the arrival sway), and
+  // `eased` whether the card travels there or is put there.
+  const place = useCallback(
+    (dx: number, { face = true, turn = 0, eased = false } = {}) => {
+      const card = element.current;
+      if (!card) return;
+      at.current = dx;
+      // Nothing eases while held: the pointer is the animation. Let go short,
+      // it settles back with the faintest overshoot. What is shown is drawn
+      // frame by frame and must not be smoothed again.
+      card.style.transition = eased ? SETTLE : "none";
+      card.style.transform = `translate3d(${dx}px, 0, 0) rotate(${dx * TILT + turn}deg)`;
+      const sure = face ? Math.min(Math.abs(dx) / CARD_COMMIT_PX, 1) : 0;
+      card.style.setProperty("--to-yes", String(dx > 0 ? sure : 0));
+      card.style.setProperty("--to-no", String(dx < 0 ? sure : 0));
+      onSay(sure === 0 ? null : dx < 0 ? "left" : "right", Math.min(sure * 2, 1), eased);
+    },
+    [onSay],
+  );
+  useEffect(() => () => onSay(null, 0, true), [onSay]);
+
+  const stopShown = useRef<() => void>(() => {});
+  const { held, holding, handleProps } = useCardDrag({
+    origin: () => at.current,
+    onMove: (dx, still) => place(dx, { eased: !still }),
+    onCommit: onAnswer,
+  });
+
+  // What is shown runs on its own clock and gives way the moment a hand
+  // arrives: the drag goes on from wherever the card was, so catching it in
+  // the middle of a lean does not snap it back under the pointer. While it
+  // sways the face stays as it is; a lean is the answer being shown, so the
+  // tint and the mark follow it as they follow a hand.
   const shownId = shown?.id;
   const kind = shown?.kind;
   const toward = shown?.toward;
@@ -326,72 +363,56 @@ function Card({
   useEffect(() => {
     if (shownId === undefined || reducedMotion()) return;
     const sign = toward === "left" ? -1 : 1;
-    const at = kind === "lean" ? leanAt : swayAt;
-    const total = kind === "lean" ? LEAN_MS : SWAY_MS;
-    const set = (dx: number) => {
-      shownNow.current = dx;
-      setShownDx(dx);
-    };
+    const lean = kind === "lean";
+    const where = lean ? leanAt : swayAt;
+    const total = lean ? LEAN_MS : SWAY_MS;
     let frame = 0;
     const start = performance.now() + afterMs;
     const tick = (now: number) => {
       const ms = now - start;
-      set(ms >= total ? 0 : sign * at(ms));
+      const dx = ms >= total ? 0 : sign * where(ms);
+      place(dx, { face: lean, turn: lean ? 0 : dx * SWAY.turn });
       if (ms < total) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    stopShown.current = () => {
-      cancelAnimationFrame(frame);
-      set(0);
-    };
+    stopShown.current = () => cancelAnimationFrame(frame);
     return () => cancelAnimationFrame(frame);
-  }, [shownId, kind, toward, afterMs]);
+  }, [shownId, kind, toward, afterMs, place]);
 
   // An answer's button held down takes the card where that answer would,
   // and letting go of it off the button brings the card back.
-  const pressing = press !== null && !held && drag.dx === 0;
-  const showing = !pressing && shownDx !== 0 && !held && drag.dx === 0;
-  const leaning = showing && kind === "lean";
-  const dx = pressing ? (press === "left" ? -LEAN.px : LEAN.px) : showing ? shownDx : drag.dx;
-  // While it sways the face stays as it is: "swipe to answer" holds and no
-  // tint comes up. A lean is the answer being shown, so the foot and the tint
-  // follow it as they follow a hand.
-  const commitment = pressing
-    ? Math.min(LEAN.px / CARD_COMMIT_PX, 1)
-    : !showing
-    ? drag.commitment
-    : leaning
-      ? Math.min(Math.abs(shownDx) / CARD_COMMIT_PX, 1)
-      : 0;
-  const side: Side | null = dx === 0 || (showing && !leaning) ? null : dx < 0 ? "left" : "right";
-  const saying = Math.min(commitment * 2, 1);
-  useEffect(() => onSay(side, saying), [onSay, side, saying]);
-  useEffect(() => () => onSay(null, 0), [onSay]);
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (holding.current) return;
+    if (press !== null) {
+      stopShown.current();
+      pressed.current = true;
+      place(press === "left" ? -LEAN.px : LEAN.px, { eased: true });
+    } else if (pressed.current) {
+      pressed.current = false;
+      place(0, { eased: true });
+    }
+  }, [press, holding, place]);
+
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
-    // The drag reads where the card is before what was moving it lets go.
-    handleProps.onPointerDown(event);
+    // What was moving the card lets go first, and the drag goes on from
+    // where that left it.
     stopShown.current();
+    handleProps.onPointerDown(event);
     onTouch();
   };
 
   return (
     <div
       {...handleProps}
+      ref={element}
       onPointerDown={onPointerDown}
       data-slot="card-live"
       className={cn(
-        "absolute inset-0 z-10 touch-pan-y select-none",
+        "absolute inset-0 z-10 touch-pan-y select-none will-change-transform",
         held ? "cursor-grabbing" : "cursor-grab",
       )}
-      style={{
-        transform: `translate3d(${dx}px, 0, 0) rotate(${dx * TILT + (showing && !leaning ? shownDx * SWAY.turn : 0)}deg)`,
-        transformOrigin: HINGE,
-        // Nothing eases while held: the pointer is the animation. Let go
-        // short, it settles back with the faintest overshoot. What is shown
-        // is drawn frame by frame and must not be smoothed again.
-        transition:
-          held || showing ? undefined : "transform 480ms cubic-bezier(0.2, 1.25, 0.35, 1)",
-      }}
+      style={{ transformOrigin: HINGE }}
     >
       {/* The entrance lives one layer in, never on the layer the hand moves.
           A running animation overrides the inline transform, so with both on
@@ -409,11 +430,23 @@ function Card({
           } as CSSProperties
         }
       >
-        <Face card={card} side={side} commitment={commitment} reveal />
+        <Face card={card} reveal />
       </div>
     </div>
   );
 }
+
+/** Let go short of answering, the card settles back with the faintest overshoot. */
+const SETTLE = "transform 480ms cubic-bezier(0.2, 1.25, 0.35, 1)";
+/**
+ * How far the card is on its way to each answer, 0 to 1, as the card that
+ * holds the face says it (`--to-yes`, `--to-no`). The hint hands over to the
+ * answer in the first half of the way, so the two never sit on top of each
+ * other legibly.
+ */
+const TO_YES = "var(--to-yes, 0)";
+const TO_NO = "var(--to-no, 0)";
+const handover = (way: string) => `min(1, calc(${way} * 2))`;
 
 /**
  * The card's face: tags at the top (what kind of word, and the band it sits
@@ -423,39 +456,44 @@ function Card({
  */
 function Face({
   card,
-  side,
-  commitment,
+  given,
   reveal = false,
 }: {
   card: DeckCard;
-  side: Side | null;
-  commitment: number;
+  /** The answer already given, for a card on its way out. */
+  given?: Side;
   /** Comes into focus as it arrives, instead of being there already. */
   reveal?: boolean;
 }) {
-  // The hint hands over to the answer in the first half of the drag, so the
-  // two never sit on top of each other legibly.
-  const handover = Math.min(commitment * 2, 1);
-  const yes = side === "right" ? handover : 0;
-  const no = side === "left" ? handover : 0;
   const { word } = card;
 
+  // Nothing here is drawn again as the card moves: each piece reads how far
+  // along the card is and is its own layer, so a drag changes opacities the
+  // compositor already holds.
   return (
-    <div className={cn(SURFACE, "@container relative flex h-full flex-col overflow-hidden")}>
+    <div
+      className={cn(SURFACE, "@container relative flex h-full flex-col overflow-hidden")}
+      style={
+        given
+          ? ({ "--to-yes": given === "right" ? 1 : 0, "--to-no": given === "left" ? 1 : 0 } as CSSProperties)
+          : undefined
+      }
+    >
       {/* The side's tint, faint, as strong as the hand is sure. */}
       <div
         aria-hidden
-        className={cn(
-          "pointer-events-none absolute inset-0",
-          side === "right" && "bg-[#1fae5b]/[0.09]",
-          side === "left" && "bg-[#e0241b]/[0.07]",
-        )}
-        style={{ opacity: commitment }}
+        className="pointer-events-none absolute inset-0 bg-[#1fae5b]/[0.09] will-change-[opacity]"
+        style={{ opacity: TO_YES }}
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-[#e0241b]/[0.07] will-change-[opacity]"
+        style={{ opacity: TO_NO }}
       />
       {/* The answer the hand is giving, stamped where the tags were: on the
           corner the card is leaving behind, tipped the way it is going. */}
-      <Stamp tone="yes" shown={yes} />
-      <Stamp tone="no" shown={no} />
+      <Stamp tone="yes" />
+      <Stamp tone="no" />
 
       <div
         className="relative flex flex-1 flex-col p-[22px]"
@@ -466,8 +504,8 @@ function Face({
         }
       >
         <div
-          className="flex items-center justify-between gap-2"
-          style={{ opacity: 1 - handover }}
+          className="flex items-center justify-between gap-2 will-change-[opacity]"
+          style={{ opacity: `calc(1 - ${handover(`max(${TO_YES}, ${TO_NO})`)})` }}
         >
           <span
             className={cn(
@@ -511,19 +549,21 @@ function Face({
  * words for it are under the deck, where they read better than squeezed in
  * beside it (Joaquin, 4/dic).
  */
-function Stamp({ tone, shown }: { tone: "yes" | "no"; shown: number }) {
+function Stamp({ tone }: { tone: "yes" | "no" }) {
   const Icon = tone === "yes" ? Check : X;
+  const shown = handover(tone === "yes" ? TO_YES : TO_NO);
   return (
     <span
       aria-hidden
       data-slot="card-stamp"
       className={cn(
-        "pointer-events-none absolute top-[14px] z-10",
+        "pointer-events-none absolute top-[14px] z-10 will-change-[opacity,scale]",
         tone === "yes" ? cn(GREEN_TEXT, "left-[16px]") : cn(RED_TEXT, "right-[16px]"),
       )}
       style={{
         opacity: shown,
-        transform: `rotate(${tone === "yes" ? -10 : 10}deg) scale(${0.8 + 0.2 * shown})`,
+        rotate: `${tone === "yes" ? -10 : 10}deg`,
+        scale: `calc(0.8 + 0.2 * ${shown})`,
       }}
     >
       <Icon className="size-[60px]" strokeWidth={3.5} />
@@ -541,23 +581,23 @@ function Answer(props: Parameters<typeof Choice>[0]) {
   const other = yes ? "var(--no, 0)" : "var(--yes, 0)";
   return (
     <div
-      className="flex w-[96px] flex-col items-center gap-2 transition-opacity duration-150"
+      className="flex w-[96px] flex-col items-center gap-2 transition-opacity duration-[var(--answers-ease,150ms)]"
       style={{ opacity: `calc(1 - ${other} * 0.65)` }}
     >
       <div
-        className="transition-[scale] duration-150"
+        className="transition-[scale] duration-[var(--answers-ease,150ms)]"
         style={{ scale: `calc(1 + ${own} * 0.18 - ${other} * 0.08)` }}
       >
         <Choice {...props} />
       </div>
       <span
         aria-hidden
-        className="text-text-secondary/80 relative text-[12px] leading-4 font-medium whitespace-nowrap transition-[scale,translate] duration-150"
+        className="text-text-secondary/80 relative text-[12px] leading-4 font-medium whitespace-nowrap transition-[scale,translate] duration-[var(--answers-ease,150ms)]"
         style={{ scale: `calc(1 + ${own} * 0.1)`, translate: `0 calc(${own} * 4px)` }}
       >
         {props.label}
         <span
-          className={cn(yes ? GREEN_TEXT : RED_TEXT, "absolute inset-0 transition-opacity duration-150")}
+          className={cn(yes ? GREEN_TEXT : RED_TEXT, "absolute inset-0 transition-opacity duration-[var(--answers-ease,150ms)]")}
           style={{ opacity: own }}
         >
           {props.label}
@@ -612,7 +652,7 @@ function Choice({
       <span
         aria-hidden
         className={cn(
-          "absolute inset-0 flex items-center justify-center rounded-full text-white transition-opacity duration-150",
+          "absolute inset-0 flex items-center justify-center rounded-full text-white transition-opacity duration-[var(--answers-ease,150ms)]",
           tone === "yes" ? "bg-[#1fae5b]" : "bg-[#e0241b]",
         )}
         style={{ opacity: tone === "yes" ? "var(--yes, 0)" : "var(--no, 0)" }}
