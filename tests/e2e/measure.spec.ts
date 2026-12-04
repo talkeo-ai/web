@@ -5,7 +5,9 @@ import { expect, test, type Page } from "@playwright/test";
  * the questions: the cards must not wait on a line that is never heard.
  */
 
-const title = (page: Page) => page.getByRole("heading", { level: 1 });
+// The questions' screen stays mounted under this one, inert, so the heading is
+// asked for by name.
+const title = (page: Page) => page.getByRole("heading", { name: "¿Conocés esta palabra?" });
 const word = (page: Page) => page.locator('[data-slot="card-deck"] p[lang="en"]').last();
 
 async function reachTheCards(page: Page) {
@@ -27,7 +29,7 @@ async function reachTheCards(page: Page) {
   await page.getByRole("radio", { name: "En español" }).click();
   await next();
 
-  await expect(title(page)).toHaveText("¿Conocés esta palabra?");
+  await expect(title(page)).toBeVisible();
 }
 
 test("the questions hand over to the word cards", async ({ page }) => {
@@ -85,5 +87,8 @@ test("the last card leaves the screen to what comes next", async ({ page }) => {
     if (answered < 29) await expect(word(page)).not.toHaveText(shown!);
   }
 
-  await expect(title(page)).toBeHidden({ timeout: 10_000 });
+  // The cards' screen is left mounted while it fades, and can no longer be used.
+  await expect(page.locator('[inert] [data-slot="card-deck"]')).toHaveCount(1, {
+    timeout: 10_000,
+  });
 });
