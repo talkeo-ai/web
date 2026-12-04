@@ -47,6 +47,14 @@ export async function POST(request: Request): Promise<Response> {
     return spoken ? heard(spoken.audio, spoken.sampleRate) : new Response(null, { status: 204 });
   }
 
+  const take = TAKES[line];
+  if (take && !kept.has(line)) {
+    const whole = chosen(take, request.url);
+    keep(line, whole);
+    // A take that cannot be had is forgotten by then, and the line is made.
+    await whole;
+  }
+
   const made = kept.get(line);
   if (made) {
     const whole = await made;
@@ -85,6 +93,31 @@ function heard(audio: BodyInit, sampleRate: number): Response {
 }
 
 type Kept = { audio: ArrayBuffer; sampleRate: number };
+
+/**
+ * Lines whose take was picked by ear. The voice does not say a sentence the
+ * same way twice, and this one came out wrong often enough that the take
+ * Joaquin approved is the one everybody hears (4/dic). Keyed by the words:
+ * a line that is reworded goes back to being made.
+ */
+const TAKES: Record<string, { path: string; sampleRate: number }> = {
+  "Y a la izquierda si no la conocés.": { path: "/voice/measure-left.pcm", sampleRate: 24_000 },
+};
+
+/** Null when the file cannot be had, and the line is then made as any other. */
+async function chosen(
+  take: { path: string; sampleRate: number },
+  from: string,
+): Promise<Kept | null> {
+  try {
+    const response = await fetch(new URL(take.path, from), { cache: "no-store" });
+    if (!response.ok) return null;
+    const audio = await response.arrayBuffer();
+    return audio.byteLength > 0 ? { audio, sampleRate: take.sampleRate } : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The lines that are the same for everybody, made once and kept for as long
