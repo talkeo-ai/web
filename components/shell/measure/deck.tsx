@@ -272,45 +272,26 @@ export function Deck({
       {/* The answers stay where they are until the deck is played, and then
           leave the way everything on this screen leaves. */}
       <div
+        ref={words}
         inert={!card}
         className={cn(
-          "flex shrink-0 items-center gap-6 pt-5 pb-8 transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+          "flex shrink-0 items-start gap-2 pt-5 pb-6 transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
           !card && "scale-[0.98] opacity-0",
         )}
       >
-        <Choice tone="no" label={NO} onHold={hold} onClick={() => choose("left")} />
-        {/* Between the two answers: where you are, and, while a card is on
-            its way to one side, that side in words. The mark is on the card
-            and the words are here, where the card never covers them. */}
-        <div
-          ref={words}
-          className="grid w-[124px] place-items-center *:transition-opacity *:duration-150 *:[grid-area:1/1]"
+        <Answer tone="no" label={NO} onHold={hold} onClick={() => choose("left")} />
+        {/* Where you are stays where it is. What each side means is under
+            its own button, and takes its colour as the card goes that way. */}
+        <p
+          aria-live="polite"
+          aria-label={`Palabra ${Math.min(index + 1, total)} de ${total}`}
+          className="text-text-secondary flex h-12 w-[72px] items-center justify-center text-[13px] font-medium tabular-nums transition-opacity duration-150"
+          style={{ opacity: "calc(1 - max(var(--yes, 0), var(--no, 0)) * 0.6)" }}
         >
-          <p
-            aria-live="polite"
-            aria-label={`Palabra ${Math.min(index + 1, total)} de ${total}`}
-            className="text-text-secondary text-center text-[13px] font-medium tabular-nums"
-            style={{ opacity: "calc(1 - max(var(--yes, 0), var(--no, 0)))" }}
-          >
-            {Math.min(index + 1, total)}
-            <span className="opacity-60"> / {total}</span>
-          </p>
-          <span
-            aria-hidden
-            className={cn(GREEN_TEXT, "font-heading text-[16px] font-semibold tracking-[-0.01em] whitespace-nowrap")}
-            style={{ opacity: "var(--yes, 0)" }}
-          >
-            {YES}
-          </span>
-          <span
-            aria-hidden
-            className={cn(RED_TEXT, "font-heading text-[16px] font-semibold tracking-[-0.01em] whitespace-nowrap")}
-            style={{ opacity: "var(--no, 0)" }}
-          >
-            {NO}
-          </span>
-        </div>
-        <Choice tone="yes" label={YES} onHold={hold} onClick={() => choose("right")} />
+          {Math.min(index + 1, total)}
+          <span className="opacity-60">&nbsp;/ {total}</span>
+        </p>
+        <Answer tone="yes" label={YES} onHold={hold} onClick={() => choose("right")} />
       </div>
     </div>
   );
@@ -556,11 +537,45 @@ function Stamp({ tone, shown }: { tone: "yes" | "no"; shown: number }) {
   );
 }
 
+/** An answer and, under it, what it means. */
+function Answer(props: Parameters<typeof Choice>[0]) {
+  const yes = props.tone === "yes";
+  // How far the card is on its way to this answer, and to the other one.
+  // Nothing changes place: the answer being given grows and fills, and the
+  // one that is not steps back.
+  const own = yes ? "var(--yes, 0)" : "var(--no, 0)";
+  const other = yes ? "var(--no, 0)" : "var(--yes, 0)";
+  return (
+    <div
+      className="flex w-[96px] flex-col items-center gap-2 transition-opacity duration-150"
+      style={{ opacity: `calc(1 - ${other} * 0.65)` }}
+    >
+      <div
+        className="transition-[scale] duration-150"
+        style={{ scale: `calc(1 + ${own} * 0.18 - ${other} * 0.08)` }}
+      >
+        <Choice {...props} />
+      </div>
+      <span
+        aria-hidden
+        className="text-text-secondary/80 relative text-[12px] leading-4 font-medium whitespace-nowrap transition-[scale,translate] duration-150"
+        style={{ scale: `calc(1 + ${own} * 0.1)`, translate: `0 calc(${own} * 4px)` }}
+      >
+        {props.label}
+        <span
+          className={cn(yes ? GREEN_TEXT : RED_TEXT, "absolute inset-0 transition-opacity duration-150")}
+          style={{ opacity: own }}
+        >
+          {props.label}
+        </span>
+      </span>
+    </div>
+  );
+}
+
 /**
  * A round answer, the size and the soft drop of the call's two controls that
- * take this place afterwards. No word under it: the card already asks the
- * question and the marks are the answer; the word is still there for a
- * screen reader and on hover.
+ * take this place afterwards.
  *
  * Green and red, as soft as each other: the colours say which is which, and
  * neither stands out as the screen's main button.
@@ -590,7 +605,7 @@ function Choice({
       aria-label={label}
       title={label}
       className={cn(
-        "flex size-12 cursor-pointer items-center justify-center rounded-full outline-none",
+        "relative flex size-12 cursor-pointer items-center justify-center rounded-full outline-none",
         "shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)]",
         "transition-[background-color,scale] duration-200 active:scale-95",
         "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
@@ -599,6 +614,17 @@ function Choice({
           : cn(RED_TEXT, "bg-[#e0241b]/[0.2] hover:bg-[#e0241b]/[0.28] dark:bg-[#e0241b]/[0.28] dark:hover:bg-[#e0241b]/[0.36]"),
       )}
     >
+      {/* The same button in full colour, coming up as the card goes its way. */}
+      <span
+        aria-hidden
+        className={cn(
+          "absolute inset-0 flex items-center justify-center rounded-full text-white transition-opacity duration-150",
+          tone === "yes" ? "bg-[#1fae5b]" : "bg-[#e0241b]",
+        )}
+        style={{ opacity: tone === "yes" ? "var(--yes, 0)" : "var(--no, 0)" }}
+      >
+        <Icon className="size-5" strokeWidth={3} />
+      </span>
       <Icon className="size-5" strokeWidth={3} />
     </button>
   );
