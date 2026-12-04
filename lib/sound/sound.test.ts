@@ -10,6 +10,8 @@ class FakeAudio {
 
   preload = "";
   currentTime = 0;
+  playbackRate = 1;
+  preservesPitch = true;
   readyState = 0;
   plays = 0;
   loads = 0;
@@ -84,6 +86,20 @@ describe("the interface's sounds", () => {
     expect(element.currentTime).toBe(0);
   });
 
+  it("plays the swipe a little differently each time, and nothing else", async () => {
+    const { playSound } = await loadSound();
+
+    playSound("option.select");
+    for (let played = 0; played < 20; played += 1) playSound("card.swipe");
+
+    const [select, swipe] = FakeAudio.created;
+    expect(select!.playbackRate).toBe(1);
+    expect(swipe!.preservesPitch).toBe(false);
+    expect(swipe!.playbackRate).toBeGreaterThanOrEqual(0.95);
+    expect(swipe!.playbackRate).toBeLessThanOrEqual(1.05);
+    expect(swipe!.playbackRate).not.toBe(1);
+  });
+
   it("swallows a refused play rather than breaking the press", async () => {
     const { playSound } = await loadSound();
 
@@ -106,7 +122,7 @@ describe("the interface's sounds", () => {
 
     preloadSounds();
 
-    expect(FakeAudio.created).toHaveLength(6);
+    expect(FakeAudio.created).toHaveLength(7);
     expect(FakeAudio.created.every((audio) => audio.loads === 1)).toBe(true);
   });
 

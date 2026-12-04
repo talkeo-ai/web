@@ -1,0 +1,95 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * The word cards that follow the questions, in a browser. No voice here, as in
+ * the questions: the cards must not wait on a line that is never heard.
+ */
+
+// The questions' screen stays mounted under this one, inert, so the heading is
+// asked for by name.
+const title = (page: Page) => page.getByRole("heading", { name: "Deslizá cada palabra" });
+const word = (page: Page) => page.locator('[data-slot="card-live"] p[lang="en"]');
+
+async function reachTheCards(page: Page) {
+  const next = () => page.getByRole("button", { name: "Continuar" }).click();
+
+  await page.goto("/es/onboarding");
+  await page.getByLabel("Tu nombre").fill("Smoke");
+  await next();
+  await page.getByRole("radio", { name: "Para el trabajo" }).click();
+  await next();
+  await page.getByRole("checkbox", { name: "Reuniones" }).click();
+  await next();
+  await page.getByRole("radio", { name: "Recién empiezo" }).click();
+  await next();
+  await page.getByRole("checkbox", { name: "Todo un poco" }).click();
+  await next();
+  await page.getByRole("checkbox", { name: "Apps" }).click();
+  await next();
+  await page.getByRole("radio", { name: "En español" }).click();
+  await next();
+
+  await expect(title(page)).toBeVisible();
+}
+
+test("the questions hand over to the word cards", async ({ page }) => {
+  await reachTheCards(page);
+
+  await expect(word(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "La conozco", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "No la conozco", exact: true })).toBeVisible();
+});
+
+test("a button, a key and a drag each answer the card on screen", async ({ page }) => {
+  await reachTheCards(page);
+
+  const first = await word(page).textContent();
+  await page.getByRole("button", { name: "La conozco", exact: true }).click();
+  await expect(word(page)).not.toHaveText(first!);
+
+  const second = await word(page).textContent();
+  await page.keyboard.press("ArrowLeft");
+  await expect(word(page)).not.toHaveText(second!);
+
+  const third = await word(page).textContent();
+  const box = (await page.locator('[data-slot="card-deck"]').boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 180, y, { steps: 8 });
+  await page.mouse.up();
+  await expect(word(page)).not.toHaveText(third!);
+});
+
+test("a drag let go near where it started answers nothing", async ({ page }) => {
+  await reachTheCards(page);
+
+  const first = await word(page).textContent();
+  const box = (await page.locator('[data-slot="card-deck"]').boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  // Short of the distance a quick shove needs to count as a throw.
+  await page.mouse.move(x + 24, y, { steps: 4 });
+  await page.mouse.up();
+
+  await expect(word(page)).toHaveText(first!);
+});
+
+test("the last card leaves the screen to what comes next", async ({ page }) => {
+  await reachTheCards(page);
+
+  const yes = page.getByRole("button", { name: "La conozco", exact: true });
+  for (let answered = 0; answered < 30; answered += 1) {
+    const shown = await word(page).textContent();
+    await yes.click();
+    if (answered < 29) await expect(word(page)).not.toHaveText(shown!);
+  }
+
+  // The cards' screen is left mounted while it fades, and can no longer be used.
+  await expect(page.locator('[inert] [data-slot="card-deck"]')).toHaveCount(1, {
+    timeout: 10_000,
+  });
+});

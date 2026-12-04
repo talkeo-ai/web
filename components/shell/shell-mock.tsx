@@ -2,6 +2,7 @@
 
 import {
   ViewTransition,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -23,6 +24,7 @@ import { voice } from "@/lib/audio/voice";
 import { composerAction } from "@/lib/onboarding/outbox";
 import { setSoundsMuted, soundsMuted, subscribeSoundsMuted } from "@/lib/sound";
 
+import { Measure } from "./measure/measure";
 import { Questions } from "./questions";
 
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
@@ -40,11 +42,20 @@ import { cn } from "@/lib/utils";
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
 export function ShellMock() {
-  // The screen opens on the tapped questions and becomes the call when the
-  // last one is answered. Both sit under the same orb, which never moves.
-  const [stage, setStage] = useState<"questions" | "call">("questions");
+  // The screen opens on the tapped questions, becomes the word cards when the
+  // last one is answered, and the call when the last card is. All three sit
+  // under the same orb, which never moves.
+  const [stage, setStage] = useState<"questions" | "measure" | "call">("questions");
   const [step, setStep] = useState(0);
+  const [cards, setCards] = useState({ answered: 0, of: 1 });
+  const onCards = useCallback(
+    (answered: number, of: number) => setCards({ answered, of }),
+    [],
+  );
   const asking = stage === "questions";
+  const measuring = stage === "measure";
+  // Before the call there is only a voice to turn off, and its glow.
+  const before = stage !== "call";
   const [muted, setMuted] = useState(false);
   const [mode, setMode] = useState<Mode>("voice");
   // The call and the mode are two things: the switch changes how a live call
@@ -82,7 +93,11 @@ export function ShellMock() {
       className="relative flex h-dvh overflow-hidden text-[13px] leading-5 [--foreground:#303030] [--text-secondary:#616161] dark:[--foreground:#e3e3e3] dark:[--text-secondary:#a6a6a6]"
     >
       <ViewTransition enter="shell-panel" default="none">
-        <main className="bg-background relative min-w-0 flex-1 overflow-hidden">
+        {/* Clipped, not hidden: a hidden box can still be scrolled by a focus
+            or a scroll-into-view, and the glows reach past its sides, so one
+            of those slid the whole panel sideways. A clipped one cannot be
+            scrolled at all. */}
+        <main className="bg-background relative min-w-0 flex-1 overflow-clip">
           {/* The screen is set after the orb, not before it: the orb takes
               460ms from the landing, and each piece comes into focus behind
               it, the line under the orb first, then the top row, then the
@@ -109,7 +124,7 @@ export function ShellMock() {
               )}
             >
               <div className="absolute top-full -left-[40%] aspect-[10/1] w-4/5 origin-top rotate-[40deg]">
-                <QuestionsGlow shown={asking && mode === "voice"} />
+                <QuestionsGlow shown={before && mode === "voice"} />
               </div>
             </div>
           ))}
@@ -117,18 +132,33 @@ export function ShellMock() {
             {/* It never opens on zero: the first question already counts as
                 being on the way, and every answer moves it. */}
             <Progress
-              done={asking && step === 0 ? 1 : 2}
-              percent={asking ? 5 + step * 5 : 40}
+              done={asking ? (step === 0 ? 1 : 2) : measuring ? 3 : 4}
+              part={
+                asking
+                  ? step === 0
+                    ? 0
+                    : (step - 1) / 6
+                  : measuring
+                    ? cards.answered / cards.of
+                    : 0
+              }
+              percent={
+                asking
+                  ? 5 + step * 5
+                  : measuring
+                    ? 40 + Math.round((cards.answered / cards.of) * 30)
+                    : 70
+              }
             />
             {/* The corner holds one control at a time: the sound while there
                 is only a voice to turn off, the voice and chat switch once
                 there is a call to show two ways. */}
             <div
-              inert={!asking}
+              inert={!before}
               className={cn(
                 "absolute top-4 right-4 z-10 transition-[opacity,scale] duration-300",
                 EASE,
-                !asking && "scale-90 opacity-0",
+                !before && "scale-90 opacity-0",
               )}
             >
               <SoundToggle />
@@ -136,11 +166,11 @@ export function ShellMock() {
             {/* Opacity alone: a scale here would make this box the one the
                 switch is placed against, and it would leave its corner. */}
             <div
-              inert={asking}
+              inert={before}
               className={cn(
                 "transition-opacity duration-300",
                 EASE,
-                asking && "opacity-0",
+                before && "opacity-0",
               )}
             >
               <ModeSwitch mode={mode} onChange={changeMode} />
@@ -160,7 +190,17 @@ export function ShellMock() {
           >
           {/* Lower on a tall window and higher on a short one, so the longest
               question still fits under it without the panel scrolling. */}
-          <div className="relative mt-[clamp(40px,14dvh,128px)] shrink-0">
+          {/* The cards need more of the height than a question does, so the orb
+              and what is under it rise for them, and come back down after. */}
+          <div
+            className={cn(
+              "relative shrink-0 transition-[margin-top] duration-500",
+              EASE,
+              measuring
+                ? "mt-[clamp(20px,6.5dvh,72px)]"
+                : "mt-[clamp(40px,14dvh,128px)]",
+            )}
+          >
             <ViewTransition name="talkeo-orb" share="shell-orb" default="none">
               <div className="bg-surface-secondary border-border shadow-raised relative size-14 overflow-hidden rounded-full border">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -191,20 +231,40 @@ export function ShellMock() {
             <Questions
               active={asking && mode === "voice"}
               onStep={setStep}
-              onDone={() => {
-                setStage("call");
-                setInCall(true);
-                setCall((value) => value + 1);
-              }}
+              onDone={() => setStage("measure")}
             />
           </div>
 
+          {/* The cards exist from the moment the questions hand over, so the
+              first word is timed from when it is seen, and they stay through
+              their own way out. */}
           <div
-            inert={asking}
+            inert={!measuring}
+            className={cn(
+              "absolute inset-0 flex flex-col items-center transition-[opacity,scale] duration-300",
+              EASE,
+              measuring ? "delay-150" : "pointer-events-none scale-[0.98] opacity-0",
+            )}
+          >
+            {asking ? null : (
+              <Measure
+                active={measuring && mode === "voice"}
+                onProgress={onCards}
+                onDone={() => {
+                  setStage("call");
+                  setInCall(true);
+                  setCall((value) => value + 1);
+                }}
+              />
+            )}
+          </div>
+
+          <div
+            inert={before}
             className={cn(
               "absolute inset-0 flex flex-col items-center transition-[opacity,scale] delay-150 duration-400",
               EASE,
-              asking && "pointer-events-none scale-[0.98] opacity-0 delay-0",
+              before && "pointer-events-none scale-[0.98] opacity-0 delay-0",
             )}
           >
           <div>
@@ -666,7 +726,18 @@ function ComposerButton({
  * bare 14px pie drew none. This is the middle one, with only what refines it
  * without making it louder.
  */
-function Progress({ done, percent }: { done: number; percent: number }) {
+function Progress({
+  done,
+  part,
+  percent,
+}: {
+  /** Which step is in progress, counted from one. */
+  done: number;
+  /** How far through that step, 0 to 1. */
+  part: number;
+  /** How far through the whole onboarding. */
+  percent: number;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLSpanElement>(null);
@@ -805,29 +876,11 @@ function Progress({ done, percent }: { done: number; percent: number }) {
               and what is left. A line joining them, and a highlighted row,
               were both tried and both read as unpolished (Joaquin, 20/nov). */}
           <ol className="relative pb-2">
-            {/* One unbroken line from the first mark to the last: grey for
-                the whole way, cyan for the part walked, drawn downward as
-                the card opens. The marks are filled, so it passes behind. */}
-            <li
-              aria-hidden
-              className="absolute left-[21px] w-0.5 rounded-full bg-black/[0.1] dark:bg-white/[0.14]"
-              style={{ top: MARK_TOP + 10, bottom: 8 + ROW - MARK_TOP - 10 }}
-            >
-              <span
-                className={cn(
-                  "absolute inset-x-0 top-0 origin-top rounded-full bg-[#22a6d6] transition-[scale] duration-500",
-                  EASE,
-                  open ? "scale-y-100 delay-200" : "scale-y-0",
-                )}
-                style={{ height: (done - 1) * ROW }}
-              />
-            </li>
             {/* A name and a line about it for every step: with the name alone
                 it was less clear what each one asks (Joaquin, 20/nov). The
-                mark sits on the name's line, not in the middle of the pair,
-                so the line runs from name to name and what is under each
-                hangs beside it. Centred on the pair, the marks floated
-                between two lines of text and the line read as crooked. */}
+                mark sits on the name's line, not in the middle of the pair.
+                No line joins the marks: each one says its own state, the way
+                a task list does (Joaquin, 4/dic). */}
             {STEPS.map(([step, note], index) => {
               const state =
                 index < done - 1 ? "done" : index === done - 1 ? "now" : "next";
@@ -844,11 +897,11 @@ function Progress({ done, percent }: { done: number; percent: number }) {
                   )}
                 >
                   <span style={{ paddingTop: MARK_TOP }} className="shrink-0">
-                    <StepMark state={state} />
+                    <StepMark state={state} part={part} />
                   </span>
                   <span
                     style={{ paddingTop: MARK_TOP }}
-                    className="flex min-w-0 flex-col"
+                    className="flex min-w-0 flex-1 flex-col"
                   >
                     <span
                       className={cn(
@@ -856,7 +909,7 @@ function Progress({ done, percent }: { done: number; percent: number }) {
                         state === "now"
                           ? "text-foreground font-[500]"
                           : state === "done"
-                            ? "text-foreground/70"
+                            ? "text-text-secondary/80 line-through decoration-current/50"
                             : "text-text-secondary",
                       )}
                     >
@@ -865,14 +918,24 @@ function Progress({ done, percent }: { done: number; percent: number }) {
                     <span
                       className={cn(
                         "text-[12px] leading-4",
-                        state === "next"
-                          ? "text-text-secondary/60"
-                          : "text-text-secondary",
+                        state === "now"
+                          ? "text-text-secondary"
+                          : "text-text-secondary/60",
                       )}
                     >
                       {note}
                     </span>
                   </span>
+                  {/* How far through the step in progress, as a figure: the
+                      same thing its ring is filled to. */}
+                  {state === "now" ? (
+                    <span
+                      style={{ paddingTop: MARK_TOP }}
+                      className="text-text-secondary shrink-0 text-[12px] leading-5 tabular-nums"
+                    >
+                      {Math.round(part * 100)}%
+                    </span>
+                  ) : null}
                 </li>
               );
             })}
@@ -985,12 +1048,12 @@ const CORNER_GLOW_ON_WHITE: [number, number, number, number] = [
 const STEPS = [
   ["Tu nombre", "Cómo te llamamos"],
   ["Conociéndote", "Para qué querés el inglés"],
-  ["Tu nivel", "Unas preguntas cortas"],
+  ["Midiendo tu nivel", "Palabras que conocés y que no"],
   ["Tu primera clase", "Armada con lo que contaste"],
   ["Guardá tu progreso", "Con tu mail"],
 ] as const;
 
-const OPEN_WIDTH = 256;
+const OPEN_WIDTH = 300;
 /** A step's row: its name, the line under it and the air before the next. */
 const ROW = 50;
 /** From a row's top to its mark's 20px box, which is also the name's line. */
@@ -998,38 +1061,50 @@ const MARK_TOP = 4;
 
 /**
  * A step's mark, in the header ring's own 20px box so the column lines up
- * under it: a filled disc with a tick when done, a ring with its centre when
- * it is the one in progress, an empty ring when it is still ahead.
+ * under it, and in a task list's terms: a ring with a tick when done, a ring
+ * filled as far as the step has got when it is the one in progress, a dashed
+ * ring when it is still ahead. It does not spin: a spinner says "wait", and
+ * this says how much of the step is behind them (Joaquin, 4/dic). The one in
+ * progress is the header ring's blue; the rest are grey.
  */
-function StepMark({ state }: { state: "done" | "now" | "next" }) {
+function StepMark({ state, part }: { state: "done" | "now" | "next"; part: number }) {
+  const round = 2 * Math.PI * 7.25;
   return (
     <svg
       viewBox="0 0 20 20"
-      className="relative size-5 shrink-0 fill-(--card)"
+      fill="none"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="relative size-5 shrink-0"
       aria-hidden
     >
       {state === "done" ? (
-        // A plain dot on the line: the cyan already says it is behind them,
-        // and a tick in each one was noise (Joaquin, 20/nov).
-        <circle cx="10" cy="10" r="4.5" fill="#22a6d6" />
+        <g className="stroke-[#8a8a8a] dark:stroke-[#8f8f8f]">
+          <circle cx="10" cy="10" r="7.25" />
+          <path d="m6.9 10.2 2.1 2.1 4.1-4.4" />
+        </g>
       ) : state === "now" ? (
         <>
+          <circle cx="10" cy="10" r="7.25" className="stroke-black/[0.1] dark:stroke-white/[0.16]" />
           <circle
             cx="10"
             cy="10"
-            r="6.25"
+            r="7.25"
             stroke="#22a6d6"
-            strokeWidth="1.5"
+            strokeWidth="2"
+            // Never quite empty: a step that has just begun still shows as begun.
+            strokeDasharray={`${round * Math.max(part, 0.06)} ${round}`}
+            className="origin-center -rotate-90 transition-[stroke-dasharray] duration-500 ease-[cubic-bezier(0.2,0.8,0,1)] [transform-box:fill-box]"
           />
-          <circle cx="10" cy="10" r="2.5" fill="#22a6d6" />
         </>
       ) : (
         <circle
           cx="10"
           cy="10"
-          r="3.75"
-          strokeWidth="1.5"
-          className="stroke-[#c9c9c9] dark:stroke-[#5a5a5a]"
+          r="7.25"
+          strokeDasharray="2.2 3.5"
+          className="stroke-[#b5b5b5] dark:stroke-[#666]"
         />
       )}
     </svg>

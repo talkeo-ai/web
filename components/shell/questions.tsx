@@ -115,9 +115,8 @@ function Asked({ active, onStep, onDone }: Props) {
     if (!ready || leaving) return;
     playSound("question.next");
     if (step < QUESTIONS.length - 1) return goTo(step + 1);
-    // The last one hands over: its line is the goodbye of this part, and what
-    // comes after is not this component's to show.
-    void sayQuestion(QUESTIONS.length, answers);
+    // The last one hands over without a word of its own: what comes after
+    // takes the answer and says what is next in one breath.
     clearProgress();
     onDone(answers);
   };

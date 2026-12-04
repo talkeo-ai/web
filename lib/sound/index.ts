@@ -24,6 +24,7 @@ const SOUNDS = {
   press: "/sounds/press.wav",
   start: "/sounds/start.wav",
   next: "/sounds/next.wav",
+  swipe: "/sounds/swipe.wav",
 } as const;
 
 const EVENTS = {
@@ -34,10 +35,19 @@ const EVENTS = {
   "onboarding.start": "start",
   "question.next": "next",
   "question.back": "press",
+  "card.swipe": "swipe",
 } as const satisfies Record<string, keyof typeof SOUNDS>;
 
 export type SoundEvent = keyof typeof EVENTS;
 type SoundName = keyof typeof SOUNDS;
+
+/**
+ * Sounds heard many times in a row, and how far each playing may sit from
+ * the file's own speed. The same sample thirty times over is heard as a
+ * machine repeating itself; a few percent either way, pitch and all, and it
+ * is heard as the same gesture made thirty times.
+ */
+const VARIED: Partial<Record<SoundName, number>> = { swipe: 0.05 };
 
 const MUTED_STORAGE_KEY = "talkeo:sounds-muted";
 
@@ -103,12 +113,19 @@ export function subscribeSoundsMuted(listener: () => void): () => void {
 export function playSound(event: SoundEvent): void {
   if (soundsMuted()) return;
 
-  const element = elementFor(EVENTS[event]);
+  const name = EVENTS[event];
+  const element = elementFor(name);
   if (!element) return;
 
   // Rewound rather than restarted: a second press during the first must be
   // heard, and an element already playing ignores `play()`.
   element.currentTime = 0;
+
+  const spread = VARIED[name];
+  if (spread) {
+    element.preservesPitch = false;
+    element.playbackRate = 1 + (Math.random() * 2 - 1) * spread;
+  }
 
   // `play()` reports refusal two ways — a rejected promise, or a throw where
   // playback is not implemented at all — and neither is worth interrupting an

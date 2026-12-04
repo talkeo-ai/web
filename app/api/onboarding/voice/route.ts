@@ -1,11 +1,17 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { sayLine } from "@/core/voice";
+import { measureLine } from "@/lib/measure/lines";
 import { cleanAnswers, lineFor, personal } from "@/lib/onboarding/questions";
 
 /**
- * The voice line of one of the onboarding's tapped questions.
+ * A voice line of the onboarding: one of the tapped questions', or one of the
+ * few said around the word cards.
  *
- * The browser says which question and what was answered so far; the line is
- * composed here, from the same table the screen draws its titles from. So the
+ * The browser says which question and what was answered so far, or names a
+ * line of the cards by its key; the line is composed here, from the same
+ * tables the screen draws from. So the
  * only words a visitor can put into the voice through this route are their
  * own name, cleaned to letters and cut short.
  *
@@ -17,7 +23,7 @@ import { cleanAnswers, lineFor, personal } from "@/lib/onboarding/questions";
  * 204 when there is no voice to give. The screen does not wait on this.
  */
 export async function POST(request: Request): Promise<Response> {
-  let body: { step?: unknown; answers?: unknown; again?: unknown };
+  let body: { step?: unknown; answers?: unknown; again?: unknown; measure?: unknown };
   try {
     const sent: unknown = await request.json();
     // `null` is JSON too, and has no fields to read.
@@ -27,16 +33,29 @@ export async function POST(request: Request): Promise<Response> {
     return new Response(null, { status: 400 });
   }
 
+  // Either a line of the word cards, named by its key, or a question's.
   const answers = cleanAnswers(body.answers);
   const again = body.again === true;
-  const line = typeof body.step === "number" ? lineFor(body.step, answers, again) : null;
-  if (line === null || typeof body.step !== "number") {
-    return new Response(null, { status: 400 });
-  }
+  const step = typeof body.step === "number" ? body.step : null;
+  const line =
+    body.measure !== undefined
+      ? measureLine(body.measure)
+      : step !== null
+        ? lineFor(step, answers, again)
+        : null;
+  if (line === null) return new Response(null, { status: 400 });
 
-  if (personal(body.step, answers, again)) {
+  if (step !== null && body.measure === undefined && personal(step, answers, again)) {
     const spoken = await sayLine(line, "es", request.signal);
     return spoken ? heard(spoken.audio, spoken.sampleRate) : new Response(null, { status: 204 });
+  }
+
+  const take = TAKES[line];
+  if (take && !kept.has(line)) {
+    const whole = chosen(take);
+    keep(line, whole);
+    // A take that cannot be had is forgotten by then, and the line is made.
+    await whole;
   }
 
   const made = kept.get(line);
@@ -77,6 +96,31 @@ function heard(audio: BodyInit, sampleRate: number): Response {
 }
 
 type Kept = { audio: ArrayBuffer; sampleRate: number };
+
+/**
+ * Lines whose take was picked by ear. The voice does not say a sentence the
+ * same way twice, and this one came out wrong often enough that the take
+ * Joaquin approved is the one everybody hears (4/dic). Keyed by the words:
+ * a line that is reworded goes back to being made.
+ */
+const TAKES: Record<string, { file: string; sampleRate: number }> = {
+  "Y a la izquierda si no la conocés.": { file: "measure-left.pcm", sampleRate: 24_000 },
+};
+
+/**
+ * Read from this server's own files and never asked for over the network:
+ * where a request says it came from is not something to follow.
+ * Null when the file cannot be had, and the line is then made as any other.
+ */
+async function chosen(take: { file: string; sampleRate: number }): Promise<Kept | null> {
+  try {
+    const bytes = await readFile(join(process.cwd(), "public", "voice", take.file));
+    const audio = new Uint8Array(bytes).buffer;
+    return audio.byteLength > 0 ? { audio, sampleRate: take.sampleRate } : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The lines that are the same for everybody, made once and kept for as long

@@ -562,40 +562,37 @@ function listed(names: readonly string[]): string {
 /**
  * What the voice says as a question comes on screen: how it took the answer
  * before, then the question itself, word for word as the title has it.
- * `step` one past the last is the line that hands over to the conversation.
+ * `step` one past the last is how it took the last answer and nothing more:
+ * what comes next has its own first line, said by the screen that shows it.
+ * Run together they were one long sentence that opened on the answer just
+ * given and got to what to do now at the end, when nobody was listening for
+ * it any more (Joaquin, 4/dic).
  *
- * Their name is said twice, where it counts: right after they give it, and in
- * the goodbye. Every other line is out of a short list that is the same for
- * everybody, which is what lets whoever serves them make each one once.
+ * Their name is said once, right after they give it. Every other line is out
+ * of a short list that is the same for everybody, which is what lets whoever
+ * serves them make each one once.
  *
  * `again` is somebody coming back to these questions, by a reload or on
  * another day: they are told this is where they were, not greeted from the
  * top and not answered for something they said last time.
  */
 export function lineFor(step: number, answers: Answers, again = false): string | null {
-  if (!Number.isInteger(step) || step < 0 || step > QUESTIONS.length) return null;
+  // The last answer has no line here: the screen that follows takes it.
+  if (!Number.isInteger(step) || step < 0 || step >= QUESTIONS.length) return null;
 
   if (step === 0) {
     return again
       ? `Empecemos. ${QUESTIONS[0]!.title}`
       : `¡Hola! Soy Talkeo. Para empezar, ${lower(QUESTIONS[0]!.title)}`;
   }
-  if (again && step < QUESTIONS.length) {
-    return `Nos quedamos acá. ${QUESTIONS[step]!.title}`;
-  }
+  if (again) return `Nos quedamos acá. ${QUESTIONS[step]!.title}`;
 
-  const before = taken(QUESTIONS[step - 1]!, answers);
-  if (step === QUESTIONS.length) {
-    const name = cleanName(answers.name);
-    return `${before} ¡Listo${name ? `, ${name}` : ""}! Ya sé por dónde empezar con vos. Ahora hablemos un rato.`;
-  }
-  return `${before} ${QUESTIONS[step]!.title}`;
+  return `${taken(QUESTIONS[step - 1]!, answers)} ${QUESTIONS[step]!.title}`;
 }
 
 /** Whether a line was made for one person, and so is no use to the next. */
 export function personal(step: number, answers: Answers, again = false): boolean {
-  if (cleanName(answers.name).length === 0) return false;
-  return step === QUESTIONS.length || (step === 1 && !again);
+  return step === 1 && !again && cleanName(answers.name).length > 0;
 }
 
 /** A title set inside a sentence: its opening mark stays, its capital goes. */

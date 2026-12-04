@@ -25,15 +25,13 @@ describe("the onboarding's tapped questions", () => {
     );
   });
 
-  it("makes for one person only the lines that say their name", () => {
+  it("makes for one person only the line that says their name", () => {
     const answers = { name: "Caro", purpose: "work", explain: "es" };
 
-    for (const step of [1, QUESTIONS.length]) {
-      expect(personal(step, answers)).toBe(true);
-      expect(lineFor(step, answers)).toContain("Caro");
-      expect(personal(step, {})).toBe(false);
-    }
-    for (const step of [0, 2, 3]) {
+    expect(personal(1, answers)).toBe(true);
+    expect(lineFor(1, answers)).toContain("Caro");
+    expect(personal(1, {})).toBe(false);
+    for (const step of [0, 2, 3, QUESTIONS.length - 1]) {
       expect(personal(step, answers)).toBe(false);
       expect(lineFor(step, answers)).not.toContain("Caro");
     }
@@ -114,13 +112,8 @@ describe("the onboarding's tapped questions", () => {
     }
   });
 
-  it("hands over to the conversation after the last one", () => {
-    expect(lineFor(QUESTIONS.length, { name: "Caro", explain: "es" })).toBe(
-      "¡Dale! Te explico en español. ¡Listo, Caro! Ya sé por dónde empezar con vos. Ahora hablemos un rato.",
-    );
-    expect(lineFor(QUESTIONS.length, {})).toBe(
-      "Hecho. ¡Listo! Ya sé por dónde empezar con vos. Ahora hablemos un rato.",
-    );
+  it("says nothing after the last answer: what comes next takes it", () => {
+    expect(lineFor(QUESTIONS.length, { name: "Caro", explain: "es" })).toBeNull();
   });
 
   it("has no line for a step that is not one", () => {
