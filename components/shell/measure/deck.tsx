@@ -12,7 +12,7 @@ import {
 } from "react";
 
 import type { Band, Pos, Word } from "@/lib/measure/deck";
-import { useCardDrag, type Side } from "@/lib/measure/use-card-drag";
+import { CARD_COMMIT_PX, useCardDrag, type Side } from "@/lib/measure/use-card-drag";
 import { cn } from "@/lib/utils";
 
 /** Degrees per pixel of drag. The card hinges from below, so a little goes far. */
@@ -35,21 +35,19 @@ const BEHIND = { scale: 0.92, y: 8 };
 /** Card and deck share one hinge, so a flying ghost tips the way the card did. */
 const HINGE = "50% 115%";
 /**
- * The nudge the first card gives on its own, so the deck says it can be
- * swiped before anyone reads a word.
+ * The sway the first card gives on its own as it arrives, so the deck says it
+ * can be swiped before anyone reads a word or hears one.
  *
- * One unhurried sway on the card's hinge: it leans right, crosses to lean a
- * little less to the left, and comes to rest, with no bounce at the end.
- * Three legs, each eased in and out like a pendulum stopping at the top of
- * its swing, and each timed by the distance it covers, so the speed reads
- * the same all the way through and the last leg settles rather than snaps.
+ * One unhurried sway on the card's hinge: it leans one way, crosses to lean a
+ * little less the other, and comes to rest, with no bounce at the end. Three
+ * legs, each eased in and out like a pendulum stopping at the top of its
+ * swing, and each timed by the distance it covers, so the speed reads the
+ * same all the way through and the last leg settles rather than snaps.
  *
  * The foot does not react: the labels changing under a card that is only
  * being shown read as noise, so the sway moves the card and nothing else.
  */
-const HINT = {
-  /** From the card's mount; the entrance takes IN_MS, then a short beat. */
-  delayMs: 520,
+const SWAY = {
   /** Where each leg ends (px) and how long it takes. */
   legs: [
     { to: 11, ms: 380 },
@@ -59,40 +57,60 @@ const HINT = {
   /** Extra degrees per pixel, on top of the drag's own tilt. */
   turn: 0.16,
 } as const;
-const HINT_END = HINT.delayMs + HINT.legs.reduce((sum, leg) => sum + leg.ms, 0);
+const SWAY_MS = SWAY.legs.reduce((sum, leg) => sum + leg.ms, 0);
+/** The first card's own: its entrance takes IN_MS, then a short beat. */
+const ARRIVAL_SWAY_AFTER_MS = 520;
 
-function hintAt(ms: number): number {
-  let t = ms - HINT.delayMs;
+/**
+ * The lean a card gives when the voice names a side: it goes where a hand
+ * would take it, far enough for the foot to say what that side means, stays
+ * there for a beat and comes back. Unlike the sway this is an answer being
+ * shown, so the face reacts to it exactly as it does under a hand. Just past
+ * half the way to answering, which is where the foot has fully changed.
+ */
+const LEAN = { px: 56, inMs: 460, holdMs: 620, outMs: 460 } as const;
+const LEAN_MS = LEAN.inMs + LEAN.holdMs + LEAN.outMs;
+
+/** In and out like a pendulum: no speed at either end. */
+const swing = (t: number) => (1 - Math.cos(Math.PI * t)) / 2;
+
+function swayAt(ms: number): number {
+  let t = ms;
   if (t <= 0) return 0;
   let from = 0;
-  for (const leg of HINT.legs) {
-    if (t < leg.ms) {
-      const eased = (1 - Math.cos((Math.PI * t) / leg.ms)) / 2;
-      return from + (leg.to - from) * eased;
-    }
+  for (const leg of SWAY.legs) {
+    if (t < leg.ms) return from + (leg.to - from) * swing(t / leg.ms);
     t -= leg.ms;
     from = leg.to;
   }
   return 0;
 }
 
+function leanAt(ms: number): number {
+  if (ms <= 0 || ms >= LEAN_MS) return 0;
+  if (ms < LEAN.inMs) return LEAN.px * swing(ms / LEAN.inMs);
+  const back = ms - LEAN.inMs - LEAN.holdMs;
+  return back < 0 ? LEAN.px : LEAN.px * (1 - swing(back / LEAN.outMs));
+}
+
 const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * The card's surface: corners about 6% of the width, edged by a ring drawn
- * as a shadow rather than a border (a border adds to the box and greys the
- * corner), then three layers that each do one job: contact, lift, and a long
- * soft fall tinted toward the page's blue, so the shadow belongs to the page
- * instead of being grey.
+ * The card's surface, in the screen's own terms: the hairline every option
+ * here has, and a short neutral drop so it reads as the thing to pick up.
+ * No wide tinted fall under it: on a plain page that is a stain around the
+ * card and over the controls below it (Joaquin, 4/dic).
  */
 const SURFACE = cn(
-  "bg-card rounded-[20px]",
-  "shadow-[0_0_0_1px_rgb(28_25_23/0.05),0_1px_2px_rgb(28_25_23/0.04),0_8px_18px_-6px_rgb(28_25_23/0.08),0_36px_72px_-20px_rgb(40_90_170/0.28)]",
-  "dark:shadow-[0_0_0_1px_rgb(255_255_255/0.08),0_1px_3px_rgb(0_0_0/0.3),0_14px_36px_-10px_rgb(0_0_0/0.55)]",
+  "bg-card border-border rounded-[20px] border",
+  "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_10px_24px_-12px_rgb(0_0_0/0.14)]",
+  "dark:shadow-[0_1px_3px_rgb(0_0_0/0.35),0_12px_28px_-12px_rgb(0_0_0/0.6)]",
 );
-/** The page's blue, as the text of a yes and of the word's kind. */
-const BLUE_TEXT = "text-[#0f8fc4] dark:text-[#5cc4ea]";
+/** The blue a picked option has on this screen: a yes is the same colour. */
+const BLUE_TEXT = "text-[#0f6f96] dark:text-[#7fd3f0]";
+const BLUE_SOFT = "bg-[#22a6d6]/[0.12] dark:bg-[#22a6d6]/[0.18]";
+const QUIET_TEXT = "text-text-secondary/70";
 
 const POS: Record<Pos, string> = {
   noun: "Sustantivo",
@@ -106,6 +124,10 @@ const NO = "No la conozco";
 
 export type DeckCard = { word: Word; shown: Band };
 export type DeckHandle = { answer: (side: Side) => void };
+/** A lean asked for from outside, for the card that was on top when it was. */
+export type Nudge = { card: number; id: number; toward: Side; afterMs: number };
+/** What moves the card while no hand is on it. */
+type Shown = { id: number; kind: "sway" | "lean"; toward: Side; afterMs: number };
 type Flying = { key: number; card: DeckCard; side: Side; fromX: number };
 
 /**
@@ -117,12 +139,18 @@ type Flying = { key: number; card: DeckCard; side: Side; fromX: number };
  * The card that was answered goes on flying here, as a ghost of its face,
  * while the next one is already being played: the deck never waits for an
  * exit to finish, so somebody swiping fast is not held back by it.
+ *
+ * The card takes the height the screen has left, up to its full size, and
+ * its width follows: a short window gets a smaller card, never one that
+ * pushes the answers off the screen.
  */
 export function Deck({
   card,
   index,
   total,
+  nudge,
   onAnswer,
+  onTouch,
   ref,
 }: {
   /** The card on top, or null once the deck is played. */
@@ -130,7 +158,10 @@ export function Deck({
   /** How many were answered before it. */
   index: number;
   total: number;
+  nudge: Nudge | null;
   onAnswer: (side: Side) => void;
+  /** The card was taken hold of, whether or not it ends up answered. */
+  onTouch: () => void;
   /** Answering from outside, a key for one, throws the card like a button does. */
   ref?: Ref<DeckHandle>;
 }) {
@@ -143,74 +174,83 @@ export function Deck({
   };
   useImperativeHandle(ref, () => ({ answer: (side) => answer(side, 0) }));
 
-  return (
-    <div className="flex flex-col items-center">
-      {/* One size for every state, so finishing does not move the page. */}
-      <div
-        data-slot="card-deck"
-        className="relative isolate aspect-[4/5] w-[284px] sm:w-[300px] lg:w-[320px]"
-      >
-        {card ? (
-          <>
-            {index < total - 1 && (
-              <div
-                aria-hidden
-                className={cn(SURFACE, "absolute inset-0 -z-10")}
-                style={{
-                  transform: `translateY(${BEHIND.y}px) scale(${BEHIND.scale})`,
-                  transformOrigin: "50% 100%",
-                }}
-              />
-            )}
-            <Card key={index} card={card} onAnswer={answer} hint={index === 0} />
-          </>
-        ) : null}
+  const shown: Shown | null =
+    nudge && nudge.card === index
+      ? { id: nudge.id, kind: "lean", toward: nudge.toward, afterMs: nudge.afterMs }
+      : index === 0
+        ? { id: 0, kind: "sway", toward: "right", afterMs: ARRIVAL_SWAY_AFTER_MS }
+        : null;
 
-        {flying.map((gone) => (
+  return (
+    <div className="flex min-h-0 w-full flex-1 flex-col items-center">
+      {/* The room the card has: its full height when the window allows, and
+          whatever is left when it does not. */}
+      <div className="flex min-h-0 w-full flex-[0_1_408px] items-start justify-center [container-type:size]">
+        <div
+          data-slot="card-deck"
+          className="relative isolate aspect-[4/5] w-[max(208px,min(100cqw,calc((100cqh_-_8px)*0.8),320px))]"
+        >
           <div
-            key={gone.key}
             aria-hidden
-            className="pointer-events-none absolute inset-0 z-20"
-            onAnimationEnd={(event) => {
-              if (event.target !== event.currentTarget) return;
-              setFlying((all) => all.filter((other) => other.key !== gone.key));
+            className="border-border bg-surface-secondary absolute inset-0 -z-10 rounded-[20px] border transition-opacity duration-300"
+            style={{
+              transform: `translateY(${BEHIND.y}px) scale(${BEHIND.scale})`,
+              transformOrigin: "50% 100%",
+              opacity: card && index < total - 1 ? 1 : 0,
             }}
-            style={
-              {
-                transformOrigin: HINGE,
-                willChange: "transform, opacity",
-                "--card-from-x": `${gone.fromX}px`,
-                "--card-from-rotate": `${gone.fromX * TILT}deg`,
-                "--card-to-x": `${gone.side === "left" ? -EXIT_PX : EXIT_PX}px`,
-                "--card-to-rotate": `${gone.side === "left" ? -EXIT_DEG : EXIT_DEG}deg`,
-                animation: `card-out ${DECK_OUT_MS}ms ${OUT_EASE} both`,
-              } as CSSProperties
-            }
-          >
-            <Face card={gone.card} side={gone.side} commitment={1} />
-          </div>
-        ))}
+          />
+          {card ? (
+            <Card key={index} card={card} shown={shown} onAnswer={answer} onTouch={onTouch} />
+          ) : null}
+
+          {flying.map((gone) => (
+            <div
+              key={gone.key}
+              aria-hidden
+              className="pointer-events-none absolute inset-0 z-20"
+              onAnimationEnd={(event) => {
+                if (event.target !== event.currentTarget) return;
+                setFlying((all) => all.filter((other) => other.key !== gone.key));
+              }}
+              style={
+                {
+                  transformOrigin: HINGE,
+                  willChange: "transform, opacity",
+                  "--card-from-x": `${gone.fromX}px`,
+                  "--card-from-rotate": `${gone.fromX * TILT}deg`,
+                  "--card-to-x": `${gone.side === "left" ? -EXIT_PX : EXIT_PX}px`,
+                  "--card-to-rotate": `${gone.side === "left" ? -EXIT_DEG : EXIT_DEG}deg`,
+                  animation: `card-out ${DECK_OUT_MS}ms ${OUT_EASE} both`,
+                } as CSSProperties
+              }
+            >
+              <Face card={gone.card} side={gone.side} commitment={1} />
+            </div>
+          ))}
+        </div>
       </div>
 
-      {/* One row for both states, the same height, so nothing under the deck
-          jumps when it ends. */}
-      <div className="mt-7 flex h-14 items-center justify-center">
-        {card ? (
-          <div className="flex items-center gap-7">
-            <Choice tone="no" label={NO} onClick={() => answer("left", 0)} />
-            {/* Where you are, between the two answers, so the row weighs as
-                much on each side as the card above it. */}
-            <p
-              aria-live="polite"
-              aria-label={`Palabra ${index + 1} de ${total}`}
-              className="text-text-secondary bg-card/90 min-w-14 rounded-full px-2.5 py-1 text-center text-[13px] font-medium tabular-nums shadow-[0_0_0_1px_rgb(28_25_23/0.06)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.08)]"
-            >
-              {index + 1}
-              <span className="text-text-tertiary"> / {total}</span>
-            </p>
-            <Choice tone="yes" label={YES} onClick={() => answer("right", 0)} />
-          </div>
-        ) : null}
+      {/* The answers stay where they are until the deck is played, and then
+          leave the way everything on this screen leaves. */}
+      <div
+        inert={!card}
+        className={cn(
+          "flex shrink-0 items-center gap-6 pt-5 pb-8 transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+          !card && "scale-[0.98] opacity-0",
+        )}
+      >
+        <Choice tone="no" label={NO} onClick={() => answer("left", 0)} />
+        {/* Where you are, between the two answers, so the row weighs as much
+            on each side as the card above it. */}
+        <p
+          aria-live="polite"
+          aria-label={`Palabra ${Math.min(index + 1, total)} de ${total}`}
+          className="text-text-secondary min-w-12 text-center text-[13px] font-medium tabular-nums"
+        >
+          {Math.min(index + 1, total)}
+          <span className="opacity-60"> / {total}</span>
+        </p>
+        <Choice tone="yes" label={YES} onClick={() => answer("right", 0)} />
       </div>
     </div>
   );
@@ -219,47 +259,70 @@ export function Deck({
 /** The card on top: it follows the hand, hinges, and answers when let go far enough. */
 function Card({
   card,
+  shown,
   onAnswer,
-  hint,
+  onTouch,
 }: {
   card: DeckCard;
+  /** The card moved without a hand: swayed to show it swipes, or leant to a side. */
+  shown: Shown | null;
   onAnswer: (side: Side, fromX: number) => void;
-  /** Nudge right and left once on arrival, to show it can be swiped. */
-  hint: boolean;
+  onTouch: () => void;
 }) {
-  const drag = useCardDrag({ onCommit: onAnswer });
+  // What is shown runs on its own clock and gives way the moment a hand
+  // arrives: the drag goes on from wherever the card was, so catching it in
+  // the middle of a lean does not snap it back under the pointer.
+  const [shownDx, setShownDx] = useState(0);
+  const shownNow = useRef(0);
+  const stopShown = useRef<() => void>(() => {});
+  const drag = useCardDrag({ origin: () => shownNow.current, onCommit: onAnswer });
   const { held, handleProps } = drag;
 
-  // The nudge runs on its own clock and gives way the moment a hand arrives:
-  // touching the card stops it where it is.
-  const [hintDx, setHintDx] = useState(0);
-  const stopHint = useRef<() => void>(() => {});
+  const shownId = shown?.id;
+  const kind = shown?.kind;
+  const toward = shown?.toward;
+  const afterMs = shown?.afterMs ?? 0;
   useEffect(() => {
-    if (!hint || reducedMotion()) return;
+    if (shownId === undefined || reducedMotion()) return;
+    const sign = toward === "left" ? -1 : 1;
+    const at = kind === "lean" ? leanAt : swayAt;
+    const total = kind === "lean" ? LEAN_MS : SWAY_MS;
+    const set = (dx: number) => {
+      shownNow.current = dx;
+      setShownDx(dx);
+    };
     let frame = 0;
-    const start = performance.now();
+    const start = performance.now() + afterMs;
     const tick = (now: number) => {
       const ms = now - start;
-      setHintDx(ms >= HINT_END ? 0 : hintAt(ms));
-      if (ms < HINT_END) frame = requestAnimationFrame(tick);
+      set(ms >= total ? 0 : sign * at(ms));
+      if (ms < total) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    stopHint.current = () => {
+    stopShown.current = () => {
       cancelAnimationFrame(frame);
-      setHintDx(0);
+      set(0);
     };
     return () => cancelAnimationFrame(frame);
-  }, [hint]);
+  }, [shownId, kind, toward, afterMs]);
 
-  const hinting = hintDx !== 0 && !held && drag.dx === 0;
-  const dx = hinting ? hintDx : drag.dx;
+  const showing = shownDx !== 0 && !held && drag.dx === 0;
+  const leaning = showing && kind === "lean";
+  const dx = showing ? shownDx : drag.dx;
   // While it sways the face stays as it is: "swipe to answer" holds and no
-  // tint comes up. Only a hand turns the foot into an answer.
-  const commitment = hinting ? 0 : drag.commitment;
-  const side: Side | null = hinting || dx === 0 ? null : dx < 0 ? "left" : "right";
+  // tint comes up. A lean is the answer being shown, so the foot and the tint
+  // follow it as they follow a hand.
+  const commitment = !showing
+    ? drag.commitment
+    : leaning
+      ? Math.min(Math.abs(shownDx) / CARD_COMMIT_PX, 1)
+      : 0;
+  const side: Side | null = dx === 0 || (showing && !leaning) ? null : dx < 0 ? "left" : "right";
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
-    stopHint.current();
+    // The drag reads where the card is before what was moving it lets go.
     handleProps.onPointerDown(event);
+    stopShown.current();
+    onTouch();
   };
 
   return (
@@ -272,13 +335,13 @@ function Card({
         held ? "cursor-grabbing" : "cursor-grab",
       )}
       style={{
-        transform: `translate3d(${dx}px, 0, 0) rotate(${dx * TILT + (hinting ? hintDx * HINT.turn : 0)}deg)`,
+        transform: `translate3d(${dx}px, 0, 0) rotate(${dx * TILT + (showing && !leaning ? shownDx * SWAY.turn : 0)}deg)`,
         transformOrigin: HINGE,
         // Nothing eases while held: the pointer is the animation. Let go
-        // short, it settles back with the faintest overshoot. The nudge is
-        // drawn frame by frame and must not be smoothed again.
+        // short, it settles back with the faintest overshoot. What is shown
+        // is drawn frame by frame and must not be smoothed again.
         transition:
-          held || hinting ? undefined : "transform 480ms cubic-bezier(0.2, 1.25, 0.35, 1)",
+          held || showing ? undefined : "transform 480ms cubic-bezier(0.2, 1.25, 0.35, 1)",
       }}
     >
       {/* The entrance lives one layer in, never on the layer the hand moves.
@@ -308,6 +371,9 @@ function Card({
  * in), the word as the title with how it sounds under it, the question, and
  * a foot that says how to answer and, as the card is dragged, turns into the
  * answer the hand is giving.
+ *
+ * A yes is the screen's blue and a no has no colour of its own. Not knowing
+ * a word is an answer, not a mistake, so it is not drawn as one.
  */
 function Face({
   card,
@@ -335,8 +401,8 @@ function Face({
         aria-hidden
         className={cn(
           "pointer-events-none absolute inset-0",
-          side === "right" && "bg-[#22a6d6]/[0.06]",
-          side === "left" && "bg-destructive/[0.035]",
+          side === "right" && "bg-[#22a6d6]/[0.07]",
+          side === "left" && "bg-black/[0.03] dark:bg-white/[0.04]",
         )}
         style={{ opacity: commitment }}
       />
@@ -353,12 +419,13 @@ function Face({
           <span
             className={cn(
               BLUE_TEXT,
-              "rounded-[6px] bg-[#22a6d6]/[0.12] px-2 py-[3px] text-[12px] font-medium",
+              BLUE_SOFT,
+              "rounded-[6px] px-2 py-[3px] text-[12px] font-medium",
             )}
           >
             {POS[word.pos]}
           </span>
-          <span className="text-text-secondary rounded-[6px] px-2 py-[3px] text-[12px] font-medium tabular-nums ring-1 ring-black/[0.08] ring-inset dark:ring-white/[0.12]">
+          <span className="text-text-secondary border-border rounded-[6px] border px-2 py-[2px] text-[12px] font-medium tabular-nums">
             {card.shown}
           </span>
         </div>
@@ -373,15 +440,15 @@ function Face({
           >
             {word.word}
           </p>
-          <p className="text-text-tertiary mt-2 text-[15px]">{word.ipa}</p>
+          <p className={cn(QUIET_TEXT, "mt-2 text-[15px]")}>{word.ipa}</p>
           <p className="text-text-secondary mt-6 text-[16px] leading-snug">
             ¿Sabés qué significa?
           </p>
         </div>
 
-        <div className="-mx-[22px] mt-auto grid border-t border-black/[0.05] px-[22px] py-[16px] text-[13px] dark:border-white/[0.08]">
+        <div className="border-border -mx-[22px] mt-auto grid border-t px-[22px] py-[16px] text-[13px]">
           <span
-            className="text-text-tertiary flex items-center justify-between [grid-area:1/1]"
+            className={cn(QUIET_TEXT, "flex items-center justify-between [grid-area:1/1]")}
             style={{ opacity: 1 - handover }}
           >
             Deslizá para responder
@@ -397,7 +464,7 @@ function Face({
           </span>
           <span
             aria-hidden
-            className="text-destructive flex items-center gap-1.5 font-medium [grid-area:1/1]"
+            className="text-foreground flex items-center gap-1.5 font-medium [grid-area:1/1]"
             style={{ opacity: no }}
           >
             <X className="size-3.5" strokeWidth={2.75} />
@@ -410,9 +477,13 @@ function Face({
 }
 
 /**
- * A round answer, white and lifted like the card. No word under it: the card
- * already asks the question and the marks are the answer; the word is still
- * there for a screen reader and on hover.
+ * A round answer, the size and the soft drop of the call's two controls that
+ * take this place afterwards. No word under it: the card already asks the
+ * question and the marks are the answer; the word is still there for a
+ * screen reader and on hover.
+ *
+ * The two weigh the same. A yes that stood out as the screen's main button
+ * would be the screen leaning on the answer.
  */
 function Choice({
   label,
@@ -431,13 +502,16 @@ function Choice({
       aria-label={label}
       title={label}
       className={cn(
-        "focus-key:ring-ring flex size-[52px] cursor-pointer items-center justify-center rounded-full outline-none focus-key:ring-2 focus-key:ring-offset-2",
-        "transition-[background-color,scale] duration-150 ease-out hover:scale-[1.06] active:scale-[0.92]",
-        "bg-card shadow-[0_0_0_1px_rgb(28_25_23/0.06),0_4px_12px_-2px_rgb(28_25_23/0.14)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.1),0_4px_12px_-2px_rgb(0_0_0/0.5)]",
-        tone === "yes" ? BLUE_TEXT : "text-destructive",
+        "flex size-12 cursor-pointer items-center justify-center rounded-full outline-none",
+        "shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)]",
+        "transition-[background-color,scale] duration-200 active:scale-95",
+        "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
+        tone === "yes"
+          ? cn(BLUE_TEXT, "bg-[#22a6d6]/[0.2] hover:bg-[#22a6d6]/[0.28] dark:bg-[#22a6d6]/[0.2] dark:hover:bg-[#22a6d6]/[0.28]")
+          : "bg-[#e3e3e3] text-[#5c5c5c] hover:bg-[#d8d8d8] dark:bg-white/10 dark:text-[#dcdcdc] dark:hover:bg-white/15",
       )}
     >
-      <Icon className="size-[22px]" strokeWidth={2.5} />
+      <Icon className="size-5" strokeWidth={2.5} />
     </button>
   );
 }

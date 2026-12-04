@@ -108,7 +108,7 @@ describe("the voice line of a tapped question", () => {
 
     expect(second.status).toBe(200);
     expect(sayLine).toHaveBeenCalledTimes(1);
-    expect(sayLine.mock.calls[0]![0]).toBe("Vas por la mitad. Seguí así.");
+    expect(sayLine.mock.calls[0]![0]).toBe("Vas por la mitad. Buen ritmo.");
   });
 
   it("refuses a word-card line that is not on the list", async () => {

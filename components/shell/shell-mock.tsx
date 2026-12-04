@@ -93,7 +93,11 @@ export function ShellMock() {
       className="relative flex h-dvh overflow-hidden text-[13px] leading-5 [--foreground:#303030] [--text-secondary:#616161] dark:[--foreground:#e3e3e3] dark:[--text-secondary:#a6a6a6]"
     >
       <ViewTransition enter="shell-panel" default="none">
-        <main className="bg-background relative min-w-0 flex-1 overflow-hidden">
+        {/* Clipped, not hidden: a hidden box can still be scrolled by a focus
+            or a scroll-into-view, and the glows reach past its sides, so one
+            of those slid the whole panel sideways. A clipped one cannot be
+            scrolled at all. */}
+        <main className="bg-background relative min-w-0 flex-1 overflow-clip">
           {/* The screen is set after the orb, not before it: the orb takes
               460ms from the landing, and each piece comes into focus behind
               it, the line under the orb first, then the top row, then the

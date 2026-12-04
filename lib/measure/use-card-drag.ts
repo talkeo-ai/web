@@ -36,9 +36,16 @@ export type Side = "left" | "right";
  */
 export function useCardDrag({
   allow = { left: true, right: true },
+  origin,
   onCommit,
 }: {
   allow?: Record<Side, boolean>;
+  /**
+   * Where the card is when the hand arrives, if something else had moved it:
+   * the drag goes on from there instead of snapping the card back under the
+   * pointer.
+   */
+  origin?: () => number;
   /** Given the side and where the card was when it was let go. */
   onCommit: (side: Side, dx: number) => void;
 }) {
@@ -78,11 +85,13 @@ export function useCardDrag({
       // send its click to the card instead, and every button on it goes dead.
       if ((event.target as HTMLElement).closest(INTERACTIVE)) return;
       event.currentTarget.setPointerCapture(event.pointerId);
-      from.current = event.clientX;
+      const at = origin?.() ?? 0;
+      from.current = event.clientX - at;
       heldNow.current = true;
-      dxNow.current = 0;
-      trail.current = [{ x: 0, t: event.timeStamp }];
+      dxNow.current = at;
+      trail.current = [{ x: at, t: event.timeStamp }];
       setHeld(true);
+      setDx(at);
     },
     onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
       if (!heldNow.current) return;
