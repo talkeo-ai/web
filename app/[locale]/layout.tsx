@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { Geist_Mono, Inter, Outfit } from "next/font/google";
@@ -53,6 +53,10 @@ export async function generateMetadata(): Promise<Metadata> {
     ),
     title: t("name"),
     description: t("description"),
+    // Installable from the browser's menu: on a phone's home screen it opens
+    // in its own window, without the browser's bars.
+    manifest: "/manifest.webmanifest",
+    appleWebApp: { capable: true, title: t("name"), statusBarStyle: "default" },
     openGraph: {
       title: t("name"),
       description: t("description"),
@@ -60,6 +64,19 @@ export async function generateMetadata(): Promise<Metadata> {
     },
   };
 }
+
+// The page is laid out to the edges of the screen and keeps its own distance
+// from the notch and the home indicator (`env(safe-area-inset-*)`). The bar
+// colour follows the page's, in both themes.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#121212" },
+  ],
+};
 
 // Required by Cache Components: every root parameter needs at least one value
 // at build time, or the build fails.
