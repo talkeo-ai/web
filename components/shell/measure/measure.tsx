@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { hush, sayMeasure, speaking } from "@/lib/audio/say";
-import { OPENING, afterAnswer, points, whileWaiting, yields } from "@/lib/measure/coach";
+import { HOW, OPENING, afterAnswer, points, whileWaiting, yields } from "@/lib/measure/coach";
 import {
   DECK_SIZE,
   bandShown,
@@ -126,14 +126,14 @@ export function Measure({
     };
   }, []);
 
-  // What to do, said once the answer to the last question has been heard and
-  // with the first card already on screen: what this is, then each side as
-  // its own sentence. Without a voice the card's own sway is the hint.
+  // The last answer taken and what this is, in one breath, cutting whatever
+  // the questions were still saying. How to answer is on the screen; the
+  // voice says it only to somebody who stays on the first card.
   useEffect(() => {
     if (!active) return;
     preloadSounds("card.swipe");
     if (said.current.has("intro")) return;
-    for (const line of OPENING) speak(line, { after: true });
+    speak(OPENING);
   }, [active, speak]);
 
   // A card left unanswered. The clock runs only while nothing is being said
@@ -150,12 +150,19 @@ export function Measure({
         waitingSince.current = now;
         return;
       }
-      const line = whileWaiting(now - waitingSince.current, onCard.current, said.current);
+      const line = whileWaiting(
+        now - waitingSince.current,
+        onCard.current,
+        said.current,
+        index === 0,
+      );
       if (!line) return;
       onCard.current.add(line);
       waitingSince.current = now;
       // Somebody stuck with the sounds off still gets the card pointing.
       speak(line, { unheard: true });
+      // How to answer is two sentences, one for each side.
+      if (line === HOW[0]) for (const rest of HOW.slice(1)) speak(rest, { after: true });
     }, WATCH_MS);
     return () => clearInterval(watch);
   }, [playing, index, speak]);
@@ -222,17 +229,22 @@ export function Measure({
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col items-center px-6">
-      <h1
+      {/* What to do, read: the name of the stage is in the progress pill, and
+          the voice does not explain a gesture to somebody already making it. */}
+      <div
         className={cn(
-          "font-heading text-foreground mt-6 shrink-0 text-center text-[22px] leading-7 font-semibold tracking-[-0.01em] transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+          "mt-5 shrink-0 text-center transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
           card === null && "scale-[0.98] opacity-0",
         )}
       >
-        Midiendo tu nivel
-      </h1>
-      {/* The card starts where the first option of a question did, so the
-          eye is already there when the questions give way to it. */}
-      <div className="mt-7 flex min-h-0 w-full flex-1 flex-col">
+        <h1 className="font-heading text-foreground text-[22px] leading-7 font-semibold tracking-[-0.01em]">
+          Deslizá cada palabra
+        </h1>
+        <p className="text-text-secondary mt-1 text-[14px] leading-5">
+          A la derecha si la conocés, a la izquierda si no
+        </p>
+      </div>
+      <div className="mt-5 flex min-h-0 w-full flex-1 flex-col">
         <Deck
           ref={deck}
           card={card}

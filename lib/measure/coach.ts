@@ -27,8 +27,10 @@ const LATE_BY = 2;
 const HALF = Math.floor(DECK_SIZE / 2);
 const ALMOST = DECK_SIZE - 5;
 
-/** What is said as the cards arrive, in order: what this is, and what each side means. */
-export const OPENING: readonly MeasureLine[] = ["intro", "right", "left"];
+/** What is said as the cards arrive. */
+export const OPENING: MeasureLine = "intro";
+/** How to answer, said in this order to somebody who stays on the first card. */
+export const HOW: readonly MeasureLine[] = ["right", "left"];
 const DOUBTS: readonly MeasureLine[] = ["doubt", "sounds", "time"];
 const AWAYS: readonly MeasureLine[] = ["here", "waiting"];
 
@@ -52,12 +54,20 @@ export function afterAnswer(answers: readonly Answer[], said: Said): MeasureLine
 /**
  * What a card that is not being answered calls for. `idleMs` is how long it
  * has been waiting with the voice quiet, and `onCard` what was already said
- * to it.
+ * to it. On the first card doubt is taken as not knowing how to answer, and
+ * what it gets is that (`HOW`, the first of it; the rest follows on its own).
  */
-export function whileWaiting(idleMs: number, onCard: Said, said: Said): MeasureLine | null {
+export function whileWaiting(
+  idleMs: number,
+  onCard: Said,
+  said: Said,
+  first = false,
+): MeasureLine | null {
   if (AWAYS.some((line) => onCard.has(line))) return null;
 
-  if (!DOUBTS.some((line) => onCard.has(line))) {
+  if (first && !said.has(HOW[0]!)) return idleMs >= DOUBT_MS ? HOW[0]! : null;
+
+  if (!DOUBTS.some((line) => onCard.has(line)) && !HOW.some((line) => onCard.has(line))) {
     const doubt = DOUBTS.find((line) => !said.has(line));
     if (doubt) return idleMs >= DOUBT_MS ? doubt : null;
   }
@@ -73,7 +83,7 @@ export function whileWaiting(idleMs: number, onCard: Said, said: Said): MeasureL
  * that was just made.
  */
 export function yields(line: MeasureLine): boolean {
-  return OPENING.includes(line) || DOUBTS.includes(line) || AWAYS.includes(line);
+  return HOW.includes(line) || DOUBTS.includes(line) || AWAYS.includes(line);
 }
 
 /**
@@ -86,7 +96,7 @@ const POINTS: Partial<Record<MeasureLine, { toward: "left" | "right"; afterMs: n
   right: { toward: "right", afterMs: 450 },
   left: { toward: "left", afterMs: 150 },
   doubt: { toward: "left", afterMs: 1_250 },
-  sounds: { toward: "left", afterMs: 3_800 },
+  sounds: { toward: "left", afterMs: 700 },
 };
 
 export function points(line: MeasureLine): { toward: "left" | "right"; afterMs: number } | null {

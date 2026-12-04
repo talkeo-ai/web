@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // The questions' screen stays mounted under this one, inert, so the heading is
 // asked for by name.
-const title = (page: Page) => page.getByRole("heading", { name: "Midiendo tu nivel" });
+const title = (page: Page) => page.getByRole("heading", { name: "Deslizá cada palabra" });
 const word = (page: Page) => page.locator('[data-slot="card-live"] p[lang="en"]');
 
 async function reachTheCards(page: Page) {

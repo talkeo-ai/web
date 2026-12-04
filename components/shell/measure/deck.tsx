@@ -2,6 +2,7 @@
 
 import { ArrowLeftRight, Check, X } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -111,6 +112,13 @@ const SURFACE = cn(
 const BLUE_TEXT = "text-[#0f6f96] dark:text-[#7fd3f0]";
 const BLUE_SOFT = "bg-[#22a6d6]/[0.12] dark:bg-[#22a6d6]/[0.18]";
 const QUIET_TEXT = "text-text-secondary/70";
+/**
+ * The two answers, in the colours anybody reads without being told: green
+ * for a word that is known and red for one that is not, on the card and on
+ * the buttons under it alike (Joaquin, 4/dic).
+ */
+const GREEN_TEXT = "text-[#15994d] dark:text-[#4fd98a]";
+const RED_TEXT = "text-[#dc2b21] dark:text-[#ff7a70]";
 
 const POS: Record<Pos, string> = {
   noun: "Sustantivo",
@@ -174,6 +182,14 @@ export function Deck({
   };
   useImperativeHandle(ref, () => ({ answer: (side) => answer(side, 0) }));
 
+  // Written straight to the row and not through state: it changes on every
+  // frame of a drag, and nothing else here needs to be drawn again for it.
+  const words = useRef<HTMLDivElement>(null);
+  const say = useCallback((side: Side | null, amount: number) => {
+    words.current?.style.setProperty("--yes", String(side === "right" ? amount : 0));
+    words.current?.style.setProperty("--no", String(side === "left" ? amount : 0));
+  }, []);
+
   const shown: Shown | null =
     nudge && nudge.card === index
       ? { id: nudge.id, kind: "lean", toward: nudge.toward, afterMs: nudge.afterMs }
@@ -200,7 +216,14 @@ export function Deck({
             }}
           />
           {card ? (
-            <Card key={index} card={card} shown={shown} onAnswer={answer} onTouch={onTouch} />
+            <Card
+              key={index}
+              card={card}
+              shown={shown}
+              onAnswer={answer}
+              onTouch={onTouch}
+              onSay={say}
+            />
           ) : null}
 
           {flying.map((gone) => (
@@ -240,16 +263,37 @@ export function Deck({
         )}
       >
         <Choice tone="no" label={NO} onClick={() => answer("left", 0)} />
-        {/* Where you are, between the two answers, so the row weighs as much
-            on each side as the card above it. */}
-        <p
-          aria-live="polite"
-          aria-label={`Palabra ${Math.min(index + 1, total)} de ${total}`}
-          className="text-text-secondary min-w-12 text-center text-[13px] font-medium tabular-nums"
+        {/* Between the two answers: where you are, and, while a card is on
+            its way to one side, that side in words. The mark is on the card
+            and the words are here, where the card never covers them. */}
+        <div
+          ref={words}
+          className="grid w-[124px] place-items-center *:transition-opacity *:duration-150 *:[grid-area:1/1]"
         >
-          {Math.min(index + 1, total)}
-          <span className="opacity-60"> / {total}</span>
-        </p>
+          <p
+            aria-live="polite"
+            aria-label={`Palabra ${Math.min(index + 1, total)} de ${total}`}
+            className="text-text-secondary text-center text-[13px] font-medium tabular-nums"
+            style={{ opacity: "calc(1 - max(var(--yes, 0), var(--no, 0)))" }}
+          >
+            {Math.min(index + 1, total)}
+            <span className="opacity-60"> / {total}</span>
+          </p>
+          <span
+            aria-hidden
+            className={cn(GREEN_TEXT, "font-heading text-[16px] font-semibold tracking-[-0.01em] whitespace-nowrap")}
+            style={{ opacity: "var(--yes, 0)" }}
+          >
+            {YES}
+          </span>
+          <span
+            aria-hidden
+            className={cn(RED_TEXT, "font-heading text-[16px] font-semibold tracking-[-0.01em] whitespace-nowrap")}
+            style={{ opacity: "var(--no, 0)" }}
+          >
+            {NO}
+          </span>
+        </div>
         <Choice tone="yes" label={YES} onClick={() => answer("right", 0)} />
       </div>
     </div>
@@ -262,12 +306,15 @@ function Card({
   shown,
   onAnswer,
   onTouch,
+  onSay,
 }: {
   card: DeckCard;
   /** The card moved without a hand: swayed to show it swipes, or leant to a side. */
   shown: Shown | null;
   onAnswer: (side: Side, fromX: number) => void;
   onTouch: () => void;
+  /** The side the card is on its way to, and how far along, for whoever words it. */
+  onSay: (side: Side | null, amount: number) => void;
 }) {
   // What is shown runs on its own clock and gives way the moment a hand
   // arrives: the drag goes on from wherever the card was, so catching it in
@@ -318,6 +365,9 @@ function Card({
       ? Math.min(Math.abs(shownDx) / CARD_COMMIT_PX, 1)
       : 0;
   const side: Side | null = dx === 0 || (showing && !leaning) ? null : dx < 0 ? "left" : "right";
+  const saying = Math.min(commitment * 2, 1);
+  useEffect(() => onSay(side, saying), [onSay, side, saying]);
+  useEffect(() => () => onSay(null, 0), [onSay]);
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
     // The drag reads where the card is before what was moving it lets go.
     handleProps.onPointerDown(event);
@@ -369,11 +419,8 @@ function Card({
 /**
  * The card's face: tags at the top (what kind of word, and the band it sits
  * in), the word as the title with how it sounds under it, the question, and
- * a foot that says how to answer and, as the card is dragged, turns into the
- * answer the hand is giving.
- *
- * A yes is the screen's blue and a no has no colour of its own. Not knowing
- * a word is an answer, not a mistake, so it is not drawn as one.
+ * a foot that says how to answer. As the card is dragged the tags give way
+ * to the answer the hand is giving, stamped in its colour.
  */
 function Face({
   card,
@@ -401,11 +448,15 @@ function Face({
         aria-hidden
         className={cn(
           "pointer-events-none absolute inset-0",
-          side === "right" && "bg-[#22a6d6]/[0.07]",
-          side === "left" && "bg-black/[0.03] dark:bg-white/[0.04]",
+          side === "right" && "bg-[#1fae5b]/[0.09]",
+          side === "left" && "bg-[#e0241b]/[0.07]",
         )}
         style={{ opacity: commitment }}
       />
+      {/* The answer the hand is giving, stamped where the tags were: on the
+          corner the card is leaving behind, tipped the way it is going. */}
+      <Stamp tone="yes" shown={yes} />
+      <Stamp tone="no" shown={no} />
 
       <div
         className="relative flex flex-1 flex-col p-[22px] pb-0"
@@ -415,7 +466,10 @@ function Face({
             : undefined
         }
       >
-        <div className="flex items-center justify-between gap-2">
+        <div
+          className="flex items-center justify-between gap-2"
+          style={{ opacity: 1 - handover }}
+        >
           <span
             className={cn(
               BLUE_TEXT,
@@ -446,33 +500,41 @@ function Face({
           </p>
         </div>
 
-        <div className="border-border -mx-[22px] mt-auto grid border-t px-[22px] py-[16px] text-[13px]">
-          <span
-            className={cn(QUIET_TEXT, "flex items-center justify-between [grid-area:1/1]")}
-            style={{ opacity: 1 - handover }}
-          >
+        <div className="border-border -mx-[22px] mt-auto border-t px-[22px] py-[16px] text-[13px]">
+          <span className={cn(QUIET_TEXT, "flex items-center justify-between")}>
             Deslizá para responder
             <ArrowLeftRight className="size-4" />
-          </span>
-          <span
-            aria-hidden
-            className={cn(BLUE_TEXT, "flex items-center gap-1.5 font-medium [grid-area:1/1]")}
-            style={{ opacity: yes }}
-          >
-            <Check className="size-3.5" strokeWidth={2.75} />
-            {YES}
-          </span>
-          <span
-            aria-hidden
-            className="text-foreground flex items-center gap-1.5 font-medium [grid-area:1/1]"
-            style={{ opacity: no }}
-          >
-            <X className="size-3.5" strokeWidth={2.75} />
-            {NO}
           </span>
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The answer, stamped on the card as it is dragged: one thick mark in the
+ * answer's colour, on the corner the card is leaving behind and tipped the
+ * way it is going, coming up as the hand gets surer. The mark alone: the
+ * words for it are under the deck, where they read better than squeezed in
+ * beside it (Joaquin, 4/dic).
+ */
+function Stamp({ tone, shown }: { tone: "yes" | "no"; shown: number }) {
+  const Icon = tone === "yes" ? Check : X;
+  return (
+    <span
+      aria-hidden
+      data-slot="card-stamp"
+      className={cn(
+        "pointer-events-none absolute top-[14px] z-10",
+        tone === "yes" ? cn(GREEN_TEXT, "left-[16px]") : cn(RED_TEXT, "right-[16px]"),
+      )}
+      style={{
+        opacity: shown,
+        transform: `rotate(${tone === "yes" ? -10 : 10}deg) scale(${0.8 + 0.2 * shown})`,
+      }}
+    >
+      <Icon className="size-[60px]" strokeWidth={3.5} />
+    </span>
   );
 }
 
@@ -482,8 +544,8 @@ function Face({
  * question and the marks are the answer; the word is still there for a
  * screen reader and on hover.
  *
- * The two weigh the same. A yes that stood out as the screen's main button
- * would be the screen leaning on the answer.
+ * Green and red, as soft as each other: the colours say which is which, and
+ * neither stands out as the screen's main button.
  */
 function Choice({
   label,
@@ -507,11 +569,11 @@ function Choice({
         "transition-[background-color,scale] duration-200 active:scale-95",
         "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
         tone === "yes"
-          ? cn(BLUE_TEXT, "bg-[#22a6d6]/[0.2] hover:bg-[#22a6d6]/[0.28] dark:bg-[#22a6d6]/[0.2] dark:hover:bg-[#22a6d6]/[0.28]")
-          : "bg-[#e3e3e3] text-[#5c5c5c] hover:bg-[#d8d8d8] dark:bg-white/10 dark:text-[#dcdcdc] dark:hover:bg-white/15",
+          ? cn(GREEN_TEXT, "bg-[#1fae5b]/[0.16] hover:bg-[#1fae5b]/[0.24] dark:bg-[#1fae5b]/[0.2] dark:hover:bg-[#1fae5b]/[0.28]")
+          : cn(RED_TEXT, "bg-[#e0241b]/[0.12] hover:bg-[#e0241b]/[0.2] dark:bg-[#e0241b]/[0.2] dark:hover:bg-[#e0241b]/[0.28]"),
       )}
     >
-      <Icon className="size-5" strokeWidth={2.5} />
+      <Icon className="size-5" strokeWidth={3} />
     </button>
   );
 }

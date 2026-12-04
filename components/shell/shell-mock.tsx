@@ -132,7 +132,7 @@ export function ShellMock() {
             {/* It never opens on zero: the first question already counts as
                 being on the way, and every answer moves it. */}
             <Progress
-              done={asking && step === 0 ? 1 : 2}
+              done={asking ? (step === 0 ? 1 : 2) : measuring ? 3 : 4}
               percent={
                 asking
                   ? 5 + step * 5
@@ -181,7 +181,17 @@ export function ShellMock() {
           >
           {/* Lower on a tall window and higher on a short one, so the longest
               question still fits under it without the panel scrolling. */}
-          <div className="relative mt-[clamp(40px,14dvh,128px)] shrink-0">
+          {/* The cards need more of the height than a question does, so the orb
+              and what is under it rise for them, and come back down after. */}
+          <div
+            className={cn(
+              "relative shrink-0 transition-[margin-top] duration-500",
+              EASE,
+              measuring
+                ? "mt-[clamp(20px,6.5dvh,72px)]"
+                : "mt-[clamp(40px,14dvh,128px)]",
+            )}
+          >
             <ViewTransition name="talkeo-orb" share="shell-orb" default="none">
               <div className="bg-surface-secondary border-border shadow-raised relative size-14 overflow-hidden rounded-full border">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -846,29 +856,11 @@ function Progress({ done, percent }: { done: number; percent: number }) {
               and what is left. A line joining them, and a highlighted row,
               were both tried and both read as unpolished (Joaquin, 20/nov). */}
           <ol className="relative pb-2">
-            {/* One unbroken line from the first mark to the last: grey for
-                the whole way, cyan for the part walked, drawn downward as
-                the card opens. The marks are filled, so it passes behind. */}
-            <li
-              aria-hidden
-              className="absolute left-[21px] w-0.5 rounded-full bg-black/[0.1] dark:bg-white/[0.14]"
-              style={{ top: MARK_TOP + 10, bottom: 8 + ROW - MARK_TOP - 10 }}
-            >
-              <span
-                className={cn(
-                  "absolute inset-x-0 top-0 origin-top rounded-full bg-[#22a6d6] transition-[scale] duration-500",
-                  EASE,
-                  open ? "scale-y-100 delay-200" : "scale-y-0",
-                )}
-                style={{ height: (done - 1) * ROW }}
-              />
-            </li>
             {/* A name and a line about it for every step: with the name alone
                 it was less clear what each one asks (Joaquin, 20/nov). The
-                mark sits on the name's line, not in the middle of the pair,
-                so the line runs from name to name and what is under each
-                hangs beside it. Centred on the pair, the marks floated
-                between two lines of text and the line read as crooked. */}
+                mark sits on the name's line, not in the middle of the pair.
+                No line joins the marks: each one says its own state, the way
+                a task list does (Joaquin, 4/dic). */}
             {STEPS.map(([step, note], index) => {
               const state =
                 index < done - 1 ? "done" : index === done - 1 ? "now" : "next";
@@ -897,7 +889,7 @@ function Progress({ done, percent }: { done: number; percent: number }) {
                         state === "now"
                           ? "text-foreground font-[500]"
                           : state === "done"
-                            ? "text-foreground/70"
+                            ? "text-text-secondary/80 line-through decoration-current/50"
                             : "text-text-secondary",
                       )}
                     >
@@ -906,9 +898,9 @@ function Progress({ done, percent }: { done: number; percent: number }) {
                     <span
                       className={cn(
                         "text-[12px] leading-4",
-                        state === "next"
-                          ? "text-text-secondary/60"
-                          : "text-text-secondary",
+                        state === "now"
+                          ? "text-text-secondary"
+                          : "text-text-secondary/60",
                       )}
                     >
                       {note}
@@ -1026,12 +1018,12 @@ const CORNER_GLOW_ON_WHITE: [number, number, number, number] = [
 const STEPS = [
   ["Tu nombre", "Cómo te llamamos"],
   ["Conociéndote", "Para qué querés el inglés"],
-  ["Tu nivel", "Unas preguntas cortas"],
+  ["Midiendo tu nivel", "Palabras que conocés y que no"],
   ["Tu primera clase", "Armada con lo que contaste"],
   ["Guardá tu progreso", "Con tu mail"],
 ] as const;
 
-const OPEN_WIDTH = 256;
+const OPEN_WIDTH = 300;
 /** A step's row: its name, the line under it and the air before the next. */
 const ROW = 50;
 /** From a row's top to its mark's 20px box, which is also the name's line. */
@@ -1039,38 +1031,46 @@ const MARK_TOP = 4;
 
 /**
  * A step's mark, in the header ring's own 20px box so the column lines up
- * under it: a filled disc with a tick when done, a ring with its centre when
- * it is the one in progress, an empty ring when it is still ahead.
+ * under it, and in a task list's terms: a ring with a tick when done, an arc
+ * going round when it is the one in progress, a dashed ring when it is still
+ * ahead. The one in progress is the header ring's blue; the rest are grey.
  */
 function StepMark({ state }: { state: "done" | "now" | "next" }) {
   return (
     <svg
       viewBox="0 0 20 20"
-      className="relative size-5 shrink-0 fill-(--card)"
+      fill="none"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="relative size-5 shrink-0"
       aria-hidden
     >
       {state === "done" ? (
-        // A plain dot on the line: the cyan already says it is behind them,
-        // and a tick in each one was noise (Joaquin, 20/nov).
-        <circle cx="10" cy="10" r="4.5" fill="#22a6d6" />
+        <g className="stroke-[#8a8a8a] dark:stroke-[#8f8f8f]">
+          <circle cx="10" cy="10" r="7.25" />
+          <path d="m6.9 10.2 2.1 2.1 4.1-4.4" />
+        </g>
       ) : state === "now" ? (
         <>
+          <circle cx="10" cy="10" r="7.25" className="stroke-black/[0.1] dark:stroke-white/[0.16]" />
           <circle
             cx="10"
             cy="10"
-            r="6.25"
+            r="7.25"
             stroke="#22a6d6"
-            strokeWidth="1.5"
+            strokeWidth="2"
+            strokeDasharray="28 100"
+            className="origin-center animate-[spin_1.4s_linear_infinite] [transform-box:fill-box] motion-reduce:animate-none"
           />
-          <circle cx="10" cy="10" r="2.5" fill="#22a6d6" />
         </>
       ) : (
         <circle
           cx="10"
           cy="10"
-          r="3.75"
-          strokeWidth="1.5"
-          className="stroke-[#c9c9c9] dark:stroke-[#5a5a5a]"
+          r="7.25"
+          strokeDasharray="2.2 3.5"
+          className="stroke-[#b5b5b5] dark:stroke-[#666]"
         />
       )}
     </svg>

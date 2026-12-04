@@ -31,7 +31,7 @@ describe("the onboarding's tapped questions", () => {
     expect(personal(1, answers)).toBe(true);
     expect(lineFor(1, answers)).toContain("Caro");
     expect(personal(1, {})).toBe(false);
-    for (const step of [0, 2, 3, QUESTIONS.length]) {
+    for (const step of [0, 2, 3, QUESTIONS.length - 1]) {
       expect(personal(step, answers)).toBe(false);
       expect(lineFor(step, answers)).not.toContain("Caro");
     }
@@ -112,11 +112,8 @@ describe("the onboarding's tapped questions", () => {
     }
   });
 
-  it("ends on how it took the last answer, and leaves what comes next to say itself", () => {
-    expect(lineFor(QUESTIONS.length, { name: "Caro", explain: "es" })).toBe(
-      "¡Dale! Te explico en español.",
-    );
-    expect(lineFor(QUESTIONS.length, {})).toBe("Hecho.");
+  it("says nothing after the last answer: what comes next takes it", () => {
+    expect(lineFor(QUESTIONS.length, { name: "Caro", explain: "es" })).toBeNull();
   });
 
   it("has no line for a step that is not one", () => {

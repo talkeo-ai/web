@@ -8,29 +8,38 @@
  */
 export const MEASURE_LINES = {
   /**
-   * As the cards arrive: what this is, and the one gesture it takes. Three
-   * short lines and not one long one, so each side is its own sentence and
-   * the card can show it as it is named.
+   * As the cards arrive: the last answer taken and what this is, nothing
+   * more. The screen says how to answer; the voice does not repeat it to
+   * somebody who is already answering (Joaquin, 4/dic).
    */
-  intro: "Ahora veamos tu nivel.",
+  intro: "¡Perfecto! Ahora midamos tu nivel.",
+
+  /**
+   * Somebody still on the first card, who may not know how to answer: each
+   * side as its own sentence, so the card can show it as it is named.
+   */
   right: "Deslizá a la derecha si conocés la palabra.",
   left: "Y a la izquierda si no.",
 
-  /** Somebody still on a card: what doubt means here, one thing at a time. */
-  doubt: "Si dudás, deslizá a la izquierda. No pasa nada.",
-  sounds: "Si te suena pero no sabés qué significa, también va a la izquierda.",
-  time: "No hay apuro. Tomate tu tiempo.",
+  /**
+   * Somebody still on a card. One idea to a line: they are thinking, and a
+   * sentence that explains two things is one more thing to think about
+   * (Joaquin, 4/dic).
+   */
+  doubt: "Si dudás, deslizá a la izquierda.",
+  sounds: "Ante la duda, a la izquierda.",
+  time: "No hay apuro.",
 
   /** Somebody who stopped answering altogether. */
-  here: "Sigo acá. Cuando quieras, seguimos.",
-  waiting: "Acá estoy. Seguimos cuando quieras.",
+  here: "Seguimos cuando quieras.",
+  waiting: "Acá estoy.",
 
   /** Several not known in a row, which is the moment it starts to weigh. */
-  unknown: "No te preocupes por las que no conocés. Para eso estamos.",
+  unknown: "No pasa nada si no las conocés.",
 
-  half: "Vas por la mitad. Buen ritmo.",
+  half: "Vas por la mitad.",
   almost: "Ya casi terminamos.",
-  done: "Listo. Ya tengo una idea de cuánto sabés.",
+  done: "Listo, ya tengo tu nivel.",
 } as const;
 
 export type MeasureLine = keyof typeof MEASURE_LINES;

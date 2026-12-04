@@ -577,20 +577,17 @@ function listed(names: readonly string[]): string {
  * top and not answered for something they said last time.
  */
 export function lineFor(step: number, answers: Answers, again = false): string | null {
-  if (!Number.isInteger(step) || step < 0 || step > QUESTIONS.length) return null;
+  // The last answer has no line here: the screen that follows takes it.
+  if (!Number.isInteger(step) || step < 0 || step >= QUESTIONS.length) return null;
 
   if (step === 0) {
     return again
       ? `Empecemos. ${QUESTIONS[0]!.title}`
       : `¡Hola! Soy Talkeo. Para empezar, ${lower(QUESTIONS[0]!.title)}`;
   }
-  if (again && step < QUESTIONS.length) {
-    return `Nos quedamos acá. ${QUESTIONS[step]!.title}`;
-  }
+  if (again) return `Nos quedamos acá. ${QUESTIONS[step]!.title}`;
 
-  const before = taken(QUESTIONS[step - 1]!, answers);
-  if (step === QUESTIONS.length) return before;
-  return `${before} ${QUESTIONS[step]!.title}`;
+  return `${taken(QUESTIONS[step - 1]!, answers)} ${QUESTIONS[step]!.title}`;
 }
 
 /** Whether a line was made for one person, and so is no use to the next. */
