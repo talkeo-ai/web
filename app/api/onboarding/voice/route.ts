@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { sayLine } from "@/core/voice";
 import { measureLine } from "@/lib/measure/lines";
 import { cleanAnswers, lineFor, personal } from "@/lib/onboarding/questions";
@@ -49,7 +52,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const take = TAKES[line];
   if (take && !kept.has(line)) {
-    const whole = chosen(take, request.url);
+    const whole = chosen(take);
     keep(line, whole);
     // A take that cannot be had is forgotten by then, and the line is made.
     await whole;
@@ -100,19 +103,19 @@ type Kept = { audio: ArrayBuffer; sampleRate: number };
  * Joaquin approved is the one everybody hears (4/dic). Keyed by the words:
  * a line that is reworded goes back to being made.
  */
-const TAKES: Record<string, { path: string; sampleRate: number }> = {
-  "Y a la izquierda si no la conocés.": { path: "/voice/measure-left.pcm", sampleRate: 24_000 },
+const TAKES: Record<string, { file: string; sampleRate: number }> = {
+  "Y a la izquierda si no la conocés.": { file: "measure-left.pcm", sampleRate: 24_000 },
 };
 
-/** Null when the file cannot be had, and the line is then made as any other. */
-async function chosen(
-  take: { path: string; sampleRate: number },
-  from: string,
-): Promise<Kept | null> {
+/**
+ * Read from this server's own files and never asked for over the network:
+ * where a request says it came from is not something to follow.
+ * Null when the file cannot be had, and the line is then made as any other.
+ */
+async function chosen(take: { file: string; sampleRate: number }): Promise<Kept | null> {
   try {
-    const response = await fetch(new URL(take.path, from), { cache: "no-store" });
-    if (!response.ok) return null;
-    const audio = await response.arrayBuffer();
+    const bytes = await readFile(join(process.cwd(), "public", "voice", take.file));
+    const audio = new Uint8Array(bytes).buffer;
     return audio.byteLength > 0 ? { audio, sampleRate: take.sampleRate } : null;
   } catch {
     return null;

@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const sayLine = vi.fn();
@@ -109,6 +112,24 @@ describe("the voice line of a tapped question", () => {
     expect(second.status).toBe(200);
     expect(sayLine).toHaveBeenCalledTimes(1);
     expect(sayLine.mock.calls[0]![0]).toBe("Vas por la mitad.");
+  });
+
+  it("plays the take picked by ear for the line that has one, without asking the voice", async () => {
+    const { POST } = await loadRoute();
+    const take = await readFile(join(process.cwd(), "public", "voice", "measure-left.pcm"));
+
+    const response = await POST(
+      new Request("https://elsewhere.test/api/onboarding/voice", {
+        method: "POST",
+        headers: { "x-forwarded-proto": "https" },
+        body: JSON.stringify({ measure: "left" }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-sample-rate")).toBe("24000");
+    expect(Buffer.from(await response.arrayBuffer()).equals(take)).toBe(true);
+    expect(sayLine).not.toHaveBeenCalled();
   });
 
   it("refuses a word-card line that is not on the list", async () => {
