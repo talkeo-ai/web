@@ -12,6 +12,12 @@ and the tables there decide which file that is.
 | `press.wav` | the visitor goes back a question | 120 ms |
 | `start.wav` | the visitor starts | 1.0 s |
 | `next.wav` | a question is answered and the next one comes | 130 ms |
+| `card-yes.wav` | a word card is answered "I know it" | 55 ms |
+| `card-no.wav` | a word card is answered "I don't" | 220 ms |
+| `measure-done.wav` | the last word card is answered | 0.8 s |
+
+The two card sounds say which side was answered and nothing about whether it was right: the
+measurement never tells, and neither of them is a reward or a buzzer.
 
 `select`, `snap`, `tick` and `press` are not recordings: they are four recipes of the beUI
 sound kit (MIT, Copyright (c) 2026 Saurabh Chauhan, `starc007/ui-components`), rendered to a

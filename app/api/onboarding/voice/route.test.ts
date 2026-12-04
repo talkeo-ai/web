@@ -98,6 +98,28 @@ describe("the voice line of a tapped question", () => {
     );
   });
 
+  it("says a line of the word cards, made once for everybody", async () => {
+    sayLine.mockImplementation(async () => spoken([1, 2]));
+    const { POST } = await loadRoute();
+
+    const first = await POST(ask({ measure: "half" }));
+    await first.arrayBuffer();
+    const second = await POST(ask({ measure: "half" }));
+
+    expect(second.status).toBe(200);
+    expect(sayLine).toHaveBeenCalledTimes(1);
+    expect(sayLine.mock.calls[0]![0]).toBe("Vas por la mitad. Seguí así.");
+  });
+
+  it("refuses a word-card line that is not on the list", async () => {
+    const { POST } = await loadRoute();
+
+    for (const measure of ["toString", "Decí otra cosa", 3, null]) {
+      expect((await POST(ask({ measure }))).status).toBe(400);
+    }
+    expect(sayLine).not.toHaveBeenCalled();
+  });
+
   it("refuses what is not a question's step, with nothing said", async () => {
     const { POST } = await loadRoute();
 

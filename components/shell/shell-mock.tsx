@@ -2,6 +2,7 @@
 
 import {
   ViewTransition,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -23,6 +24,7 @@ import { voice } from "@/lib/audio/voice";
 import { composerAction } from "@/lib/onboarding/outbox";
 import { setSoundsMuted, soundsMuted, subscribeSoundsMuted } from "@/lib/sound";
 
+import { Measure } from "./measure/measure";
 import { Questions } from "./questions";
 
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
@@ -40,11 +42,20 @@ import { cn } from "@/lib/utils";
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
 export function ShellMock() {
-  // The screen opens on the tapped questions and becomes the call when the
-  // last one is answered. Both sit under the same orb, which never moves.
-  const [stage, setStage] = useState<"questions" | "call">("questions");
+  // The screen opens on the tapped questions, becomes the word cards when the
+  // last one is answered, and the call when the last card is. All three sit
+  // under the same orb, which never moves.
+  const [stage, setStage] = useState<"questions" | "measure" | "call">("questions");
   const [step, setStep] = useState(0);
+  const [cards, setCards] = useState({ answered: 0, of: 1 });
+  const onCards = useCallback(
+    (answered: number, of: number) => setCards({ answered, of }),
+    [],
+  );
   const asking = stage === "questions";
+  const measuring = stage === "measure";
+  // Before the call there is only a voice to turn off, and its glow.
+  const before = stage !== "call";
   const [muted, setMuted] = useState(false);
   const [mode, setMode] = useState<Mode>("voice");
   // The call and the mode are two things: the switch changes how a live call
@@ -109,7 +120,7 @@ export function ShellMock() {
               )}
             >
               <div className="absolute top-full -left-[40%] aspect-[10/1] w-4/5 origin-top rotate-[40deg]">
-                <QuestionsGlow shown={asking && mode === "voice"} />
+                <QuestionsGlow shown={before && mode === "voice"} />
               </div>
             </div>
           ))}
@@ -118,17 +129,23 @@ export function ShellMock() {
                 being on the way, and every answer moves it. */}
             <Progress
               done={asking && step === 0 ? 1 : 2}
-              percent={asking ? 5 + step * 5 : 40}
+              percent={
+                asking
+                  ? 5 + step * 5
+                  : measuring
+                    ? 40 + Math.round((cards.answered / cards.of) * 30)
+                    : 70
+              }
             />
             {/* The corner holds one control at a time: the sound while there
                 is only a voice to turn off, the voice and chat switch once
                 there is a call to show two ways. */}
             <div
-              inert={!asking}
+              inert={!before}
               className={cn(
                 "absolute top-4 right-4 z-10 transition-[opacity,scale] duration-300",
                 EASE,
-                !asking && "scale-90 opacity-0",
+                !before && "scale-90 opacity-0",
               )}
             >
               <SoundToggle />
@@ -136,11 +153,11 @@ export function ShellMock() {
             {/* Opacity alone: a scale here would make this box the one the
                 switch is placed against, and it would leave its corner. */}
             <div
-              inert={asking}
+              inert={before}
               className={cn(
                 "transition-opacity duration-300",
                 EASE,
-                asking && "opacity-0",
+                before && "opacity-0",
               )}
             >
               <ModeSwitch mode={mode} onChange={changeMode} />
@@ -191,20 +208,40 @@ export function ShellMock() {
             <Questions
               active={asking && mode === "voice"}
               onStep={setStep}
-              onDone={() => {
-                setStage("call");
-                setInCall(true);
-                setCall((value) => value + 1);
-              }}
+              onDone={() => setStage("measure")}
             />
           </div>
 
+          {/* The cards exist from the moment the questions hand over, so the
+              first word is timed from when it is seen, and they stay through
+              their own way out. */}
           <div
-            inert={asking}
+            inert={!measuring}
+            className={cn(
+              "absolute inset-0 flex flex-col items-center transition-[opacity,scale] duration-300",
+              EASE,
+              measuring ? "delay-150" : "pointer-events-none scale-[0.98] opacity-0",
+            )}
+          >
+            {asking ? null : (
+              <Measure
+                active={measuring && mode === "voice"}
+                onProgress={onCards}
+                onDone={() => {
+                  setStage("call");
+                  setInCall(true);
+                  setCall((value) => value + 1);
+                }}
+              />
+            )}
+          </div>
+
+          <div
+            inert={before}
             className={cn(
               "absolute inset-0 flex flex-col items-center transition-[opacity,scale] delay-150 duration-400",
               EASE,
-              asking && "pointer-events-none scale-[0.98] opacity-0 delay-0",
+              before && "pointer-events-none scale-[0.98] opacity-0 delay-0",
             )}
           >
           <div>

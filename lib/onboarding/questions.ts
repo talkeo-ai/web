@@ -572,6 +572,14 @@ function listed(names: readonly string[]): string {
  * another day: they are told this is where they were, not greeted from the
  * top and not answered for something they said last time.
  */
+/**
+ * How the last line hands over to the word cards: what comes, and the one
+ * gesture it takes. Said here and not when the cards appear, so the first
+ * card is met in silence and timed from a clean start.
+ */
+const TO_THE_CARDS =
+  "Ahora quiero ver cuánto inglés sabés. Te muestro palabras: a la derecha las que conocés, a la izquierda las que no.";
+
 export function lineFor(step: number, answers: Answers, again = false): string | null {
   if (!Number.isInteger(step) || step < 0 || step > QUESTIONS.length) return null;
 
@@ -587,7 +595,7 @@ export function lineFor(step: number, answers: Answers, again = false): string |
   const before = taken(QUESTIONS[step - 1]!, answers);
   if (step === QUESTIONS.length) {
     const name = cleanName(answers.name);
-    return `${before} ¡Listo${name ? `, ${name}` : ""}! Ya sé por dónde empezar con vos. Ahora hablemos un rato.`;
+    return `${before} ¡Listo${name ? `, ${name}` : ""}! ${TO_THE_CARDS}`;
   }
   return `${before} ${QUESTIONS[step]!.title}`;
 }

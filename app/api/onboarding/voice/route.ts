@@ -1,11 +1,14 @@
 import { sayLine } from "@/core/voice";
+import { measureLine } from "@/lib/measure/lines";
 import { cleanAnswers, lineFor, personal } from "@/lib/onboarding/questions";
 
 /**
- * The voice line of one of the onboarding's tapped questions.
+ * A voice line of the onboarding: one of the tapped questions', or one of the
+ * few said around the word cards.
  *
- * The browser says which question and what was answered so far; the line is
- * composed here, from the same table the screen draws its titles from. So the
+ * The browser says which question and what was answered so far, or names a
+ * line of the cards by its key; the line is composed here, from the same
+ * tables the screen draws from. So the
  * only words a visitor can put into the voice through this route are their
  * own name, cleaned to letters and cut short.
  *
@@ -17,7 +20,7 @@ import { cleanAnswers, lineFor, personal } from "@/lib/onboarding/questions";
  * 204 when there is no voice to give. The screen does not wait on this.
  */
 export async function POST(request: Request): Promise<Response> {
-  let body: { step?: unknown; answers?: unknown; again?: unknown };
+  let body: { step?: unknown; answers?: unknown; again?: unknown; measure?: unknown };
   try {
     const sent: unknown = await request.json();
     // `null` is JSON too, and has no fields to read.
@@ -27,14 +30,19 @@ export async function POST(request: Request): Promise<Response> {
     return new Response(null, { status: 400 });
   }
 
+  // Either a line of the word cards, named by its key, or a question's.
   const answers = cleanAnswers(body.answers);
   const again = body.again === true;
-  const line = typeof body.step === "number" ? lineFor(body.step, answers, again) : null;
-  if (line === null || typeof body.step !== "number") {
-    return new Response(null, { status: 400 });
-  }
+  const step = typeof body.step === "number" ? body.step : null;
+  const line =
+    body.measure !== undefined
+      ? measureLine(body.measure)
+      : step !== null
+        ? lineFor(step, answers, again)
+        : null;
+  if (line === null) return new Response(null, { status: 400 });
 
-  if (personal(body.step, answers, again)) {
+  if (step !== null && body.measure === undefined && personal(step, answers, again)) {
     const spoken = await sayLine(line, "es", request.signal);
     return spoken ? heard(spoken.audio, spoken.sampleRate) : new Response(null, { status: 204 });
   }

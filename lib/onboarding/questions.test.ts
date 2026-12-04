@@ -116,10 +116,10 @@ describe("the onboarding's tapped questions", () => {
 
   it("hands over to the conversation after the last one", () => {
     expect(lineFor(QUESTIONS.length, { name: "Caro", explain: "es" })).toBe(
-      "¡Dale! Te explico en español. ¡Listo, Caro! Ya sé por dónde empezar con vos. Ahora hablemos un rato.",
+      "¡Dale! Te explico en español. ¡Listo, Caro! Ahora quiero ver cuánto inglés sabés. Te muestro palabras: a la derecha las que conocés, a la izquierda las que no.",
     );
     expect(lineFor(QUESTIONS.length, {})).toBe(
-      "Hecho. ¡Listo! Ya sé por dónde empezar con vos. Ahora hablemos un rato.",
+      "Hecho. ¡Listo! Ahora quiero ver cuánto inglés sabés. Te muestro palabras: a la derecha las que conocés, a la izquierda las que no.",
     );
   });
 

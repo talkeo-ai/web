@@ -1,5 +1,6 @@
 "use client";
 
+import type { MeasureLine } from "@/lib/measure/lines";
 import type { Answers } from "@/lib/onboarding/questions";
 import { soundsMuted } from "@/lib/sound";
 
@@ -18,11 +19,16 @@ let current: AbortController | null = null;
 let count = 0;
 
 /** `again` is the first line of a visit that picks up where an earlier one stopped. */
-export async function sayQuestion(
-  step: number,
-  answers: Answers,
-  again = false,
-): Promise<void> {
+export function sayQuestion(step: number, answers: Answers, again = false): Promise<void> {
+  return say({ step, answers, again });
+}
+
+/** One of the few lines said around the word cards. */
+export function sayMeasure(line: MeasureLine): Promise<void> {
+  return say({ measure: line });
+}
+
+async function say(asking: object): Promise<void> {
   hush();
   if (soundsMuted()) return;
 
@@ -37,7 +43,7 @@ export async function sayQuestion(
     const asked = fetch("/api/onboarding/voice", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ step, answers, again }),
+      body: JSON.stringify(asking),
       signal: mine.signal,
     });
 
