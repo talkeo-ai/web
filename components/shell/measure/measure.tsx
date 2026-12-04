@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { hush, sayMeasure, speaking } from "@/lib/audio/say";
-import { HOW, OPENING, afterAnswer, points, whileWaiting, yields } from "@/lib/measure/coach";
+import { OPENING, afterAnswer, points, whileWaiting, yields } from "@/lib/measure/coach";
 import {
   DECK_SIZE,
   bandShown,
@@ -127,13 +127,13 @@ export function Measure({
   }, []);
 
   // The last answer taken and what this is, in one breath, cutting whatever
-  // the questions were still saying. How to answer is on the screen; the
-  // voice says it only to somebody who stays on the first card.
+  // the questions were still saying; then each side as its own sentence,
+  // with the card leaning to it.
   useEffect(() => {
     if (!active) return;
     preloadSounds("card.swipe");
     if (said.current.has("intro")) return;
-    speak(OPENING);
+    OPENING.forEach((line, order) => speak(line, { after: order > 0 }));
   }, [active, speak]);
 
   // A card left unanswered. The clock runs only while nothing is being said
@@ -150,19 +150,12 @@ export function Measure({
         waitingSince.current = now;
         return;
       }
-      const line = whileWaiting(
-        now - waitingSince.current,
-        onCard.current,
-        said.current,
-        index === 0,
-      );
+      const line = whileWaiting(now - waitingSince.current, onCard.current, said.current);
       if (!line) return;
       onCard.current.add(line);
       waitingSince.current = now;
       // Somebody stuck with the sounds off still gets the card pointing.
       speak(line, { unheard: true });
-      // How to answer is two sentences, one for each side.
-      if (line === HOW[0]) for (const rest of HOW.slice(1)) speak(rest, { after: true });
     }, WATCH_MS);
     return () => clearInterval(watch);
   }, [playing, index, speak]);

@@ -133,6 +133,15 @@ export function ShellMock() {
                 being on the way, and every answer moves it. */}
             <Progress
               done={asking ? (step === 0 ? 1 : 2) : measuring ? 3 : 4}
+              part={
+                asking
+                  ? step === 0
+                    ? 0
+                    : (step - 1) / 6
+                  : measuring
+                    ? cards.answered / cards.of
+                    : 0
+              }
               percent={
                 asking
                   ? 5 + step * 5
@@ -717,7 +726,18 @@ function ComposerButton({
  * bare 14px pie drew none. This is the middle one, with only what refines it
  * without making it louder.
  */
-function Progress({ done, percent }: { done: number; percent: number }) {
+function Progress({
+  done,
+  part,
+  percent,
+}: {
+  /** Which step is in progress, counted from one. */
+  done: number;
+  /** How far through that step, 0 to 1. */
+  part: number;
+  /** How far through the whole onboarding. */
+  percent: number;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLSpanElement>(null);
@@ -877,11 +897,11 @@ function Progress({ done, percent }: { done: number; percent: number }) {
                   )}
                 >
                   <span style={{ paddingTop: MARK_TOP }} className="shrink-0">
-                    <StepMark state={state} />
+                    <StepMark state={state} part={part} />
                   </span>
                   <span
                     style={{ paddingTop: MARK_TOP }}
-                    className="flex min-w-0 flex-col"
+                    className="flex min-w-0 flex-1 flex-col"
                   >
                     <span
                       className={cn(
@@ -906,6 +926,16 @@ function Progress({ done, percent }: { done: number; percent: number }) {
                       {note}
                     </span>
                   </span>
+                  {/* How far through the step in progress, as a figure: the
+                      same thing its ring is filled to. */}
+                  {state === "now" ? (
+                    <span
+                      style={{ paddingTop: MARK_TOP }}
+                      className="text-text-secondary shrink-0 text-[12px] leading-5 tabular-nums"
+                    >
+                      {Math.round(part * 100)}%
+                    </span>
+                  ) : null}
                 </li>
               );
             })}
@@ -1031,11 +1061,14 @@ const MARK_TOP = 4;
 
 /**
  * A step's mark, in the header ring's own 20px box so the column lines up
- * under it, and in a task list's terms: a ring with a tick when done, an arc
- * going round when it is the one in progress, a dashed ring when it is still
- * ahead. The one in progress is the header ring's blue; the rest are grey.
+ * under it, and in a task list's terms: a ring with a tick when done, a ring
+ * filled as far as the step has got when it is the one in progress, a dashed
+ * ring when it is still ahead. It does not spin: a spinner says "wait", and
+ * this says how much of the step is behind them (Joaquin, 4/dic). The one in
+ * progress is the header ring's blue; the rest are grey.
  */
-function StepMark({ state }: { state: "done" | "now" | "next" }) {
+function StepMark({ state, part }: { state: "done" | "now" | "next"; part: number }) {
+  const round = 2 * Math.PI * 7.25;
   return (
     <svg
       viewBox="0 0 20 20"
@@ -1060,8 +1093,9 @@ function StepMark({ state }: { state: "done" | "now" | "next" }) {
             r="7.25"
             stroke="#22a6d6"
             strokeWidth="2"
-            strokeDasharray="28 100"
-            className="origin-center animate-[spin_1.4s_linear_infinite] [transform-box:fill-box] motion-reduce:animate-none"
+            // Never quite empty: a step that has just begun still shows as begun.
+            strokeDasharray={`${round * Math.max(part, 0.06)} ${round}`}
+            className="origin-center -rotate-90 transition-[stroke-dasharray] duration-500 ease-[cubic-bezier(0.2,0.8,0,1)] [transform-box:fill-box]"
           />
         </>
       ) : (

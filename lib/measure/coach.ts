@@ -16,7 +16,7 @@ import type { MeasureLine } from "./lines";
  */
 
 /** How long on one card, with the voice quiet, reads as doubt. */
-export const DOUBT_MS = 7_000;
+export const DOUBT_MS = 25_000;
 /** And how long reads as having stopped. Counted from the last thing said. */
 export const AWAY_MS = 30_000;
 /** Not known this many times in a row before the voice says it does not matter. */
@@ -27,10 +27,14 @@ const LATE_BY = 2;
 const HALF = Math.floor(DECK_SIZE / 2);
 const ALMOST = DECK_SIZE - 5;
 
-/** What is said as the cards arrive. */
-export const OPENING: MeasureLine = "intro";
-/** How to answer, said in this order to somebody who stays on the first card. */
-export const HOW: readonly MeasureLine[] = ["right", "left"];
+/**
+ * What is said as the cards arrive, in order: what this is, and then each
+ * side. Joaquin tried it without the two sides and asked for them back
+ * (4/dic): he likes being told what is about to happen and how.
+ */
+export const OPENING: readonly MeasureLine[] = ["intro", "right", "left"];
+/** The part of it that is about how to answer. */
+const HOW: readonly MeasureLine[] = ["right", "left"];
 const DOUBTS: readonly MeasureLine[] = ["doubt", "sounds", "time"];
 const AWAYS: readonly MeasureLine[] = ["here", "waiting"];
 
@@ -54,20 +58,12 @@ export function afterAnswer(answers: readonly Answer[], said: Said): MeasureLine
 /**
  * What a card that is not being answered calls for. `idleMs` is how long it
  * has been waiting with the voice quiet, and `onCard` what was already said
- * to it. On the first card doubt is taken as not knowing how to answer, and
- * what it gets is that (`HOW`, the first of it; the rest follows on its own).
+ * to it.
  */
-export function whileWaiting(
-  idleMs: number,
-  onCard: Said,
-  said: Said,
-  first = false,
-): MeasureLine | null {
+export function whileWaiting(idleMs: number, onCard: Said, said: Said): MeasureLine | null {
   if (AWAYS.some((line) => onCard.has(line))) return null;
 
-  if (first && !said.has(HOW[0]!)) return idleMs >= DOUBT_MS ? HOW[0]! : null;
-
-  if (!DOUBTS.some((line) => onCard.has(line)) && !HOW.some((line) => onCard.has(line))) {
+  if (!DOUBTS.some((line) => onCard.has(line))) {
     const doubt = DOUBTS.find((line) => !said.has(line));
     if (doubt) return idleMs >= DOUBT_MS ? doubt : null;
   }

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   AWAY_MS,
   DOUBT_MS,
-  HOW,
   OPENING,
   UNKNOWN_RUN,
   afterAnswer,
@@ -81,8 +80,9 @@ describe("when the voice speaks during the word cards", () => {
   });
 
   it("stops for an answer what was said about answering, and nothing else", () => {
-    for (const line of HOW) expect(yields(line)).toBe(true);
-    expect(yields(OPENING)).toBe(false);
+    expect(yields("right")).toBe(true);
+    expect(yields("left")).toBe(true);
+    expect(yields("intro")).toBe(false);
     expect(yields("doubt")).toBe(true);
     expect(yields("here")).toBe(true);
     expect(yields("half")).toBe(false);
@@ -90,16 +90,8 @@ describe("when the voice speaks during the word cards", () => {
     expect(yields("done")).toBe(false);
   });
 
-  it("explains how to answer only to somebody who stays on the first card", () => {
-    expect(whileWaiting(DOUBT_MS - 1, said(), said("intro"), true)).toBeNull();
-    expect(whileWaiting(DOUBT_MS, said(), said("intro"), true)).toBe("right");
-    expect(whileWaiting(DOUBT_MS, said("right"), said("intro", "right", "left"), true)).toBeNull();
-    expect(whileWaiting(AWAY_MS, said("right"), said("intro", "right", "left"), true)).toBe("here");
-    expect(whileWaiting(DOUBT_MS, said(), said("intro"))).toBe("doubt");
-  });
-
-  it("names each side in its own sentence, and the card can point there", () => {
-    expect(HOW).toEqual(["right", "left"]);
+  it("opens with what this is, then names each side in its own sentence", () => {
+    expect(OPENING).toEqual(["intro", "right", "left"]);
     expect(points("intro")).toBeNull();
     expect(points("right")?.toward).toBe("right");
     expect(points("left")?.toward).toBe("left");

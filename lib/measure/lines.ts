@@ -8,18 +8,12 @@
  */
 export const MEASURE_LINES = {
   /**
-   * As the cards arrive: the last answer taken and what this is, nothing
-   * more. The screen says how to answer; the voice does not repeat it to
-   * somebody who is already answering (Joaquin, 4/dic).
-   */
-  intro: "¡Perfecto! Ahora midamos tu nivel.",
-
-  /**
-   * Somebody still on the first card, who may not know how to answer: each
+   * As the cards arrive: the last answer taken and what this is, then each
    * side as its own sentence, so the card can show it as it is named.
    */
+  intro: "¡Perfecto! Ahora midamos tu nivel.",
   right: "Deslizá a la derecha si conocés la palabra.",
-  left: "Y a la izquierda si no.",
+  left: "Y a la izquierda si no la conocés.",
 
   /**
    * Somebody still on a card. One idea to a line: they are thinking, and a

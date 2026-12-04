@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, Check, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -182,6 +182,21 @@ export function Deck({
   };
   useImperativeHandle(ref, () => ({ answer: (side) => answer(side, 0) }));
 
+  // A button held down shows its answer on the card before it is given. The
+  // press that ends on the button answers from where the card already is;
+  // one that leaves it gives the card back.
+  const [press, setPress] = useState<Side | null>(null);
+  const pressed = useRef<Side | null>(null);
+  const hold = useCallback((side: Side | null, given = false) => {
+    if (!given) pressed.current = side;
+    setPress(side);
+  }, []);
+  const choose = (side: Side) => {
+    const from = pressed.current === side ? (side === "left" ? -LEAN.px : LEAN.px) : 0;
+    pressed.current = null;
+    answer(side, from);
+  };
+
   // Written straight to the row and not through state: it changes on every
   // frame of a drag, and nothing else here needs to be drawn again for it.
   const words = useRef<HTMLDivElement>(null);
@@ -223,6 +238,7 @@ export function Deck({
               onAnswer={answer}
               onTouch={onTouch}
               onSay={say}
+              press={press}
             />
           ) : null}
 
@@ -262,7 +278,7 @@ export function Deck({
           !card && "scale-[0.98] opacity-0",
         )}
       >
-        <Choice tone="no" label={NO} onClick={() => answer("left", 0)} />
+        <Choice tone="no" label={NO} onHold={hold} onClick={() => choose("left")} />
         {/* Between the two answers: where you are, and, while a card is on
             its way to one side, that side in words. The mark is on the card
             and the words are here, where the card never covers them. */}
@@ -294,7 +310,7 @@ export function Deck({
             {NO}
           </span>
         </div>
-        <Choice tone="yes" label={YES} onClick={() => answer("right", 0)} />
+        <Choice tone="yes" label={YES} onHold={hold} onClick={() => choose("right")} />
       </div>
     </div>
   );
@@ -307,6 +323,7 @@ function Card({
   onAnswer,
   onTouch,
   onSay,
+  press,
 }: {
   card: DeckCard;
   /** The card moved without a hand: swayed to show it swipes, or leant to a side. */
@@ -315,6 +332,8 @@ function Card({
   onTouch: () => void;
   /** The side the card is on its way to, and how far along, for whoever words it. */
   onSay: (side: Side | null, amount: number) => void;
+  /** The answer whose button is being held down, if one is. */
+  press: Side | null;
 }) {
   // What is shown runs on its own clock and gives way the moment a hand
   // arrives: the drag goes on from wherever the card was, so catching it in
@@ -353,13 +372,18 @@ function Card({
     return () => cancelAnimationFrame(frame);
   }, [shownId, kind, toward, afterMs]);
 
-  const showing = shownDx !== 0 && !held && drag.dx === 0;
+  // An answer's button held down takes the card where that answer would,
+  // and letting go of it off the button brings the card back.
+  const pressing = press !== null && !held && drag.dx === 0;
+  const showing = !pressing && shownDx !== 0 && !held && drag.dx === 0;
   const leaning = showing && kind === "lean";
-  const dx = showing ? shownDx : drag.dx;
+  const dx = pressing ? (press === "left" ? -LEAN.px : LEAN.px) : showing ? shownDx : drag.dx;
   // While it sways the face stays as it is: "swipe to answer" holds and no
   // tint comes up. A lean is the answer being shown, so the foot and the tint
   // follow it as they follow a hand.
-  const commitment = !showing
+  const commitment = pressing
+    ? Math.min(LEAN.px / CARD_COMMIT_PX, 1)
+    : !showing
     ? drag.commitment
     : leaning
       ? Math.min(Math.abs(shownDx) / CARD_COMMIT_PX, 1)
@@ -459,7 +483,7 @@ function Face({
       <Stamp tone="no" shown={no} />
 
       <div
-        className="relative flex flex-1 flex-col p-[22px] pb-0"
+        className="relative flex flex-1 flex-col p-[22px]"
         style={
           reveal
             ? { animation: `blur-in ${IN_MS}ms var(--ease-entrance) 40ms backwards` }
@@ -500,12 +524,6 @@ function Face({
           </p>
         </div>
 
-        <div className="border-border -mx-[22px] mt-auto border-t px-[22px] py-[16px] text-[13px]">
-          <span className={cn(QUIET_TEXT, "flex items-center justify-between")}>
-            Deslizá para responder
-            <ArrowLeftRight className="size-4" />
-          </span>
-        </div>
       </div>
     </div>
   );
@@ -551,16 +569,24 @@ function Choice({
   label,
   tone,
   onClick,
+  onHold,
 }: {
   label: string;
   tone: "yes" | "no";
   onClick: () => void;
+  /** Held down, let go on the button (`given`), or let go of off it. */
+  onHold: (side: Side | null, given?: boolean) => void;
 }) {
+  const side: Side = tone === "yes" ? "right" : "left";
   const Icon = tone === "yes" ? Check : X;
   return (
     <button
       type="button"
       onClick={onClick}
+      onPointerDown={(event) => event.button === 0 && onHold(side)}
+      onPointerUp={() => onHold(null, true)}
+      onPointerLeave={() => onHold(null)}
+      onPointerCancel={() => onHold(null)}
       aria-label={label}
       title={label}
       className={cn(
@@ -569,8 +595,8 @@ function Choice({
         "transition-[background-color,scale] duration-200 active:scale-95",
         "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
         tone === "yes"
-          ? cn(GREEN_TEXT, "bg-[#1fae5b]/[0.16] hover:bg-[#1fae5b]/[0.24] dark:bg-[#1fae5b]/[0.2] dark:hover:bg-[#1fae5b]/[0.28]")
-          : cn(RED_TEXT, "bg-[#e0241b]/[0.12] hover:bg-[#e0241b]/[0.2] dark:bg-[#e0241b]/[0.2] dark:hover:bg-[#e0241b]/[0.28]"),
+          ? cn(GREEN_TEXT, "bg-[#1fae5b]/[0.26] hover:bg-[#1fae5b]/[0.34] dark:bg-[#1fae5b]/[0.28] dark:hover:bg-[#1fae5b]/[0.36]")
+          : cn(RED_TEXT, "bg-[#e0241b]/[0.2] hover:bg-[#e0241b]/[0.28] dark:bg-[#e0241b]/[0.28] dark:hover:bg-[#e0241b]/[0.36]"),
       )}
     >
       <Icon className="size-5" strokeWidth={3} />
