@@ -12,18 +12,23 @@ and the tables there decide which file that is.
 | `press.wav` | the visitor goes back a question | 120 ms |
 | `start.wav` | the visitor starts | 1.0 s |
 | `next.wav` | a question is answered and the next one comes | 130 ms |
-| `swipe.wav` | a word card is thrown, to either side | 175 ms |
+| `swipe.wav` | a word card is thrown, to either side | 200 ms |
 
-`swipe.wav` is the one sound played thirty times in a row, so it is the quietest of the set: a
-soft tap that peaks at −12 dBFS, not −6. Its tail is let go early (out over 100 ms from 76 ms
-in) so one card's sound is over before the next card's begins, and what is under 90 Hz and over
-6 kHz is taken out, which a phone's speaker only turns into rattle and hiss. It replaced a
-breath of noise, which read as cheap (Joaquin, 4/dic).
+`swipe.wav` is made and played differently. It is the one sound heard thirty times in a row,
+so it is never played the same way twice: `lib/sound/throw.ts` plays it faster, brighter and
+louder the harder the card was thrown, slightly to the side it went, and quieter in a run
+(Joaquin, 4/dic). The file is the middle of that range.
+
+The original is a film whoosh: 83% of it under 400 Hz, 160 ms of build before its loudest
+point, 415 ms long. Here it starts 85 ms in and is let go by 200 ms, the rumble under 200 Hz is
+out (a phone's speaker cannot play it), a little presence is added at 1.5 kHz so it sits with
+the other sounds, and it peaks at −14 dBFS to leave room for the brightest playing.
 
 ```
 ffmpeg -i original \
-  -af "atrim=start=0.024:end=0.200,asetpts=PTS-STARTPTS,pan=mono|c0=c0,highpass=f=90,lowpass=f=6000,\
-afade=t=in:st=0:d=0.003,afade=t=out:st=0.076:d=0.100:curve=hsin,volume=<gain>dB" \
+  -af "atrim=start=0.200:end=0.400,asetpts=PTS-STARTPTS,pan=mono|c0=0.5*c0+0.5*c1,\
+highpass=f=200,highpass=f=200,equalizer=f=1500:t=q:w=0.8:g=3,\
+afade=t=in:st=0:d=0.035:curve=qsin,afade=t=out:st=0.095:d=0.105:curve=hsin,volume=<gain>dB" \
   -ac 1 -ar 44100 -c:a pcm_s16le -map_metadata -1 swipe.wav
 ```
 

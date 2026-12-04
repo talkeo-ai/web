@@ -180,7 +180,8 @@ export function Deck({
   index: number;
   total: number;
   nudge: Nudge | null;
-  onAnswer: (side: Side) => void;
+  /** The answer, and how fast the card was thrown (px/ms) when a hand threw it. */
+  onAnswer: (side: Side, speed?: number) => void;
   /** The card was taken hold of, whether or not it ends up answered. */
   onTouch: () => void;
   /** Answering from outside, a key for one, throws the card like a button does. */
@@ -196,7 +197,7 @@ export function Deck({
     if (!card) return;
     live.current?.leave(side, speed);
     setGone((all) => [...all, { key: index, card }]);
-    onAnswer(side);
+    onAnswer(side, speed);
   };
   useImperativeHandle(ref, () => ({ answer: (side) => answer(side) }));
   const landed = useCallback(

@@ -14,7 +14,7 @@ import {
 } from "@/lib/measure/deck";
 import type { MeasureLine } from "@/lib/measure/lines";
 import type { Side } from "@/lib/measure/use-card-drag";
-import { playSound, preloadSounds } from "@/lib/sound";
+import { playThrow, preloadThrow } from "@/lib/sound/throw";
 import { cn } from "@/lib/utils";
 
 import { DECK_OUT_MS, Deck, type DeckCard, type DeckHandle, type Nudge } from "./deck";
@@ -131,7 +131,7 @@ export function Measure({
   // with the card leaning to it.
   useEffect(() => {
     if (!active) return;
-    preloadSounds("card.swipe");
+    preloadThrow();
     if (said.current.has("intro")) return;
     OPENING.forEach((line, order) => speak(line, { after: order > 0 }));
   }, [active, speak]);
@@ -164,7 +164,7 @@ export function Measure({
   }, []);
 
   const answer = useCallback(
-    (side: Side) => {
+    (side: Side, speed?: number) => {
       if (!card) return;
       const all = [
         ...answers,
@@ -177,7 +177,7 @@ export function Measure({
       setAnswers(all);
       // One sound for both sides: a yes that sounded better than a no would
       // be the screen grading the answer.
-      playSound("card.swipe");
+      playThrow(side, speed);
 
       // A line about how to answer, or about not answering, has nothing left
       // to say.
