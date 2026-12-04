@@ -103,8 +103,11 @@ export async function Hero() {
                 radius with it because `lg` states them in `em`. Nothing is
                 re-proportioned, so the pair cannot end up stretched or
                 flattened; it is the same drawing, larger. */}
-            <div className="order-3 mx-auto mt-8 flex w-full max-w-[371px] flex-col gap-[13.5px] pb-8 lg:pb-0">
-              <Button size="lg" variant="raised" className="text-[18px]" asChild>
+            {/* A step smaller on a phone, where the pair is the full width of
+                the screen and the desktop size reads as heavy. Same drawing:
+                the control is stated in `em`, so the label's size carries it. */}
+            <div className="order-3 mx-auto mt-6 flex w-full max-w-[371px] flex-col gap-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:mt-8 sm:gap-[13.5px] sm:pb-8 lg:pb-0">
+              <Button size="lg" variant="raised" className="text-[16px] sm:text-[18px]" asChild>
                 <EnterOnboarding>{t("cta")}</EnterOnboarding>
               </Button>
               {/* The lip is applied here rather than carried by the variant:
@@ -114,7 +117,7 @@ export async function Hero() {
               <Button
                 size="lg"
                 variant="secondary"
-                className="text-[18px] shadow-[0_2px_0_0_var(--cta-alt-lip)] active:translate-y-[2px] active:shadow-none"
+                className="text-[16px] shadow-[0_2px_0_0_var(--cta-alt-lip)] sm:text-[18px] active:translate-y-[2px] active:shadow-none"
                 asChild
               >
                 <Link href="/login" prefetch={false}>
@@ -134,7 +137,7 @@ export async function Hero() {
                   the shell carries an orb under this name, and the navigation
                   moves this one there instead of swapping the two. */}
               <ViewTransition name="talkeo-orb" share="shell-orb" default="none">
-              <div className="relative z-20 h-[60%] w-[60%] sm:h-[55%] sm:w-[55%]">
+              <div className="relative z-20 h-[54%] w-[54%] sm:h-[55%] sm:w-[55%]">
                 {/* A link, not a decorated div. Attaching a click listener to
                     a bare element gives a mouse-only affordance: nothing to
                     tab to, nothing to announce, and no keyboard equivalent.

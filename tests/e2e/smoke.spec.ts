@@ -55,16 +55,22 @@ test("switching language keeps the theme, and says nothing to the console", asyn
     if (message.type() === "error") complained.push(message.text());
   });
 
+  // While the theme is not a choice (`THEME_CHOICE` off) the page is light
+  // whatever an earlier visit stored or the system prefers, and there is no
+  // button to change it. With the choice back on, this test goes back to
+  // storing "dark" and expecting it to survive the switch.
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/es");
   await page.evaluate(() => localStorage.setItem("talkeo-theme", "dark"));
   await page.reload();
-  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await expect(page.getByRole("button", { name: "Cambiar tema" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Idioma" }).click();
   await page.getByRole("menuitemcheckbox", { name: "Português" }).click();
 
   await expect(page).toHaveURL(/\/pt$/);
-  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
   expect(complained).toEqual([]);
 });
 
@@ -72,8 +78,9 @@ test("the surfaces bar pages sideways and wraps at the end", async ({
   page,
 }) => {
   // Narrow on purpose: at a wide viewport every item fits, there is nothing to
-  // scroll, and the test would pass without exercising anything.
-  await page.setViewportSize({ width: 640, height: 800 });
+  // scroll, and the test would pass without exercising anything. Not narrower
+  // than this: on a phone the row is not shown at all.
+  await page.setViewportSize({ width: 800, height: 800 });
   await page.goto("/es");
 
   const track = page.locator('[data-slot="surfaces-track"]');

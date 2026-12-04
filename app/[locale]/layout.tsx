@@ -67,15 +67,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 // The page is laid out to the edges of the screen and keeps its own distance
 // from the notch and the home indicator (`env(safe-area-inset-*)`). The bar
-// colour follows the page's, in both themes.
+// takes the page's colour, which is the light one while the theme is not a
+// choice (`THEME_CHOICE`).
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#121212" },
-  ],
+  themeColor: "#ffffff",
+  colorScheme: "light",
 };
 
 // Required by Cache Components: every root parameter needs at least one value

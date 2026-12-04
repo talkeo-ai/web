@@ -10,9 +10,21 @@ export const THEME_STORAGE_KEY = "talkeo-theme";
  * screen. Reading `localStorage` throws under some privacy settings; falling
  * through leaves the prerendered theme.
  */
-export const themeBootstrapScript = `try{var t=localStorage.getItem(${JSON.stringify(
+const followChoice = `try{var t=localStorage.getItem(${JSON.stringify(
   THEME_STORAGE_KEY,
 )});document.documentElement.classList.toggle("dark",t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)}catch(e){}`;
+
+/**
+ * Whether the visitor gets to pick. Off for now: everything is light, for
+ * everybody, whatever the system or an earlier visit says, and the button
+ * that changes it is not shown (Joaquin, 4/dic). The dark styles stay, so
+ * turning this on is the whole of bringing it back.
+ */
+export const THEME_CHOICE = false as boolean;
+
+export const themeBootstrapScript = THEME_CHOICE
+  ? followChoice
+  : `document.documentElement.classList.remove("dark")`;
 
 export function readTheme(): Theme {
   return document.documentElement.classList.contains("dark") ? "dark" : "light";
