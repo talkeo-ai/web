@@ -95,9 +95,10 @@ export function ShellMock() {
     <div
       ref={shell}
       data-slot="shell"
-      // The height is travelled to, so the foot rises with the keyboard and
-      // comes back down with it instead of jumping (`followKeyboard`).
-      className="relative flex h-dvh overflow-hidden transition-[height] duration-250 ease-[cubic-bezier(0.2,0.8,0,1)] text-[13px] leading-5 [--foreground:#303030] [--text-secondary:#616161] dark:[--foreground:#e3e3e3] dark:[--text-secondary:#a6a6a6]"
+      // An app's screen, not a page of text: nothing on it is selected by a
+      // long press or a drag, and a tap leaves no grey flash. What is typed
+      // or was written by somebody says so itself (`select-text`).
+      className="relative flex h-dvh overflow-hidden select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] text-[13px] leading-5 [--foreground:#303030] [--text-secondary:#616161] dark:[--foreground:#e3e3e3] dark:[--text-secondary:#a6a6a6]"
     >
       <ViewTransition enter="shell-panel" default="none">
         {/* Clipped, not hidden: a hidden box can still be scrolled by a focus
@@ -125,6 +126,7 @@ export function ShellMock() {
             // up the side on the left and along the foot on the right.
             <div
               key={String(mirrored)}
+              data-rides-keyboard
               className={cn(
                 "pointer-events-none absolute inset-0",
                 mirrored && "-scale-x-100",
@@ -536,7 +538,7 @@ function ChatMock({
               </span>
               <span className="text-text-secondary">3:27</span>
             </p>
-            <p className="text-foreground text-[14px] leading-[1.55]">
+            <p className="text-foreground text-[14px] leading-[1.55] select-text">
               Hablamos de tu trabajo y de las reuniones en inglés que tenés
               cada semana. Tu primera clase va a empezar por ahí.
             </p>
@@ -549,7 +551,7 @@ function ChatMock({
         {sent.map((message, index) => (
           <p
             key={index}
-            className="bg-surface-secondary text-foreground max-w-[80%] animate-[message-in_320ms_var(--ease-entrance)_both] self-end rounded-2xl rounded-br-md px-3.5 py-2 text-[14px] leading-[1.5] whitespace-pre-wrap"
+            className="bg-surface-secondary text-foreground max-w-[80%] animate-[message-in_320ms_var(--ease-entrance)_both] self-end select-text rounded-2xl rounded-br-md px-3.5 py-2 text-[14px] leading-[1.5] whitespace-pre-wrap"
           >
             {message}
           </p>
@@ -560,7 +562,7 @@ function ChatMock({
           onboarding already had: it rises from behind the field with whoever
           is talking, and the field's own row carries mute and hang up. Fed
           their microphone here, so it can be seen moving. */}
-      <div className="relative">
+      <div className="relative" data-rides-keyboard>
         <VoiceGlow
           shown={live}
           talking={mic !== null}
@@ -581,7 +583,7 @@ function ChatMock({
             send();
           }}
           placeholder="Escribile a Talkeo"
-          className="text-foreground placeholder:text-text-secondary field-sizing-content max-h-40 min-h-[42px] w-full resize-none bg-transparent px-2 text-[14px] leading-[1.5] outline-none max-sm:text-[16px]"
+          className="text-foreground placeholder:text-text-secondary field-sizing-content max-h-40 min-h-[42px] w-full resize-none bg-transparent px-2 text-[14px] leading-[1.5] outline-none select-text max-sm:text-[16px]"
         />
         {/* One row of 36px circles on an 8px inset: the logo, attach, and the
             call's two controls at the size of everything else in the row. */}

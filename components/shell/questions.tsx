@@ -205,7 +205,7 @@ function Asked({ active, onStep, onDone }: Props) {
       {/* Over the keyboard the row sits close to the keys, the way a native
           bar does: the room it keeps from the screen's edge is not needed
           there, and the keyboard has taken half the screen already. */}
-      <div className="flex w-full max-w-[448px] shrink-0 items-center px-6 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:pt-4 short:pb-[max(1rem,env(safe-area-inset-bottom))] in-data-keyboard:pt-3! in-data-keyboard:pb-3!">
+      <div data-rides-keyboard className="flex w-full max-w-[448px] shrink-0 items-center px-6 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:pt-4 short:pb-[max(1rem,env(safe-area-inset-bottom))] in-data-keyboard:pt-3! in-data-keyboard:pb-3!">
         {/* The way back takes no room on the first question, where there is
             nowhere to go back to: its column opens from nothing, so the way
             on gives it the room instead of jumping aside. */}
@@ -286,7 +286,7 @@ function NameField({
       spellCheck={false}
       aria-label="Tu nombre"
       placeholder="Tu nombre"
-      className="border-border text-foreground placeholder:text-text-secondary/70 focus:border-[#22a6d6] h-13 w-full animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_60ms_backwards] rounded-2xl border bg-transparent px-4 text-center text-[17px] outline-none transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_3px_rgb(34_166_214/0.16)]"
+      className="border-border text-foreground placeholder:text-text-secondary/70 focus:border-[#22a6d6] h-13 w-full animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_60ms_backwards] rounded-2xl border bg-transparent px-4 text-center text-[17px] outline-none select-text transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_3px_rgb(34_166_214/0.16)]"
     />
   );
 }

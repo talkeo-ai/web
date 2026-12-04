@@ -12,19 +12,18 @@ and the tables there decide which file that is.
 | `press.wav` | the visitor goes back a question | 120 ms |
 | `start.wav` | the visitor starts | 1.0 s |
 | `next.wav` | a question is answered and the next one comes | 130 ms |
-| `swipe.wav` | a word card is thrown, to either side | 130 ms |
+| `swipe.wav` | a word card is thrown, to either side | 175 ms |
 
-`swipe.wav` is made differently, because it is a breath of noise rather than a click and is the
-one sound played thirty times in a row. It peaks at −14 dBFS, not −6: at the same peak noise is
-heard louder than a click. And it is rounded off: slowed to 72% of its speed, everything above
-about 3 kHz taken out (that is where it scratched), and brought in over 45 ms and out over 75 ms
-instead of starting at full level.
+`swipe.wav` is the one sound played thirty times in a row, so it is the quietest of the set: a
+soft tap that peaks at −12 dBFS, not −6. Its tail is let go early (out over 100 ms from 76 ms
+in) so one card's sound is over before the next card's begins, and what is under 90 Hz and over
+6 kHz is taken out, which a phone's speaker only turns into rattle and hiss. It replaced a
+breath of noise, which read as cheap (Joaquin, 4/dic).
 
 ```
 ffmpeg -i original \
-  -af "atrim=start=<start>:end=<end>,asetpts=PTS-STARTPTS,asetrate=44100*0.72,aresample=44100,\
-highpass=f=180,lowpass=f=3000,lowpass=f=3400,\
-afade=t=in:st=0:d=0.045:curve=hsin,afade=t=out:st=0.055:d=0.075:curve=hsin,volume=<gain>dB" \
+  -af "atrim=start=0.024:end=0.200,asetpts=PTS-STARTPTS,pan=mono|c0=c0,highpass=f=90,lowpass=f=6000,\
+afade=t=in:st=0:d=0.003,afade=t=out:st=0.076:d=0.100:curve=hsin,volume=<gain>dB" \
   -ac 1 -ar 44100 -c:a pcm_s16le -map_metadata -1 swipe.wav
 ```
 

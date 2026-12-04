@@ -21,12 +21,15 @@ export default function LandingPage() {
 
           On a phone the hero is the whole first screen and the row is not
           shown (Joaquin, 4/dic). The hero is laid out in the height that is
-          free with the browser's bars showing (`dvh`), so its buttons are
+          free with the browser's bars showing (`svh`), so its buttons are
           never under them, and the screen itself runs to the height with the
           bars away (`lvh`): what shows through a see-through bar, or as the
-          bars slide off, is more of the hero's white and not the footer. */}
+          bars slide off, is more of the hero's white and not the footer.
+          Neither of the two changes while the page is scrolled. `dvh` does:
+          it grows as the bars slide away, so the hero stretched under the
+          finger and what is below it moved. */}
       <div className="flex min-h-lvh flex-col md:min-h-dvh">
-        <div className="flex min-h-dvh flex-col md:min-h-0 md:flex-1">
+        <div className="flex min-h-svh flex-col md:min-h-0 md:flex-1">
           <Hero />
         </div>
         <div className="hidden md:block">

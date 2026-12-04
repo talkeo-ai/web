@@ -45,9 +45,10 @@ type SoundName = keyof typeof SOUNDS;
  * Sounds heard many times in a row, and how far each playing may sit from
  * the file's own speed. The same sample thirty times over is heard as a
  * machine repeating itself; a few percent either way, pitch and all, and it
- * is heard as the same gesture made thirty times.
+ * is heard as the same gesture made thirty times. Little, because the card's
+ * sound has a note in it and a note that wanders is heard as out of tune.
  */
-const VARIED: Partial<Record<SoundName, number>> = { swipe: 0.05 };
+const VARIED: Partial<Record<SoundName, number>> = { swipe: 0.025 };
 
 const MUTED_STORAGE_KEY = "talkeo:sounds-muted";
 
