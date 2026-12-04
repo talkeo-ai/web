@@ -1,23 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocale } from "next-intl";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { answerMeasure, openMeasure } from "@/app/[locale]/(app)/onboarding/measure-actions";
 import { hush, sayMeasure, speaking } from "@/lib/audio/say";
 import { OPENING, afterAnswer, points, whileWaiting, yields } from "@/lib/measure/coach";
-import {
-  DECK_SIZE,
-  bandShown,
-  level,
-  nextWord,
-  type Answer,
-  type Level,
-} from "@/lib/measure/deck";
+import type { Answer } from "@/lib/measure/deck";
 import type { MeasureLine } from "@/lib/measure/lines";
-import type { Side } from "@/lib/measure/use-card-drag";
-import { playThrow, preloadThrow } from "@/lib/sound/throw";
+import {
+  coreSource,
+  localSource,
+  type MeasureCard,
+  type MeasureSource,
+  type Reply,
+  type Step,
+} from "@/lib/measure/source";
+import { playThrow, preloadThrow, type Way } from "@/lib/sound/throw";
 import { cn } from "@/lib/utils";
 
-import { DECK_OUT_MS, Deck, type DeckCard, type DeckHandle, type Nudge } from "./deck";
+import { DECK_OUT_MS, Deck, type DeckHandle, type Nudge } from "./deck";
 
 /** How often a card that is not being answered is looked at. */
 const WATCH_MS = 400;
@@ -25,13 +27,40 @@ const WATCH_MS = 400;
 const LAST_LINE_MIN_MS = 900;
 const LAST_LINE_MAX_MS = 6_000;
 
+/** Where the cards are drawn from, for whoever opens this screen on purpose. */
+export type MeasureFrom = {
+  /** The page's own list, part of the way through. Nothing is kept. */
+  answers?: Answer[];
+  /** The page's own list even where a service is configured. Nothing is kept. */
+  local?: boolean;
+  /** A new run on the service instead of the one this browser was in. */
+  fresh?: boolean;
+};
+
+type Table = {
+  /** How many cards were answered on this screen: what tells one card from the next. */
+  played: number;
+  /** The card to play, or null while the next one is on its way and once it is over. */
+  card: MeasureCard | null;
+  answered: number;
+  expected: number;
+  state: "opening" | "playing" | "over" | "unreachable";
+};
+
 /**
  * The word cards that follow the questions: a word, and whether it is known.
  *
- * A card is answered by swiping it away (right for yes, left for no), by the
- * two round buttons under the deck, or by the arrow keys. All three are the
- * same answer: a deck that can only be dragged cannot be answered from a
- * keyboard.
+ * A bare word is answered by swiping it away (right for yes, left for no), by
+ * the round buttons under the deck, or by the arrow keys; the small button
+ * between the two, or the down arrow, is for a doubt. Where the answers stop
+ * telling knowing from recognising, the card asks for the meaning instead and
+ * is answered by touching one, or with the keys 1 to 4. Every way of
+ * answering is the same answer: a deck that can only be dragged cannot be
+ * answered from a keyboard.
+ *
+ * The cards come from the service, one at a time, each chosen from the
+ * answers before it; with no service they come from a list in the page that
+ * keeps nothing (`lib/measure/source.ts`). This screen is the same over both.
  *
  * Nothing is graded on screen and nothing is confirmed back. What is kept is
  * the answer and how long it took, timed from the card's first paint.
@@ -49,27 +78,33 @@ export function Measure({
 }: {
   /** Whether this is the screen being used: keys and voice follow it. */
   active: boolean;
-  /** Answers already given, for a deck opened part of the way through. */
-  from?: Answer[];
+  from?: MeasureFrom;
   onProgress: (answered: number, of: number) => void;
-  onDone: (level: Level, answers: Answer[]) => void;
+  onDone: () => void;
 }) {
-  const [answers, setAnswers] = useState<Answer[]>(from ?? []);
-  const card = useMemo<DeckCard | null>(() => {
-    const word = nextWord(answers);
-    return word ? { word, shown: bandShown(word, answers) } : null;
-  }, [answers]);
-  const index = answers.length;
+  const locale = useLocale();
+  const [table, setTable] = useState<Table>({
+    played: 0,
+    card: null,
+    answered: from?.answers?.length ?? 0,
+    expected: 1,
+    state: "opening",
+  });
+  const { card, played } = table;
   const playing = active && card !== null;
 
-  useEffect(() => onProgress(index, DECK_SIZE), [onProgress, index]);
+  useEffect(
+    () => onProgress(table.answered, table.expected),
+    [onProgress, table.answered, table.expected],
+  );
 
   // Timed from the paint of the card being answered, not from the answer to
-  // the one before: what is timed is the person, not the exit animation.
+  // the one before: what is timed is the person, not the exit animation nor
+  // the trip that brought the card.
   const since = useRef(0);
   useEffect(() => {
     if (playing) since.current = performance.now();
-  }, [playing, index]);
+  }, [playing, played]);
 
   /** Every line said in this run, the ones said to the card on top, and the last one. */
   const said = useRef(new Set<MeasureLine>());
@@ -77,8 +112,8 @@ export function Measure({
   const hearing = useRef<MeasureLine | null>(null);
   const top = useRef(0);
   useEffect(() => {
-    top.current = index;
-  }, [index]);
+    top.current = played;
+  }, [played]);
   const [nudge, setNudge] = useState<Nudge | null>(null);
   /**
    * A line that names a side is shown as it is said: the card on top leans
@@ -114,20 +149,112 @@ export function Measure({
     }, ms);
     timers.current.add(timer);
   }, []);
+  /** Off once this screen is gone: a card that lands after that lands nowhere. */
+  const here = useRef(true);
   // Leaving takes this screen's lines and nobody else's: the last question's
   // answer is still being said when this mounts. What was cut was not said,
   // and development mounts everything twice, so it is forgotten here and the
   // second mount says it again.
   useEffect(() => {
+    here.current = true;
     const pending = timers.current;
     const lines = said.current;
     return () => {
+      here.current = false;
       for (const timer of pending) clearTimeout(timer);
       pending.clear();
       lines.clear();
       hush("measure");
     };
   }, []);
+
+  /** How many "no" in a row, for the line that says it does not matter. */
+  const unknownRun = useRef(0);
+  const answeredAt = useRef(0);
+
+  // The end waits for its own line and not for a guess at its length; with
+  // no voice to wait for, it does not wait.
+  const finish = useCallback(() => {
+    const wait = (from: number) => {
+      if (speaking() && performance.now() - from < LAST_LINE_MAX_MS) {
+        return later(() => wait(from), 150);
+      }
+      onDone();
+    };
+    const sinceAnswer = performance.now() - answeredAt.current;
+    later(
+      () => {
+        speak("done");
+        const from = performance.now();
+        later(() => wait(from), LAST_LINE_MIN_MS);
+      },
+      Math.max(0, DECK_OUT_MS / 2 - sinceAnswer),
+    );
+  }, [later, onDone, speak]);
+
+  /** What the service, or the list, says is on the table now. */
+  const land = useCallback(
+    (step: Step) => {
+      if (!here.current) return;
+      setTable((last) => ({
+        played: last.played,
+        card: step.card,
+        answered: step.answered,
+        expected: step.expected,
+        state: step.card ? "playing" : "over",
+      }));
+
+      const line = afterAnswer(
+        {
+          answered: step.answered,
+          expected: step.expected,
+          unknownRun: unknownRun.current,
+          over: step.card === null,
+          meaningNext: step.card?.kind === "meaning",
+        },
+        said.current,
+      );
+      if (line === "done") finish();
+      // How to answer a card that just changed is said even behind another
+      // line. A mark is not worth that: it waits for the next card, and past
+      // a couple of them it is simply not said.
+      else if (line === "meaning") speak(line, { after: speaking() });
+      else if (line && !speaking()) speak(line);
+    },
+    [finish, speak],
+  );
+
+  const source = useRef<MeasureSource | null>(null);
+  const open = useCallback(async () => {
+    setTable((last) => ({ ...last, card: null, state: "opening" }));
+    let cards: MeasureSource | null = null;
+    if (from?.answers || from?.local) {
+      cards = localSource(from.answers);
+    } else {
+      const opened = await openMeasure(locale, from?.fresh === true).catch(
+        () => ({ from: "nowhere" }) as const,
+      );
+      if (opened.from === "service") cards = coreSource(opened.step, { answer: answerMeasure });
+      else if (opened.from === "page") cards = localSource();
+    }
+    if (!here.current) return;
+    if (!cards) {
+      setTable((last) => ({ ...last, state: "unreachable" }));
+      return;
+    }
+    source.current = cards;
+    land(await cards.open());
+  }, [from, land, locale]);
+
+  // Opened once, when the screen is first the one in use: development mounts
+  // everything twice and Fast Refresh runs effects again, and neither is a
+  // reason to ask for the cards a second time.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!active || opened.current) return;
+    opened.current = true;
+    void open();
+  }, [active, open]);
 
   // The last answer taken and what this is, in one breath, cutting whatever
   // the questions were still saying; then each side as its own sentence,
@@ -142,8 +269,9 @@ export function Measure({
   // A card left unanswered. The clock runs only while nothing is being said
   // and nobody is holding the card, and not in a tab nobody is looking at.
   const waitingSince = useRef(0);
+  const kind = card?.kind;
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || !kind) return;
     waitingSince.current = performance.now();
     onCard.current = new Set();
 
@@ -153,7 +281,7 @@ export function Measure({
         waitingSince.current = now;
         return;
       }
-      const line = whileWaiting(now - waitingSince.current, onCard.current, said.current);
+      const line = whileWaiting(now - waitingSince.current, onCard.current, said.current, kind);
       if (!line) return;
       onCard.current.add(line);
       waitingSince.current = now;
@@ -161,98 +289,169 @@ export function Measure({
       speak(line, { unheard: true });
     }, WATCH_MS);
     return () => clearInterval(watch);
-  }, [playing, index, speak]);
+  }, [playing, played, kind, speak]);
   const touched = useCallback(() => {
     waitingSince.current = performance.now();
   }, []);
 
   const answer = useCallback(
-    (side: Side, speed?: number) => {
-      if (!card) return;
-      const all = [
-        ...answers,
-        {
-          word: card.word,
-          known: side === "right",
-          latencyMs: Math.max(0, Math.round(performance.now() - since.current)),
-        },
-      ];
-      setAnswers(all);
-      // One sound for both sides: a yes that sounded better than a no would
-      // be the screen grading the answer.
-      playThrow(side, speed);
+    (reply: Reply, way: Way, speed?: number) => {
+      const cards = source.current;
+      if (!card || !cards) return;
+      const latencyMs = Math.max(0, Math.round(performance.now() - since.current));
+      answeredAt.current = performance.now();
+      unknownRun.current =
+        reply.kind === "word" && reply.answer === "no" ? unknownRun.current + 1 : 0;
+
+      // The table is cleared and the ring moves on the gesture, not on the
+      // trip: what was answered is answered whatever the network is doing.
+      setTable((last) => ({
+        ...last,
+        played: last.played + 1,
+        card: null,
+        answered: last.answered + 1,
+        expected: Math.max(last.expected, last.answered + 1),
+      }));
+      // One sound for every answer: a yes that sounded better than a no would
+      // be the screen grading it.
+      playThrow(way, speed);
 
       // A line about how to answer, or about not answering, has nothing left
       // to say.
       if (hearing.current && yields(hearing.current) && speaking()) hush("measure");
 
-      const line = afterAnswer(all, said.current);
-      if (line === "done") {
-        // The end waits for its own line and not for a guess at its length;
-        // with no voice to wait for, it does not wait.
-        const finish = (from: number) => {
-          if (speaking() && performance.now() - from < LAST_LINE_MAX_MS) {
-            return later(() => finish(from), 150);
-          }
-          onDone(level(all), all);
-        };
-        later(() => {
-          speak("done");
-          const from = performance.now();
-          later(() => finish(from), LAST_LINE_MIN_MS);
-        }, DECK_OUT_MS / 2);
-      } else if (line && !speaking()) {
-        // A mark is not worth cutting what is being said: it waits for the
-        // next card, and past a couple of them it is simply not said.
-        speak(line);
-      }
+      cards.answer(card, reply, latencyMs).then(land, () => {
+        if (here.current) setTable((last) => ({ ...last, state: "unreachable" }));
+      });
     },
-    [answers, card, later, onDone, speak],
+    [card, land],
   );
 
   const deck = useRef<DeckHandle>(null);
   useEffect(() => {
-    if (!active) return;
+    if (!active || !card) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      const reply = replyOf(event.key, card);
+      if (!reply) return;
       event.preventDefault();
-      deck.current?.answer(event.key === "ArrowRight" ? "right" : "left");
+      deck.current?.answer(reply);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active]);
+  }, [active, card]);
+
+  // What the heading says follows the card on top, and stays as it was while
+  // the next one is on its way.
+  const [asks, setAsks] = useState<MeasureCard["kind"]>("word");
+  if (card && card.kind !== asks) setAsks(card.kind);
+  const over = table.state === "over";
+  const unreachable = table.state === "unreachable";
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col items-center px-6">
       {/* What to do, read: the name of the stage is in the progress pill, and
-          the voice does not explain a gesture to somebody already making it. */}
+          the voice does not explain a gesture to somebody already making it.
+          The two headings share one place, so nothing under them moves when
+          the cards change. */}
       <div
         className={cn(
-          "mt-5 shrink-0 text-center transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)] short:mt-3",
-          card === null && "scale-[0.98] opacity-0",
+          "mt-5 grid shrink-0 text-center transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)] short:mt-3",
+          (over || unreachable) && "scale-[0.98] opacity-0",
         )}
       >
-        <h1 className="font-heading text-foreground text-[22px] leading-7 font-semibold tracking-[-0.01em]">
-          Deslizá cada palabra
-        </h1>
-        {/* On a short window the card needs these lines' room more than the
-            person needs the sentence: each answer is named under its button. */}
-        <p className="text-text-secondary mt-1 text-[14px] leading-5 short:hidden">
-          A la derecha si la conocés, a la izquierda si no
-        </p>
-      </div>
-      <div className="mt-5 flex min-h-0 w-full flex-1 flex-col short:mt-3">
-        <Deck
-          ref={deck}
-          card={card}
-          index={index}
-          total={DECK_SIZE}
-          nudge={nudge}
-          onAnswer={answer}
-          onTouch={touched}
+        <Heading
+          shown={asks === "word"}
+          title="Deslizá cada palabra"
+          sub="A la derecha si la conocés, a la izquierda si no"
+        />
+        <Heading
+          shown={asks === "meaning"}
+          title="Elegí el significado"
+          sub="Tocá lo que significa la palabra"
         />
       </div>
+      <div className="relative mt-5 flex min-h-0 w-full flex-1 flex-col short:mt-3">
+        <div
+          inert={unreachable}
+          className={cn(
+            "flex min-h-0 w-full flex-1 flex-col transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+            unreachable && "scale-[0.98] opacity-0",
+          )}
+        >
+          <Deck
+            ref={deck}
+            card={card}
+            index={played}
+            total={table.expected}
+            done={over}
+            nudge={nudge}
+            onAnswer={answer}
+            onTouch={touched}
+          />
+        </div>
+        {/* The cards could not be had. Said plainly, with the one thing there
+            is to do about it. Always here, so it has a way in and a way out. */}
+        <div
+          inert={!unreachable}
+          role="status"
+          className={cn(
+            "absolute inset-0 flex flex-col items-center justify-center gap-4 text-center transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+            !unreachable && "pointer-events-none scale-[0.98] opacity-0",
+          )}
+        >
+          {unreachable && (
+            <p className="text-text-secondary max-w-[260px] text-[15px] leading-[1.4]">
+              No pudimos traer las palabras. Revisá tu conexión.
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => void open()}
+            className="bg-foreground text-background cursor-pointer rounded-full px-5 py-2.5 text-[14px] font-medium outline-none transition-[scale,opacity] duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]"
+          >
+            Reintentar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The answer a key gives to the card on top, if it gives one. */
+function replyOf(key: string, card: MeasureCard): Reply | null {
+  if (card.kind === "word") {
+    if (key === "ArrowRight") return { kind: "word", answer: "yes" };
+    if (key === "ArrowLeft") return { kind: "word", answer: "no" };
+    if (key === "ArrowDown") return { kind: "word", answer: "unsure" };
+    return null;
+  }
+  if (key === "ArrowDown") return { kind: "meaning", optionId: null };
+  const option = /^[1-9]$/.test(key) ? card.options[Number(key) - 1] : undefined;
+  return option ? { kind: "meaning", optionId: option.id } : null;
+}
+
+function Heading({ shown, title, sub }: { shown: boolean; title: string; sub: string }) {
+  return (
+    <div
+      aria-hidden={!shown}
+      className={cn(
+        "col-start-1 row-start-1 transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.2,0.8,0,1)]",
+        !shown && "scale-[0.98] opacity-0",
+      )}
+    >
+      {shown ? (
+        <h1 className="font-heading text-foreground text-[22px] leading-7 font-semibold tracking-[-0.01em]">
+          {title}
+        </h1>
+      ) : (
+        <p className="font-heading text-foreground text-[22px] leading-7 font-semibold tracking-[-0.01em]">
+          {title}
+        </p>
+      )}
+      {/* On a short window the card needs these lines' room more than the
+          person needs the sentence: each answer is named under its button. */}
+      <p className="text-text-secondary mt-1 text-[14px] leading-5 short:hidden">{sub}</p>
     </div>
   );
 }

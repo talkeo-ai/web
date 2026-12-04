@@ -62,6 +62,18 @@ test("a button, a key and a drag each answer the card on screen", async ({ page 
   await expect(word(page)).not.toHaveText(third!);
 });
 
+test("a doubt is an answer of its own, by its button or the down key", async ({ page }) => {
+  await reachTheCards(page);
+
+  const first = await word(page).textContent();
+  await page.getByRole("button", { name: "Dudo", exact: true }).click();
+  await expect(word(page)).not.toHaveText(first!);
+
+  const second = await word(page).textContent();
+  await page.keyboard.press("ArrowDown");
+  await expect(word(page)).not.toHaveText(second!);
+});
+
 test("a drag let go near where it started answers nothing", async ({ page }) => {
   await reachTheCards(page);
 

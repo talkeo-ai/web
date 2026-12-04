@@ -20,9 +20,12 @@ export const MEASURE_LINES = {
    * sentence that explains two things is one more thing to think about
    * (Joaquin, 4/dic).
    */
-  doubt: "Si dudás, deslizá a la izquierda.",
-  sounds: "Ante la duda, a la izquierda.",
+  doubt: "Si dudás, tocá el del medio.",
+  sounds: "Ante la duda, el del medio.",
   time: "No hay apuro.",
+
+  /** The first card that asks what a word means instead of whether it is known. */
+  meaning: "Ahora elegí qué significa.",
 
   /** Somebody who stopped answering altogether. */
   here: "Seguimos cuando quieras.",

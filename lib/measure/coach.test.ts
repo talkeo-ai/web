@@ -9,55 +9,78 @@ import {
   points,
   whileWaiting,
   yields,
+  type Run,
 } from "./coach";
-import { DECK_SIZE, type Answer } from "./deck";
 import type { MeasureLine } from "./lines";
 
-const answer = (known: boolean): Answer => ({
-  word: { word: "x", band: "A2", pos: "noun", ipa: "" },
-  known,
-  latencyMs: 900,
+/** A deck of thirty, somewhere along it, with nothing else going on. */
+const at = (answered: number, more: Partial<Run> = {}): Run => ({
+  answered,
+  expected: 30,
+  unknownRun: 0,
+  over: false,
+  meaningNext: false,
+  ...more,
 });
-const answers = (count: number, known = true) => Array.from({ length: count }, () => answer(known));
 const said = (...lines: MeasureLine[]) => new Set<MeasureLine>(lines);
 
 describe("when the voice speaks during the word cards", () => {
   it("says nothing over a card that is simply being answered", () => {
     for (const count of [1, 5, 9, 20]) {
-      expect(afterAnswer(answers(count), said())).toBeNull();
+      expect(afterAnswer(at(count), said())).toBeNull();
     }
     expect(whileWaiting(DOUBT_MS - 1, said(), said())).toBeNull();
   });
 
   it("marks the middle and the last stretch, once each", () => {
-    expect(afterAnswer(answers(15), said())).toBe("half");
-    expect(afterAnswer(answers(15), said("half"))).toBeNull();
-    expect(afterAnswer(answers(25), said("half"))).toBe("almost");
-    expect(afterAnswer(answers(25), said("half", "almost"))).toBeNull();
+    expect(afterAnswer(at(15), said())).toBe("half");
+    expect(afterAnswer(at(15), said("half"))).toBeNull();
+    expect(afterAnswer(at(25), said("half"))).toBe("almost");
+    expect(afterAnswer(at(25), said("half", "almost"))).toBeNull();
+  });
+
+  it("reads the marks off however long this deck is expected to be", () => {
+    expect(afterAnswer(at(15, { expected: 52 }), said())).toBeNull();
+    expect(afterAnswer(at(26, { expected: 52 }), said())).toBe("half");
+    expect(afterAnswer(at(47, { expected: 52 }), said("half"))).toBe("almost");
   });
 
   it("still says a mark a couple of cards late, and then lets it go", () => {
-    expect(afterAnswer(answers(17), said())).toBe("half");
-    expect(afterAnswer(answers(18), said())).toBeNull();
+    expect(afterAnswer(at(17), said())).toBe("half");
+    expect(afterAnswer(at(18), said())).toBeNull();
   });
 
-  it("always ends the deck", () => {
-    expect(afterAnswer(answers(DECK_SIZE), said("half", "almost", "unknown"))).toBe("done");
+  it("ends the deck when no card follows, wherever the count stands", () => {
+    expect(afterAnswer(at(30, { over: true }), said("half", "almost", "unknown"))).toBe("done");
+    expect(afterAnswer(at(21, { over: true }), said())).toBe("done");
+  });
+
+  it("does not end a deck that ran past what was expected", () => {
+    expect(afterAnswer(at(31), said("half", "almost"))).toBeNull();
   });
 
   it("says it does not matter after several not known in a row, once", () => {
-    const run = [...answers(3), ...answers(UNKNOWN_RUN, false)];
+    expect(afterAnswer(at(7, { unknownRun: UNKNOWN_RUN - 1 }), said())).toBeNull();
+    expect(afterAnswer(at(7, { unknownRun: UNKNOWN_RUN }), said())).toBe("unknown");
+    expect(afterAnswer(at(7, { unknownRun: UNKNOWN_RUN }), said("unknown"))).toBeNull();
+  });
 
-    expect(afterAnswer(run.slice(0, -1), said())).toBeNull();
-    expect(afterAnswer(run, said())).toBe("unknown");
-    expect(afterAnswer(run, said("unknown"))).toBeNull();
-    expect(afterAnswer([...run, answer(true)], said())).toBeNull();
+  it("says how to answer the first card that asks for a meaning, once, before any mark", () => {
+    expect(afterAnswer(at(15, { meaningNext: true }), said())).toBe("meaning");
+    expect(afterAnswer(at(15, { meaningNext: true }), said("meaning"))).toBe("half");
+    expect(afterAnswer(at(20, { meaningNext: true }), said("meaning"))).toBeNull();
   });
 
   it("takes a card nobody answers as doubt first, one thing at a time", () => {
     expect(whileWaiting(DOUBT_MS, said(), said())).toBe("doubt");
     expect(whileWaiting(DOUBT_MS, said(), said("doubt"))).toBe("sounds");
     expect(whileWaiting(DOUBT_MS, said(), said("doubt", "sounds"))).toBe("time");
+  });
+
+  it("does not send a doubt to an answer a card of meanings does not have", () => {
+    expect(whileWaiting(DOUBT_MS, said(), said(), "meaning")).toBe("time");
+    expect(whileWaiting(DOUBT_MS, said(), said("time"), "meaning")).toBeNull();
+    expect(whileWaiting(AWAY_MS, said(), said("time"), "meaning")).toBe("here");
   });
 
   it("then takes it as having stopped, and after that leaves them alone", () => {
@@ -85,6 +108,7 @@ describe("when the voice speaks during the word cards", () => {
     expect(yields("intro")).toBe(false);
     expect(yields("doubt")).toBe(true);
     expect(yields("here")).toBe(true);
+    expect(yields("meaning")).toBe(true);
     expect(yields("half")).toBe(false);
     expect(yields("unknown")).toBe(false);
     expect(yields("done")).toBe(false);
@@ -97,10 +121,9 @@ describe("when the voice speaks during the word cards", () => {
     expect(points("left")?.toward).toBe("left");
   });
 
-  it("points the card to the left on the lines that send a doubt there", () => {
-    expect(points("doubt")?.toward).toBe("left");
-    expect(points("sounds")?.toward).toBe("left");
-    for (const line of ["time", "here", "waiting", "unknown", "half", "almost", "done"] as const) {
+  it("leans the card only for the lines that name a side", () => {
+    const others = ["doubt", "sounds", "time", "meaning", "here", "waiting", "unknown", "half", "almost", "done"] as const;
+    for (const line of others) {
       expect(points(line)).toBeNull();
     }
   });
