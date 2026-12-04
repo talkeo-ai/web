@@ -23,6 +23,9 @@ import { hush } from "@/lib/audio/say";
 import { voice } from "@/lib/audio/voice";
 import { followKeyboard } from "@/lib/keyboard";
 import { composerAction } from "@/lib/onboarding/outbox";
+import { cardsNearEnd, questionsNearEnd } from "@/lib/onboarding/dev-jump";
+import { clearProgress, saveProgress } from "@/lib/onboarding/progress";
+import type { Answer } from "@/lib/measure/deck";
 import { setSoundsMuted, soundsMuted, subscribeSoundsMuted } from "@/lib/sound";
 
 import { Measure } from "./measure/measure";
@@ -46,7 +49,10 @@ export function ShellMock() {
   // The screen opens on the tapped questions, becomes the word cards when the
   // last one is answered, and the call when the last card is. All three sit
   // under the same orb, which never moves.
-  const [stage, setStage] = useState<"questions" | "measure" | "call">("questions");
+  const [stage, setStage] = useState<Stage>("questions");
+  // Counted up by every jump made with the development switch, so the stage
+  // jumped to starts over instead of showing how it was left.
+  const [visit, setVisit] = useState(0);
   const [step, setStep] = useState(0);
   const [cards, setCards] = useState({ answered: 0, of: 1 });
   const onCards = useCallback(
@@ -86,6 +92,23 @@ export function ShellMock() {
   const changeMode = (next: Mode) => {
     if (next === "voice") startCall();
     setMode(next);
+  };
+
+  const [cardsFrom, setCardsFrom] = useState<Answer[]>();
+  const jumpTo = (next: Stage, nearEnd = false) => {
+    hush();
+    // Where they left off in the questions is remembered on the device, and
+    // the questions open from it: so that is where a jump is written.
+    if (next === "questions" && nearEnd) saveProgress(questionsNearEnd());
+    else clearProgress();
+    setCardsFrom(next === "measure" && nearEnd ? cardsNearEnd() : undefined);
+    setVisit((value) => value + 1);
+    setStage(next);
+    setMode("voice");
+    setMuted(false);
+    setEnded(false);
+    setInCall(next === "call");
+    if (next === "call") setCall((value) => value + 1);
   };
 
   const shell = useRef<HTMLDivElement>(null);
@@ -184,6 +207,7 @@ export function ShellMock() {
             >
               <ModeSwitch mode={mode} onChange={changeMode} />
             </div>
+            {DEVELOPMENT ? <StageJump stage={stage} onJump={jumpTo} /> : null}
           </div>
 
           {/* Voice and chat are two layers of the same panel, both mounted:
@@ -234,6 +258,7 @@ export function ShellMock() {
             )}
           >
             <Questions
+              key={visit}
               active={asking && mode === "voice"}
               onStep={setStep}
               onDone={() => setStage("measure")}
@@ -253,6 +278,8 @@ export function ShellMock() {
           >
             {asking ? null : (
               <Measure
+                key={visit}
+                from={cardsFrom}
                 active={measuring && mode === "voice"}
                 onProgress={onCards}
                 onDone={() => {
@@ -348,6 +375,85 @@ export function ShellMock() {
 }
 
 type Mode = "voice" | "chat";
+type Stage = "questions" | "measure" | "call";
+
+/** A build made for production drops what hangs from this, code and all. */
+const DEVELOPMENT = process.env.NODE_ENV === "development";
+
+/**
+ * In order, and what "near the end" is called where a stage has one. A stage
+ * added to the onboarding gets a line here.
+ */
+const STAGES: readonly (readonly [Stage, string, string?])[] = [
+  ["questions", "Preguntas", "Última pregunta"],
+  ["measure", "Tarjetas", "Última tarjeta"],
+  ["call", "Llamada"],
+];
+
+/**
+ * Development only: goes straight to a stage of the onboarding, so the one
+ * being worked on does not cost seven questions and thirty cards each time.
+ * A press goes to the stage's start; under the pointer a stage offers its
+ * start and its last step, which are the two places worth landing on. The
+ * stage jumped to starts over. Dashed and small so it is never taken for
+ * part of the screen.
+ */
+function StageJump({
+  stage,
+  onJump,
+}: {
+  stage: Stage;
+  onJump: (stage: Stage, nearEnd?: boolean) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Etapas (desarrollo)"
+      className="absolute bottom-3 left-3 z-30 flex gap-0.5 rounded-full border border-dashed border-black/25 bg-white/80 p-0.5 text-[11px] leading-4 backdrop-blur-sm"
+    >
+      {STAGES.map(([id, label, end], index) => (
+        <div key={id} className="group/stage relative">
+          <button
+            type="button"
+            aria-pressed={stage === id}
+            onClick={() => onJump(id)}
+            className={cn(
+              "cursor-pointer rounded-full px-2 py-1 font-medium transition-colors duration-150",
+              stage === id ? "bg-black/80 text-white" : "text-black/60 hover:bg-black/[0.06]",
+            )}
+          >
+            {index + 1}
+            <span className="max-sm:hidden"> {label}</span>
+          </button>
+          {end ? (
+            // Always there and brought in by the pointer, so it has a way in
+            // and a way out. The padding under it joins it to its stage: the
+            // pointer crosses no gap on the way up.
+            <div className="pointer-events-none absolute bottom-full left-0 origin-bottom-left scale-95 pb-1.5 opacity-0 transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.2,0.8,0,1)] group-hover/stage:pointer-events-auto group-hover/stage:scale-100 group-hover/stage:opacity-100">
+              <div className="flex flex-col rounded-xl border border-dashed border-black/25 bg-white/95 p-0.5 whitespace-nowrap shadow-[0_6px_16px_-8px_rgb(0_0_0/0.25)]">
+                {(
+                  [
+                    ["Inicio", false],
+                    [end, true],
+                  ] as const
+                ).map(([name, nearEnd]) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => onJump(id, nearEnd)}
+                    className="cursor-pointer rounded-[10px] px-2 py-1 text-left font-medium text-black/70 transition-colors duration-150 hover:bg-black/[0.06]"
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /**
  * The glow's blue on a white panel: deeper and fully saturated, `#0a84ff`-ish.
