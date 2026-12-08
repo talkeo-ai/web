@@ -1,0 +1,98 @@
+import type { MeasureResult } from "@/core/contracts";
+import { SELF_LEVELS } from "@/lib/onboarding/questions";
+
+import { MEASURE_LINES, type MeasureLine } from "./lines";
+
+/**
+ * What the result screen says, as functions of what the service sent, so the
+ * words can be read and tested apart from the screen. Nothing here is a map
+ * or a prediction: where the vocabulary stands, how that sits with what the
+ * person said, and what was not looked at.
+ */
+
+export type Level = "A0" | "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
+const ORDER: readonly Level[] = ["A0", "A1", "A2", "B1", "B2", "C1", "C2"];
+
+/** The level in words. The letter is shown small beside it and never as the headline. */
+export const LEVEL_NAME: Record<Level, string> = {
+  A0: "Recién empezando",
+  A1: "Principiante",
+  A2: "Básico",
+  B1: "Intermedio",
+  B2: "Intermedio alto",
+  C1: "Avanzado",
+  C2: "Muy avanzado",
+};
+
+export function levelLine(level: Level | null | undefined): MeasureLine {
+  return `level_${level ?? "A0"}`;
+}
+
+export function levelSentence(level: Level | null | undefined): string {
+  return MEASURE_LINES[levelLine(level)];
+}
+
+/** Where the level could be, in words, or nothing where the range is a single level. */
+export function rangeSentence(result: Pick<MeasureResult, "floor" | "ceiling">): string | null {
+  const { floor, ceiling } = result;
+  if (!floor || !ceiling || floor === ceiling) return null;
+  return `Con lo que respondiste, puede estar entre ${LEVEL_NAME[floor].toLowerCase()} y ${LEVEL_NAME[ceiling].toLowerCase()}.`;
+}
+
+export type Comparison = { way: "above" | "same" | "below"; said: string };
+
+/** How what was seen sits with what they said of themselves, or null where they said nothing usable. */
+export function compare(
+  result: Pick<MeasureResult, "estimate" | "self_rating">,
+): Comparison | null {
+  const own = result.self_rating ? SELF_LEVELS[result.self_rating] : undefined;
+  if (!own) return null;
+  const seen = ORDER.indexOf(result.estimate ?? "A0");
+  const said = ORDER.indexOf(own.band);
+  return { way: seen > said ? "above" : seen < said ? "below" : "same", said: own.label };
+}
+
+const WAYS = {
+  above: "Lo que vi está un poco más arriba.",
+  same: "Lo que vi coincide con eso.",
+  below: "Lo que vi está un poco más abajo.",
+} as const;
+
+export function comparisonSentence({ way, said }: Comparison): string {
+  return `Vos dijiste "${said}". ${WAYS[way]}`;
+}
+
+export const SCOPE_SENTENCE = MEASURE_LINES.scope;
+export const NO_MEANINGS_SENTENCE =
+  "Tus explicaciones no alcanzaron para definir el nivel: sale de las tarjetas de palabras.";
+
+/** What the voice says of the result, in order: the three parts, and the invitation. */
+export function spokenLines(result: MeasureResult): MeasureLine[] {
+  const comparison = compare(result);
+  return [
+    levelLine(result.estimate),
+    ...(comparison ? [comparison.way] : []),
+    ...(result.not_measured.length > 0 ? (["scope"] as const) : []),
+    "check",
+  ];
+}
+
+export type BandOutcome = { band: string; known_count: number; real_count: number };
+
+export function outcomeSentence(outcome: BandOutcome): string {
+  return `${outcome.band}: conocés ${outcome.known_count} de ${outcome.real_count}.`;
+}
+
+export const INVENTED_SENTENCE = "Esa no existe, la pusimos para ver.";
+
+/** Whether the check moved the level, and if it did not, why, with their numbers. */
+export function movedSentence(
+  before: Level | null | undefined,
+  after: Level | null | undefined,
+  outcome: BandOutcome,
+): string {
+  if ((before ?? null) !== (after ?? null)) {
+    return `Con esto, tu nivel queda en ${after ?? "A0"}.`;
+  }
+  return `Con esto, tu nivel sigue en ${after ?? "A0"}: en ${outcome.band} conociste ${outcome.known_count} de ${outcome.real_count}.`;
+}

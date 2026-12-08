@@ -41,6 +41,32 @@ export const MEASURE_LINES = {
   /** Several not known in a row, which is the moment it starts to weigh. */
   unknown: "No pasa nada si no las conocés.",
 
+  /**
+   * The result, said in three parts and an invitation: where the vocabulary
+   * stands, how that sits with what they said of themselves, and what was not
+   * looked at. The text of each level is the one the screen shows.
+   */
+  level_A0:
+    "Todavía no pudimos sostener ningún nivel: conociste pocas de las palabras más comunes. Es un punto de partida, no un techo.",
+  level_A1:
+    "Tu vocabulario está en A1. Conocés las palabras más básicas; las de todos los días todavía se te escapan.",
+  level_A2:
+    "Tu vocabulario está en A2. Las palabras de todos los días las tenés; las del trabajo y las de temas más amplios, todavía no.",
+  level_B1:
+    "Tu vocabulario está en B1. Te alcanza para casi todo lo cotidiano; en los temas más variados te faltan palabras.",
+  level_B2:
+    "Tu vocabulario está en B2. Las palabras de todos los días y del trabajo las tenés; en las menos frecuentes te empezás a perder.",
+  level_C1:
+    "Tu vocabulario está en C1. Tenés palabras para casi todo; te faltan algunas muy específicas o poco comunes.",
+  level_C2:
+    "Tu vocabulario está en C2. Conocés hasta palabras que mucha gente que habla inglés no usa. Lo que falta es muy poco.",
+  above: "Lo que vi está un poco más arriba de lo que dijiste.",
+  same: "Lo que vi coincide con lo que dijiste.",
+  below: "Lo que vi está un poco más abajo de lo que dijiste.",
+  scope:
+    "Esto es vocabulario. Cómo hablás y cómo entendés lo vemos en la charla y en las clases.",
+  check: "Si querés, comprobalo.",
+
   half: "Vas por la mitad.",
   almost: "Ya casi terminamos.",
   done: "Listo, ya tengo tu nivel.",

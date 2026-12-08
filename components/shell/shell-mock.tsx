@@ -4,6 +4,7 @@ import {
   ViewTransition,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -29,6 +30,8 @@ import { setSoundsMuted, soundsMuted, subscribeSoundsMuted } from "@/lib/sound";
 
 import { Measure, type MeasureFrom } from "./measure/measure";
 import { Questions } from "./questions";
+import { Result } from "./result/result";
+import type { Answers } from "@/lib/onboarding/questions";
 
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
 import { BubbleThreeIcon } from "./icons/generated/bubble-three-icon";
@@ -60,6 +63,7 @@ export function ShellMock() {
   );
   const asking = stage === "questions";
   const measuring = stage === "measure";
+  const resulting = stage === "result";
   // Before the call there is only a voice to turn off, and its glow.
   const before = stage !== "call";
   const [muted, setMuted] = useState(false);
@@ -94,6 +98,10 @@ export function ShellMock() {
   };
 
   const [cardsFrom, setCardsFrom] = useState<MeasureFrom>();
+  // What the questions got, held for the run the cards open: the service has
+  // it once the run exists.
+  const [questions, setQuestions] = useState<Answers>();
+  const measureFrom = useMemo(() => ({ ...cardsFrom, questions }), [cardsFrom, questions]);
   const jumpTo = (next: Stage, where: Where = "start") => {
     const nearEnd = where === "end";
     hush();
@@ -174,7 +182,7 @@ export function ShellMock() {
             {/* It never opens on zero: the first question already counts as
                 being on the way, and every answer moves it. */}
             <Progress
-              done={asking ? (step === 0 ? 1 : 2) : measuring ? 3 : 4}
+              done={asking ? (step === 0 ? 1 : 2) : measuring || resulting ? 3 : 4}
               part={
                 asking
                   ? step === 0
@@ -182,7 +190,9 @@ export function ShellMock() {
                     : (step - 1) / 6
                   : measuring
                     ? cards.answered / cards.of
-                    : 0
+                    : resulting
+                      ? 1
+                      : 0
               }
               percent={
                 asking
@@ -241,7 +251,7 @@ export function ShellMock() {
               EASE,
               // On a phone the progress pill reaches under the orb's place,
               // so the orb never rises past the pill's foot there.
-              measuring
+              measuring || resulting
                 ? "mt-[clamp(20px,6.5dvh,72px)] max-sm:mt-[clamp(66px,9dvh,84px)]"
                 : "mt-[clamp(40px,14dvh,128px)] max-sm:mt-[clamp(66px,calc(22dvh_-_76px),128px)]",
             )}
@@ -271,7 +281,10 @@ export function ShellMock() {
               key={visit}
               active={asking && mode === "voice"}
               onStep={setStep}
-              onDone={() => setStage("measure")}
+              onDone={(answers) => {
+                setQuestions(answers);
+                setStage("measure");
+              }}
             />
           </div>
 
@@ -289,16 +302,35 @@ export function ShellMock() {
             {asking ? null : (
               <Measure
                 key={visit}
-                from={cardsFrom}
+                from={measureFrom}
                 active={measuring && mode === "voice"}
                 onProgress={onCards}
+                onDone={() => setStage("result")}
+              />
+            )}
+          </div>
+
+          {/* What the cards found. It exists from the moment they end and
+              stays through its own way out. */}
+          <div
+            inert={!resulting}
+            className={cn(
+              "absolute inset-0 flex flex-col items-center transition-[opacity,scale] duration-300",
+              EASE,
+              resulting ? "delay-150" : "pointer-events-none scale-[0.98] opacity-0",
+            )}
+          >
+            {resulting || stage === "call" ? (
+              <Result
+                key={visit}
+                active={resulting && mode === "voice"}
                 onDone={() => {
                   setStage("call");
                   setInCall(true);
                   setCall((value) => value + 1);
                 }}
               />
-            )}
+            ) : null}
           </div>
 
           <div
@@ -385,7 +417,7 @@ export function ShellMock() {
 }
 
 type Mode = "voice" | "chat";
-type Stage = "questions" | "measure" | "call";
+type Stage = "questions" | "measure" | "result" | "call";
 
 /** A build made for production drops what hangs from this, code and all. */
 const DEVELOPMENT = process.env.NODE_ENV === "development";
@@ -415,6 +447,7 @@ const STAGES: readonly (readonly [Stage, string, (readonly [string, Where])[]?])
       ["Última tarjeta", "end"],
     ],
   ],
+  ["result", "Resultado"],
   ["call", "Llamada"],
 ];
 
