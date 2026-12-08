@@ -60,6 +60,8 @@ export function createHttpCore(baseUrl: string): CorePort {
     getGoalV2: (request) => call("get_goal_v2", request),
     getPlanCard: (request) => call("get_plan_card", request),
     getDelta: (request) => call("get_delta", request),
+    getMeasureResult: (request) => call("get_measure_result", request),
+    getCheckWords: (request) => call("get_check_words", request),
 
     createAnonymousUser: () => call("create_anonymous_user"),
     createSession: (request) => call("create_session", request),
@@ -85,5 +87,7 @@ export function createHttpCore(baseUrl: string): CorePort {
     reportView: (request) => call("report_view", request),
     editPlanCard: (request) => call("edit_plan_card", request),
     startCall: (request) => call("start_call", request),
+    submitOnboardingAnswers: (request) => call("submit_onboarding_answers", request),
+    submitCheckTaps: (request) => call("submit_check_taps", request),
   };
 }

@@ -109,20 +109,20 @@ export const meaningCardPayloadSchema = z.object({
 });
 
 /**
- * Which of these does the word mean? Served where saying "I know it" stops
- * telling knowing from recognising. Which option is right is not here and is
- * never sent: the pick is judged on the other side.
- */
-export const meaningChoicePayloadSchema = z.object({
-  word: z.string(),
-  options: z.array(z.object({ option_id: z.string(), text: z.string() })),
-});
-
-/**
  * What does the word mean, in the person's own words? The word and nothing to
- * recognise it by. Served only to a client that declared it can take it.
+ * recognise it by. It is the only card of meanings there is: no client has to
+ * declare it.
  */
-export const meaningExplainPayloadSchema = z.object({ word: z.string() });
+export const meaningExplainPayloadSchema = z.object({
+  word: z.string(),
+  /**
+   * The same word again, because the first answer showed a meaning neither
+   * way. The surface says to put it another way.
+   */
+  ask_again: z.boolean().default(false),
+  /** After answers nobody could read: the surface offers typing over speaking. */
+  offer_typing: z.boolean().default(false),
+});
 
 /** Build the sentence from a bank; the prompt is in the user's language. */
 export const wordBankPayloadSchema = z.object({
@@ -217,10 +217,6 @@ export const timedRecallItemSchema = envelope(
   "timed_recall",
   timedRecallPayloadSchema,
 );
-export const meaningChoiceItemSchema = envelope(
-  "meaning_choice",
-  meaningChoicePayloadSchema,
-);
 export const meaningExplainItemSchema = envelope(
   "meaning_explain",
   meaningExplainPayloadSchema,
@@ -244,7 +240,6 @@ export const itemSchema = z.discriminatedUnion("instrument", [
   wordBankItemSchema,
   contrastiveCardItemSchema,
   timedRecallItemSchema,
-  meaningChoiceItemSchema,
   meaningExplainItemSchema,
 ]);
 
@@ -266,7 +261,6 @@ export const instrumentSchema = z.enum([
   "word_bank",
   "contrastive_card",
   "timed_recall",
-  "meaning_choice",
   "meaning_explain",
 ]);
 
@@ -347,18 +341,8 @@ export const meaningCardResponseSchema = z
   });
 
 /**
- * The option picked, or null for "none of these". The key is always sent: an
- * answer with no pick in it and an answer that forgot to say are different.
- */
-export const meaningChoiceResponseSchema = z.object({
-  chosen_option_id: z.string().nullable(),
-  latency_ms: z.number().int(),
-  interrupted: z.boolean().optional(),
-});
-
-/**
  * What the person said the word means, or null for "I do not know it". The
- * key is always sent, as on the choice. It is judged on the other side and
+ * key is always sent. It is judged on the other side and
  * the judgement never comes back.
  */
 export const meaningExplainResponseSchema = z.object({
@@ -370,7 +354,6 @@ export const meaningExplainResponseSchema = z.object({
 
 export const itemResponseSchema = z.union([
   lexicalYesNoResponseSchema,
-  meaningChoiceResponseSchema,
   meaningExplainResponseSchema,
   audioAttemptResponseSchema,
   cTestResponseSchema,
@@ -397,7 +380,6 @@ export type ChoiceResponse = z.infer<typeof choiceResponseSchema>;
 export type TeachCardResponse = z.infer<typeof teachCardResponseSchema>;
 export type AssembleResponse = z.infer<typeof assembleResponseSchema>;
 export type MeaningCardResponse = z.infer<typeof meaningCardResponseSchema>;
-export type MeaningChoiceResponse = z.infer<typeof meaningChoiceResponseSchema>;
 export type MeaningExplainResponse = z.infer<
   typeof meaningExplainResponseSchema
 >;
@@ -432,7 +414,6 @@ export type ResponseByInstrument = {
   word_bank: AssembleResponse;
   contrastive_card: TeachCardResponse;
   timed_recall: RecallTypedResponse;
-  meaning_choice: MeaningChoiceResponse;
   meaning_explain: MeaningExplainResponse;
 };
 

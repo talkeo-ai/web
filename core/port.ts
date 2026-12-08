@@ -13,10 +13,14 @@ import type {
   EditPlanCardRequest,
   EndRoleplayRequest,
   EndRoleplayResult,
+  CheckTapsResult,
+  CheckWordsResult,
   FlowResult,
   GetDayPlanRequest,
   GetDeltaRequest,
+  GetCheckWordsRequest,
   GetDoseRequest,
+  GetMeasureResultRequest,
   GetFlowStateRequest,
   GetGoalRequest,
   GetGoalV2Request,
@@ -32,6 +36,7 @@ import type {
   GoalsResult,
   InterviewStateResult,
   LogKaiTurnRequest,
+  MeasureResult,
   NextItemResult,
   OkResult,
   PlanCardResult,
@@ -53,6 +58,8 @@ import type {
   SituationClassesResult,
   StateMapResult,
   StateSummaryResult,
+  SubmitCheckTapsRequest,
+  SubmitOnboardingAnswersRequest,
   SubmitResponseRequest,
   SubmitResponseResult,
   SubmitSurveyRequest,
@@ -137,6 +144,12 @@ export interface CorePort {
   /** What was taught and what was used, at the close. */
   getDelta(request: GetDeltaRequest): Promise<DeltaResult>;
 
+  /** The level in bands, for the result screen. Never a map, never a prediction. */
+  getMeasureResult(request: GetMeasureResultRequest): Promise<MeasureResult>;
+
+  /** Six real words and one invented per band, to tap the ones they know. */
+  getCheckWords(request: GetCheckWordsRequest): Promise<CheckWordsResult>;
+
   // --- writes: policy, artefacts and annotations only ---
 
   /** A visitor is a complete user from here on. */
@@ -171,6 +184,14 @@ export interface CorePort {
 
   /** An attempt. The result never says whether it was right. */
   submitResponse(request: SubmitResponseRequest): Promise<SubmitResponseResult>;
+
+  /** What was answered to the onboarding questions, the one about their level included. */
+  submitOnboardingAnswers(
+    request: SubmitOnboardingAnswersRequest,
+  ): Promise<OkResult>;
+
+  /** The words they tapped as known, and the level with them counted. */
+  submitCheckTaps(request: SubmitCheckTapsRequest): Promise<CheckTapsResult>;
 
   /** A turn of the conversation, and which missions it completed. */
   roleplayTurn(request: RoleplayTurnRequest): Promise<RoleplayTurnResult>;

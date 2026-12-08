@@ -19,7 +19,6 @@ const at = (answered: number, more: Partial<Run> = {}): Run => ({
   expected: 30,
   unknownRun: 0,
   over: false,
-  meaningNext: false,
   ...more,
 });
 const said = (...lines: MeasureLine[]) => new Set<MeasureLine>(lines);
@@ -65,19 +64,21 @@ describe("when the voice speaks during the word cards", () => {
     expect(afterAnswer(at(7, { unknownRun: UNKNOWN_RUN }), said("unknown"))).toBeNull();
   });
 
-  it("says how to answer the first card that asks for a meaning, once, before any mark", () => {
-    expect(afterAnswer(at(15, { meaningNext: true }), said())).toBe("meaning");
-    expect(afterAnswer(at(15, { meaningNext: true }), said("meaning"))).toBe("half");
-    expect(afterAnswer(at(20, { meaningNext: true }), said("meaning"))).toBeNull();
-  });
-
   it("says how to answer the first card that asks to say a meaning, once, and stops for the answer", () => {
     expect(afterAnswer(at(15, { explainNext: true }), said())).toBe("explain");
     expect(afterAnswer(at(15, { explainNext: true }), said("explain"))).toBe("half");
-    // Saying it and picking it are two ways of answering, each told once.
-    expect(afterAnswer(at(16, { meaningNext: true }), said("explain", "half"))).toBe("meaning");
     expect(yields("explain")).toBe(true);
     expect(points("explain")).toBeNull();
+  });
+
+  it("asks for another way when the same word comes back, and offers typing, each once and before the rest", () => {
+    expect(afterAnswer(at(15, { explainNext: true, askAgain: true }), said())).toBe("again");
+    expect(afterAnswer(at(15, { explainNext: true, askAgain: true }), said("again"))).toBe("explain");
+    expect(afterAnswer(at(15, { explainNext: true, offerTyping: true }), said())).toBe("type");
+    expect(afterAnswer(at(15, { explainNext: true, offerTyping: true }), said("type", "explain"))).toBe("half");
+    expect(yields("again")).toBe(true);
+    expect(yields("type")).toBe(true);
+    expect(points("again")).toBeNull();
   });
 
   it("only tells a card that is being explained that there is no hurry", () => {
@@ -91,9 +92,9 @@ describe("when the voice speaks during the word cards", () => {
   });
 
   it("does not send a doubt to an answer a card of meanings does not have", () => {
-    expect(whileWaiting(DOUBT_MS, said(), said(), "meaning")).toBe("time");
-    expect(whileWaiting(DOUBT_MS, said(), said("time"), "meaning")).toBeNull();
-    expect(whileWaiting(AWAY_MS, said(), said("time"), "meaning")).toBe("here");
+    expect(whileWaiting(DOUBT_MS, said(), said(), "explain")).toBe("time");
+    expect(whileWaiting(DOUBT_MS, said(), said("time"), "explain")).toBeNull();
+    expect(whileWaiting(AWAY_MS, said(), said("time"), "explain")).toBe("here");
   });
 
   it("then takes it as having stopped, and after that leaves them alone", () => {
@@ -121,7 +122,6 @@ describe("when the voice speaks during the word cards", () => {
     expect(yields("intro")).toBe(false);
     expect(yields("doubt")).toBe(true);
     expect(yields("here")).toBe(true);
-    expect(yields("meaning")).toBe(true);
     expect(yields("half")).toBe(false);
     expect(yields("unknown")).toBe(false);
     expect(yields("done")).toBe(false);
@@ -135,7 +135,7 @@ describe("when the voice speaks during the word cards", () => {
   });
 
   it("leans the card only for the lines that name a side", () => {
-    const others = ["doubt", "sounds", "time", "meaning", "here", "waiting", "unknown", "half", "almost", "done"] as const;
+    const others = ["doubt", "sounds", "time", "again", "type", "here", "waiting", "unknown", "half", "almost", "done"] as const;
     for (const line of others) {
       expect(points(line)).toBeNull();
     }

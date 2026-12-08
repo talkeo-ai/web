@@ -3,19 +3,21 @@
 import { z } from "zod";
 
 import { core } from "@/core";
-import { isCoreError, type ItemResponse, type NextItemResult } from "@/core/contracts";
+import { isCoreError, type ItemResponse, type NextStep } from "@/core/contracts";
 import { routing, type Locale } from "@/lib/i18n/routing";
+import { QUESTIONS } from "@/lib/onboarding/questions";
 import type { Reply, Step } from "@/lib/measure/source";
 
-import { knownSession, newSession } from "./session";
+import { PAGE_RUN, knownSession, newSession } from "./session";
 
 /**
  * The word cards, played against the service.
  *
  * Two calls. Opening gives the card that is out, which is the first one for a
  * new visitor and the one they left on for somebody coming back. Answering
- * gives the answer and brings the next card in the same trip, so the page
- * waits on the network once per card and not twice.
+ * gives the answer and the service sends the next card with it, so the page
+ * waits on the network once per card. Only a service that does not send it
+ * is asked for the card in a second trip.
  *
  * Failure is a value and not a throw, like the rest of this folder: a service
  * that cannot be reached is an ordinary outcome, and a Server Action that
@@ -34,8 +36,17 @@ export type OpenedMeasure =
  * `fresh` leaves the run this browser was in and starts another, which is
  * what any new visitor gets: it gives nobody more than opening the page does.
  */
-export async function openMeasure(locale: string, fresh = false): Promise<OpenedMeasure> {
-  if (!process.env.CORE_URL) return { from: "page" };
+export async function openMeasure(
+  locale: string,
+  fresh = false,
+  answers: unknown = null,
+): Promise<OpenedMeasure> {
+  if (!process.env.CORE_URL) {
+    // The page plays its own list, and the stand-in service still keeps what
+    // the questions got, so the result can say it.
+    await giveAnswers(PAGE_RUN, answers);
+    return { from: "page" };
+  }
   // The argument of a Server Action is whatever the caller sent.
   const asked = routing.locales.find((each) => each === locale);
   if (!asked) return { from: "nowhere" };
@@ -53,6 +64,7 @@ export async function openMeasure(locale: string, fresh = false): Promise<Opened
       if (step) return { from: "service", step, session: known };
     }
     const { session_id } = await newSession(asked satisfies Locale);
+    await giveAnswers(session_id, answers);
     return { from: "service", step: await cardOf(session_id), session: session_id };
   } catch (error) {
     console.error("the measurement did not open:", error instanceof Error ? error.message : error);
@@ -62,7 +74,6 @@ export async function openMeasure(locale: string, fresh = false): Promise<Opened
 
 const replySchema = z.union([
   z.object({ kind: z.literal("word"), answer: z.enum(["yes", "no", "unsure"]) }),
-  z.object({ kind: z.literal("meaning"), optionId: z.string().max(40).nullable() }),
   z.object({
     kind: z.literal("explain"),
     text: z.string().max(600).nullable(),
@@ -89,25 +100,23 @@ export async function answerMeasure(
   const response: ItemResponse =
     given.data.kind === "word"
       ? { answer: given.data.answer, latency_ms: latency }
-      : given.data.kind === "meaning"
-        ? { chosen_option_id: given.data.optionId, latency_ms: latency }
-        : {
-            explanation: given.data.text?.trim() || null,
-            via: given.data.via,
-            latency_ms: latency,
-          };
+      : {
+          explanation: given.data.text?.trim() || null,
+          via: given.data.via,
+          latency_ms: latency,
+        };
 
   try {
-    await core()
+    const sent = await core()
       .submitResponse({ session_id: sessionId, item_id: itemId, response })
       .catch((error: unknown) => {
         // Out of step: the card this answers is no longer the one that is out,
         // which is what a second try looks like when the first one landed and
         // its reply was lost. The card that is out now is the one to show.
-        if (isCoreError(error) && error.code === "FLOW_MISMATCH") return;
+        if (isCoreError(error) && error.code === "FLOW_MISMATCH") return null;
         throw error;
       });
-    return await cardOf(sessionId);
+    return sent?.next ? stepOf(sent.next) : await cardOf(sessionId);
   } catch (error) {
     console.error("an answer did not reach the measurement:", error instanceof Error ? error.message : error);
     return null;
@@ -118,7 +127,7 @@ async function cardOf(sessionId: string): Promise<Step> {
   return stepOf(await core().getNextItem({ session_id: sessionId }));
 }
 
-function stepOf(result: NextItemResult): Step {
+function stepOf(result: NextStep): Step {
   const answered = result.progress?.answered ?? 0;
   const expected = Math.max(result.progress?.expected ?? 0, answered + 1);
   const item = result.item ?? null;
@@ -131,29 +140,48 @@ function stepOf(result: NextItemResult): Step {
       expected,
     };
   }
-  if (item.instrument === "meaning_choice") {
+  if (item.instrument === "meaning_explain") {
     return {
       card: {
-        kind: "meaning",
+        kind: "explain",
         id: item.item_id,
         word: item.payload.word,
-        options: item.payload.options.map((option) => ({
-          id: option.option_id,
-          text: option.text,
-        })),
+        askAgain: item.payload.ask_again,
+        offerTyping: item.payload.offer_typing,
       },
       answered,
       expected,
     };
   }
-  if (item.instrument === "meaning_explain") {
-    return {
-      card: { kind: "explain", id: item.item_id, word: item.payload.word },
-      answered,
-      expected,
-    };
-  }
-  // Said to the service when the run was created: it draws these three and no
-  // others. A fourth is a service out of step with this client.
+  // Said to the service when the run was created: it draws these two and no
+  // others. A third is a service out of step with this client.
   throw new Error(`the measurement served ${item.instrument}, which this client does not draw`);
+}
+
+/** The one door for the questions' answers, which a run has once it exists. */
+const answersSchema = z.record(z.string(), z.union([z.string().max(60), z.array(z.string().max(60)).max(20)]));
+
+/**
+ * What the questions got, said to the service so it has it. The question
+ * about their own level goes as "q4", which is the id the service reads it
+ * under; the others follow in the order they are asked. The name is typed
+ * text and stays on the device: it is not an answer to choose.
+ *
+ * Best effort: a service that did not take them leaves the measurement the
+ * same, and the person is not made to wait on it or told about it.
+ */
+async function giveAnswers(sessionId: string, raw: unknown): Promise<void> {
+  const given = answersSchema.safeParse(raw);
+  if (!given.success) return;
+  const answers = QUESTIONS.flatMap((question, index) => {
+    const value = given.data[question.id];
+    if (question.kind === "text" || value === undefined) return [];
+    return [value].flat().map((answer_id) => ({ question_id: `q${index + 1}`, answer_id }));
+  });
+  if (answers.length === 0) return;
+  await core()
+    .submitOnboardingAnswers({ session_id: sessionId, answers })
+    .catch((error: unknown) => {
+      console.error("the answers did not reach the service:", error instanceof Error ? error.message : error);
+    });
 }

@@ -15,6 +15,9 @@ import type { Locale } from "@/lib/i18n/routing";
  * something a page should be able to hand over for somebody else's.
  */
 
+/** The run id of a page with no service: the stand-in has no run behind it. */
+export const PAGE_RUN = "page";
+
 const SESSION_COOKIE = "talkeo_interview";
 /** A run somebody can come back to tomorrow, and not much longer. */
 const KEEPS_FOR = 60 * 60 * 24 * 7;
@@ -35,7 +38,7 @@ export async function newSession(locale: Locale) {
       // change halfway through.
       artefacts: ["text", "audio"],
       // What this client draws of the measurement. Nothing else is asked for.
-      supported_instruments: ["lexical_yesno", "meaning_choice", "meaning_explain"],
+      supported_instruments: ["lexical_yesno", "meaning_explain"],
     },
   });
 

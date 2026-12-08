@@ -252,45 +252,15 @@
         }
       }
     },
-    "meaning_choice": {
-      "schema_version": 1,
-      "item": {
-        "item_id": "it_0018",
-        "instrument": "meaning_choice",
-        "payload": {
-          "word": "carpet",
-          "options": [
-            {
-              "option_id": "o1",
-              "text": "a folder for keeping papers in"
-            },
-            {
-              "option_id": "o2",
-              "text": "a thick woven covering for a floor"
-            },
-            {
-              "option_id": "o3",
-              "text": "a narrow strip of cloth worn around the neck"
-            },
-            {
-              "option_id": "o4",
-              "text": "a flat surface for writing on"
-            }
-          ]
-        }
-      },
-      "progress": {
-        "answered": 31,
-        "expected": 52
-      }
-    },
     "meaning_explain": {
       "schema_version": 1,
       "item": {
         "item_id": "it_0019",
         "instrument": "meaning_explain",
         "payload": {
-          "word": "cellar"
+          "word": "cellar",
+          "ask_again": false,
+          "offer_typing": false
         }
       },
       "progress": {
@@ -317,6 +287,27 @@
       "mode": "standard",
       "mic_granted": true,
       "display_name": "Caro"
+    },
+    "next": {
+      "item": {
+        "item_id": "it_0019",
+        "instrument": "meaning_explain",
+        "payload": {
+          "word": "cellar",
+          "ask_again": true,
+          "offer_typing": false
+        }
+      },
+      "progress": {
+        "answered": 32,
+        "expected": 52
+      },
+      "flow": {
+        "step": "items",
+        "mode": "standard",
+        "mic_granted": true,
+        "display_name": "Caro"
+      }
     }
   }
 }

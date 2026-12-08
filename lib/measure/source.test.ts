@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DECK_SIZE } from "./deck";
 import {
+  ANSWER_WAIT_MS,
   MeasureUnreachable,
   coreSource,
   localSource,
@@ -75,10 +76,9 @@ describe("the service's cards", () => {
     expect((await cards.open()).card?.id).toBe("river");
   });
 
-  it("makes a trip that failed again, with the same answer", async () => {
+  it("makes a trip that failed again, once, with the same answer", async () => {
     const answer = vi
       .fn()
-      .mockResolvedValueOnce(null)
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValue(step("river", 1));
     const cards = coreSource(step("house", 0), { answer });
@@ -86,11 +86,41 @@ describe("the service's cards", () => {
     const landing = cards.answer(word("house"), YES, 640);
     await vi.runAllTimersAsync();
     expect((await landing).card?.id).toBe("river");
-    expect(answer).toHaveBeenCalledTimes(3);
+    expect(answer).toHaveBeenCalledTimes(2);
     for (const call of answer.mock.calls) expect(call).toEqual(["house", YES, 640]);
   });
 
-  it("gives up after a few tries instead of waiting for ever", async () => {
+  it("does not ask again before the service's own limit has passed, and then does so once", async () => {
+    const answer = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValue(step("river", 1));
+    const cards = coreSource(step("house", 0), { answer });
+
+    const landing = cards.answer(word("house"), YES, 640);
+    await vi.advanceTimersByTimeAsync(ANSWER_WAIT_MS - 1);
+    expect(answer).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect((await landing).card?.id).toBe("river");
+    expect(answer).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes the first trip that lands, even if it is the one that looked lost", async () => {
+    let late: (step: Step) => void = () => {};
+    const answer = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<Step>((resolve) => (late = resolve)))
+      .mockImplementationOnce(() => new Promise(() => {}));
+    const cards = coreSource(step("house", 0), { answer });
+
+    const landing = cards.answer(word("house"), YES, 640);
+    await vi.advanceTimersByTimeAsync(ANSWER_WAIT_MS + 500);
+    expect(answer).toHaveBeenCalledTimes(2);
+    late(step("river", 1));
+    expect((await landing).card?.id).toBe("river");
+  });
+
+  it("gives up after the second try instead of waiting for ever", async () => {
     const answer = vi.fn().mockResolvedValue(null);
     const cards = coreSource(step("house", 0), { answer });
 
@@ -98,6 +128,20 @@ describe("the service's cards", () => {
     const refused = expect(landing).rejects.toBeInstanceOf(MeasureUnreachable);
     await vi.runAllTimersAsync();
     await refused;
-    expect(answer).toHaveBeenCalledTimes(4);
+    expect(answer).toHaveBeenCalledTimes(2);
+  });
+
+  it("can be asked again with the same answer after it gave up", async () => {
+    const answer = vi
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(step("river", 1));
+    const cards = coreSource(step("house", 0), { answer });
+
+    const first = expect(cards.answer(word("house"), YES, 640)).rejects.toBeInstanceOf(MeasureUnreachable);
+    await vi.runAllTimersAsync();
+    await first;
+    expect((await cards.answer(word("house"), YES, 640)).card?.id).toBe("river");
   });
 });

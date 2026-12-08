@@ -26,11 +26,13 @@ export const MEASURE_LINES = {
 
   /**
    * The first card that asks what a word means instead of whether it is
-   * known: said in their own words, and then, where that did not settle it,
-   * picked from a few.
+   * known: said in their own words, spoken or typed.
    */
   explain: "Ahora contame qué significa. Podés hablar o escribir.",
-  meaning: "Acá elegí cuál es.",
+  /** The same word again, because the first answer showed nothing either way. */
+  again: "Decilo de otra forma.",
+  /** Several answers in a row that could not be read: typing may go better. */
+  type: "Si preferís, escribilo.",
 
   /** Somebody who stopped answering altogether. */
   here: "Seguimos cuando quieras.",

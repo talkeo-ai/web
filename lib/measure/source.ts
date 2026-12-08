@@ -21,24 +21,24 @@ export type WordCard = {
   band?: Band;
 };
 
-/** A word and the meanings to choose between. */
-export type MeaningCard = {
-  kind: "meaning";
+/**
+ * A word whose meaning the person says, typing it or speaking it. It is the
+ * only card of meanings there is. `askAgain` is the same word once more, and
+ * `offerTyping` the service's way of saying that speaking is not being read.
+ */
+export type ExplainCard = {
+  kind: "explain";
   id: string;
   word: string;
-  options: { id: string; text: string }[];
+  askAgain?: boolean;
+  offerTyping?: boolean;
 };
 
-/** A word whose meaning the person says, typing it or speaking it. */
-export type ExplainCard = { kind: "explain"; id: string; word: string };
-
-export type MeasureCard = WordCard | MeaningCard | ExplainCard;
+export type MeasureCard = WordCard | ExplainCard;
 
 export type Reply =
   /** "unsure" claims neither. It is not a no. */
   | { kind: "word"; answer: "yes" | "no" | "unsure" }
-  /** `null` is "none of these". */
-  | { kind: "meaning"; optionId: string | null }
   /** `null` is "I do not know it". */
   | { kind: "explain"; text: string | null; via: "typed" | "spoken" };
 
@@ -100,8 +100,14 @@ export type Remote = {
   answer(itemId: string, reply: Reply, latencyMs: number): Promise<Step | null>;
 };
 
-/** How long to wait before asking again, and how many times. */
-const RETRY_MS = [400, 1200, 3000];
+/**
+ * How long one try is waited for. The service gives up on judging an
+ * explanation by itself at five seconds and moves on, so a try that is still
+ * out at nine is a trip that was lost and not an answer being thought about.
+ */
+export const ANSWER_WAIT_MS = 9_000;
+/** A try that failed outright is made again after this, once. */
+const RETRY_AFTER_MS = 400;
 
 export class MeasureUnreachable extends Error {
   constructor() {
@@ -109,14 +115,35 @@ export class MeasureUnreachable extends Error {
   }
 }
 
+/** The first trip to bring a step, or null when every one failed or the wait ran out. */
+function firstStep(trips: Promise<Step | null>[], waitMs: number): Promise<Step | null> {
+  return new Promise((resolve) => {
+    let open = trips.length;
+    const timer = setTimeout(() => resolve(null), waitMs);
+    for (const trip of trips) {
+      void trip.then((step) => {
+        if (step) {
+          clearTimeout(timer);
+          resolve(step);
+        } else if (--open === 0) {
+          clearTimeout(timer);
+          resolve(null);
+        }
+      });
+    }
+  });
+}
+
 /**
  * The service's cards. The first one arrives with the page's opening call;
  * each answer after it is one trip that gives the answer and brings the next
  * card back.
  *
- * A trip that fails is made again. The service keeps the card that is out
- * until it is answered and refuses an answer to any other, so asking twice
- * can neither skip a card nor count one twice.
+ * A trip that fails or goes unanswered is made once more, quietly, with the
+ * same answer, and the first one is still listened for: whichever lands first
+ * is the card. The service keeps the card that is out until it is answered
+ * and refuses an answer to any other, so asking twice can neither skip a card
+ * nor count one twice. A second failure is the caller's to show.
  */
 export function coreSource(first: Step, remote: Remote): MeasureSource {
   let last = first;
@@ -124,16 +151,17 @@ export function coreSource(first: Step, remote: Remote): MeasureSource {
   return {
     open: async () => last,
     answer: async (card, reply, latencyMs) => {
-      for (let attempt = 0; ; attempt += 1) {
-        const step = await remote.answer(card.id, reply, latencyMs).catch(() => null);
+      const trips: Promise<Step | null>[] = [];
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        trips.push(remote.answer(card.id, reply, latencyMs).catch(() => null));
+        const step = await firstStep(trips, ANSWER_WAIT_MS);
         if (step) {
           last = step;
           return step;
         }
-        const wait = RETRY_MS[attempt];
-        if (wait === undefined) throw new MeasureUnreachable();
-        await new Promise((resolve) => setTimeout(resolve, wait));
+        if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
       }
+      throw new MeasureUnreachable();
     },
   };
 }

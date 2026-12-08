@@ -3,6 +3,7 @@ import { z } from "zod";
 import { replyArtefactSchema, uploadArtefactSchema } from "./artefacts";
 import {
   areaSchema,
+  bandSchema,
   goalKindSchema,
   interestKindSchema,
   originSchema,
@@ -251,7 +252,20 @@ export const submitResponseRequestSchema = z.object({
 });
 
 /**
- * An acknowledgement and the flow, and nothing else.
+ * What `get_next_item` would answer right now, sent with the answer before it
+ * so a card costs one trip. A null item means the step moved on.
+ */
+export const nextStepSchema = z.object({
+  item: itemSchema.nullable().optional(),
+  progress: z
+    .object({ answered: z.number().int(), expected: z.number().int() })
+    .nullable()
+    .optional(),
+  flow: flowSchema.nullable().optional(),
+});
+
+/**
+ * An acknowledgement, the flow and the card that follows, and nothing else.
  *
  * There is deliberately no field saying whether the answer was right: a running
  * score during measurement is not something this product shows.
@@ -260,6 +274,71 @@ export const submitResponseResultSchema = z.object({
   ...versioned,
   accepted: z.literal(true),
   flow: flowSchema,
+  next: nextStepSchema.nullable().optional(),
+});
+
+// --- the result screen ---
+
+/** The onboarding question about their own level; the service reads either id. */
+export const SELF_RATING_QUESTION_IDS = ["q4", "4"] as const;
+
+export const submitOnboardingAnswersRequestSchema = z.object({
+  session_id: z.string(),
+  answers: z.array(z.object({ question_id: z.string(), answer_id: z.string() })),
+});
+
+export const getMeasureResultRequestSchema = z.object({ session_id: z.string() });
+
+export const bandKnownSchema = z.object({
+  band: bandSchema,
+  /** Null when the band was not measured enough to say. */
+  known_share: z.number().nullable().optional(),
+  uncertainty: z.number().nullable().optional(),
+  n: z.number(),
+});
+
+export const measureResultSchema = z.object({
+  ...versioned,
+  estimate: bandSchema.nullable().optional(),
+  floor: bandSchema.nullable().optional(),
+  ceiling: bandSchema.nullable().optional(),
+  bands: z.array(bandKnownSchema),
+  cards: z.number().int(),
+  explanations_settled: z.number().int(),
+  level_from_yesno_only: z.boolean(),
+  not_measured: z.array(areaSchema),
+  self_rating: z.string().nullable().optional(),
+});
+
+export const getCheckWordsRequestSchema = z.object({ session_id: z.string() });
+
+export const checkWordsResultSchema = z.object({
+  ...versioned,
+  bands: z.array(
+    z.object({
+      band: bandSchema,
+      words: z.array(z.object({ item_id: z.string(), word: z.string() })),
+    }),
+  ),
+});
+
+export const submitCheckTapsRequestSchema = z.object({
+  session_id: z.string(),
+  taps: z.array(z.object({ item_id: z.string(), known: z.boolean() })),
+});
+
+export const checkTapsResultSchema = z.object({
+  ...versioned,
+  bands: z.array(
+    z.object({
+      band: bandSchema,
+      known_count: z.number().int(),
+      real_count: z.number().int(),
+      invented_item_ids: z.array(z.string()),
+      invented_tapped: z.boolean(),
+    }),
+  ),
+  result: measureResultSchema,
 });
 
 // --- roleplay ---
@@ -491,6 +570,10 @@ export const TOOLS = {
   report_view: okResultSchema,
   edit_plan_card: planCardResultSchema,
   start_call: startCallResultSchema,
+  submit_onboarding_answers: okResultSchema,
+  get_measure_result: measureResultSchema,
+  get_check_words: checkWordsResultSchema,
+  submit_check_taps: checkTapsResultSchema,
 } as const;
 
 export type ToolName = keyof typeof TOOLS;
@@ -578,3 +661,13 @@ export type PlanCardResult = z.infer<typeof planCardResultSchema>;
 export type EditPlanCardRequest = z.infer<typeof editPlanCardRequestSchema>;
 export type GetDeltaRequest = z.infer<typeof getDeltaRequestSchema>;
 export type DeltaResult = z.infer<typeof deltaResultSchema>;
+export type NextStep = z.infer<typeof nextStepSchema>;
+export type SubmitOnboardingAnswersRequest = z.infer<
+  typeof submitOnboardingAnswersRequestSchema
+>;
+export type GetMeasureResultRequest = z.infer<typeof getMeasureResultRequestSchema>;
+export type MeasureResult = z.infer<typeof measureResultSchema>;
+export type GetCheckWordsRequest = z.infer<typeof getCheckWordsRequestSchema>;
+export type CheckWordsResult = z.infer<typeof checkWordsResultSchema>;
+export type SubmitCheckTapsRequest = z.infer<typeof submitCheckTapsRequestSchema>;
+export type CheckTapsResult = z.infer<typeof checkTapsResultSchema>;
