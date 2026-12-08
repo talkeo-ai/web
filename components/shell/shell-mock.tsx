@@ -4,6 +4,7 @@ import {
   ViewTransition,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -25,11 +26,12 @@ import { followKeyboard } from "@/lib/keyboard";
 import { composerAction } from "@/lib/onboarding/outbox";
 import { cardsNearEnd, questionsNearEnd } from "@/lib/onboarding/dev-jump";
 import { clearProgress, saveProgress } from "@/lib/onboarding/progress";
-import type { Answer } from "@/lib/measure/deck";
 import { setSoundsMuted, soundsMuted, subscribeSoundsMuted } from "@/lib/sound";
 
-import { Measure } from "./measure/measure";
+import { Measure, type MeasureFrom } from "./measure/measure";
 import { Questions } from "./questions";
+import { Result } from "./result/result";
+import type { Answers } from "@/lib/onboarding/questions";
 
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
 import { BubbleThreeIcon } from "./icons/generated/bubble-three-icon";
@@ -61,6 +63,7 @@ export function ShellMock() {
   );
   const asking = stage === "questions";
   const measuring = stage === "measure";
+  const resulting = stage === "result";
   // Before the call there is only a voice to turn off, and its glow.
   const before = stage !== "call";
   const [muted, setMuted] = useState(false);
@@ -94,14 +97,29 @@ export function ShellMock() {
     setMode(next);
   };
 
-  const [cardsFrom, setCardsFrom] = useState<Answer[]>();
-  const jumpTo = (next: Stage, nearEnd = false) => {
+  const [cardsFrom, setCardsFrom] = useState<MeasureFrom>();
+  // What the questions got, held for the run the cards open: the service has
+  // it once the run exists.
+  const [questions, setQuestions] = useState<Answers>();
+  const measureFrom = useMemo(() => ({ ...cardsFrom, questions }), [cardsFrom, questions]);
+  const jumpTo = (next: Stage, where: Where = "start") => {
+    const nearEnd = where === "end";
     hush();
     // Where they left off in the questions is remembered on the device, and
     // the questions open from it: so that is where a jump is written.
     if (next === "questions" && nearEnd) saveProgress(questionsNearEnd());
     else clearProgress();
-    setCardsFrom(next === "measure" && nearEnd ? cardsNearEnd() : undefined);
+    // A jump to the cards starts them over: a new run where there is a
+    // service, or the page's own list, which keeps nothing.
+    setCardsFrom(
+      next !== "measure"
+        ? undefined
+        : nearEnd
+          ? { answers: cardsNearEnd() }
+          : where === "unkept"
+            ? { local: true }
+            : { fresh: true },
+    );
     setVisit((value) => value + 1);
     setStage(next);
     setMode("voice");
@@ -164,7 +182,7 @@ export function ShellMock() {
             {/* It never opens on zero: the first question already counts as
                 being on the way, and every answer moves it. */}
             <Progress
-              done={asking ? (step === 0 ? 1 : 2) : measuring ? 3 : 4}
+              done={asking ? (step === 0 ? 1 : 2) : measuring || resulting ? 3 : 4}
               part={
                 asking
                   ? step === 0
@@ -172,7 +190,9 @@ export function ShellMock() {
                     : (step - 1) / 6
                   : measuring
                     ? cards.answered / cards.of
-                    : 0
+                    : resulting
+                      ? 1
+                      : 0
               }
               percent={
                 asking
@@ -231,7 +251,7 @@ export function ShellMock() {
               EASE,
               // On a phone the progress pill reaches under the orb's place,
               // so the orb never rises past the pill's foot there.
-              measuring
+              measuring || resulting
                 ? "mt-[clamp(20px,6.5dvh,72px)] max-sm:mt-[clamp(66px,9dvh,84px)]"
                 : "mt-[clamp(40px,14dvh,128px)] max-sm:mt-[clamp(66px,calc(22dvh_-_76px),128px)]",
             )}
@@ -261,7 +281,10 @@ export function ShellMock() {
               key={visit}
               active={asking && mode === "voice"}
               onStep={setStep}
-              onDone={() => setStage("measure")}
+              onDone={(answers) => {
+                setQuestions(answers);
+                setStage("measure");
+              }}
             />
           </div>
 
@@ -279,16 +302,35 @@ export function ShellMock() {
             {asking ? null : (
               <Measure
                 key={visit}
-                from={cardsFrom}
+                from={measureFrom}
                 active={measuring && mode === "voice"}
                 onProgress={onCards}
+                onDone={() => setStage("result")}
+              />
+            )}
+          </div>
+
+          {/* What the cards found. It exists from the moment they end and
+              stays through its own way out. */}
+          <div
+            inert={!resulting}
+            className={cn(
+              "absolute inset-0 flex flex-col items-center transition-[opacity,scale] duration-300",
+              EASE,
+              resulting ? "delay-150" : "pointer-events-none scale-[0.98] opacity-0",
+            )}
+          >
+            {resulting || stage === "call" ? (
+              <Result
+                key={visit}
+                active={resulting && mode === "voice"}
                 onDone={() => {
                   setStage("call");
                   setInCall(true);
                   setCall((value) => value + 1);
                 }}
               />
-            )}
+            ) : null}
           </div>
 
           <div
@@ -375,26 +417,46 @@ export function ShellMock() {
 }
 
 type Mode = "voice" | "chat";
-type Stage = "questions" | "measure" | "call";
+type Stage = "questions" | "measure" | "result" | "call";
 
 /** A build made for production drops what hangs from this, code and all. */
 const DEVELOPMENT = process.env.NODE_ENV === "development";
 
+/** Where in a stage a jump lands: its start, its last step, or its start with nothing kept. */
+type Where = "start" | "end" | "unkept";
+
 /**
- * In order, and what "near the end" is called where a stage has one. A stage
- * added to the onboarding gets a line here.
+ * In order, and the places worth landing on where a stage has more than its
+ * start. A stage added to the onboarding gets a line here.
  */
-const STAGES: readonly (readonly [Stage, string, string?])[] = [
-  ["questions", "Preguntas", "Última pregunta"],
-  ["measure", "Tarjetas", "Última tarjeta"],
+const STAGES: readonly (readonly [Stage, string, (readonly [string, Where])[]?])[] = [
+  [
+    "questions",
+    "Preguntas",
+    [
+      ["Inicio", "start"],
+      ["Última pregunta", "end"],
+    ],
+  ],
+  [
+    "measure",
+    "Tarjetas",
+    [
+      ["Inicio", "start"],
+      ["Sin guardar", "unkept"],
+      ["Última tarjeta", "end"],
+    ],
+  ],
+  ["result", "Resultado"],
   ["call", "Llamada"],
 ];
 
 /**
  * Development only: goes straight to a stage of the onboarding, so the one
  * being worked on does not cost seven questions and thirty cards each time.
- * A press goes to the stage's start; under the pointer a stage offers its
- * start and its last step, which are the two places worth landing on. The
+ * A press goes to the stage's start; under the pointer a stage offers the
+ * places worth landing on: its start, its last step, and for the cards a run
+ * that is not kept, for trying the screen without leaving a measurement. The
  * stage jumped to starts over. Dashed and small so it is never taken for
  * part of the screen.
  */
@@ -403,7 +465,7 @@ function StageJump({
   onJump,
 }: {
   stage: Stage;
-  onJump: (stage: Stage, nearEnd?: boolean) => void;
+  onJump: (stage: Stage, where?: Where) => void;
 }) {
   return (
     <div
@@ -411,7 +473,7 @@ function StageJump({
       aria-label="Etapas (desarrollo)"
       className="absolute bottom-3 left-3 z-30 flex gap-0.5 rounded-full border border-dashed border-black/25 bg-white/80 p-0.5 text-[11px] leading-4 backdrop-blur-sm"
     >
-      {STAGES.map(([id, label, end], index) => (
+      {STAGES.map(([id, label, places], index) => (
         <div key={id} className="group/stage relative">
           <button
             type="button"
@@ -425,22 +487,17 @@ function StageJump({
             {index + 1}
             <span className="max-sm:hidden"> {label}</span>
           </button>
-          {end ? (
+          {places ? (
             // Always there and brought in by the pointer, so it has a way in
             // and a way out. The padding under it joins it to its stage: the
             // pointer crosses no gap on the way up.
             <div className="pointer-events-none absolute bottom-full left-0 origin-bottom-left scale-95 pb-1.5 opacity-0 transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.2,0.8,0,1)] group-hover/stage:pointer-events-auto group-hover/stage:scale-100 group-hover/stage:opacity-100">
               <div className="flex flex-col rounded-xl border border-dashed border-black/25 bg-white/95 p-0.5 whitespace-nowrap shadow-[0_6px_16px_-8px_rgb(0_0_0/0.25)]">
-                {(
-                  [
-                    ["Inicio", false],
-                    [end, true],
-                  ] as const
-                ).map(([name, nearEnd]) => (
+                {places.map(([name, where]) => (
                   <button
                     key={name}
                     type="button"
-                    onClick={() => onJump(id, nearEnd)}
+                    onClick={() => onJump(id, where)}
                     className="cursor-pointer rounded-[10px] px-2 py-1 text-left font-medium text-black/70 transition-colors duration-150 hover:bg-black/[0.06]"
                   >
                     {name}

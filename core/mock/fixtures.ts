@@ -6,6 +6,7 @@ import {
   goalV2Schema,
   interviewStateSchema,
   itemSchema,
+  measureResultSchema,
   planCardSchema,
   rangoSchema,
   roleplayBundleSchema,
@@ -28,11 +29,14 @@ import {
   type SituationClass,
   type StateMap,
   type StateSummary,
+  type Band,
+  type MeasureResult,
   type TalkeoTurn,
 } from "../contracts";
 
 import goalV2File from "./fixtures/goal-v2.json";
 import itemsFile from "./fixtures/items.json";
+import measureResultFile from "./fixtures/measure-result.json";
 import planCardFile from "./fixtures/plan-card.json";
 import planFile from "./fixtures/plan.json";
 import roleplayFile from "./fixtures/roleplay.json";
@@ -199,3 +203,42 @@ export const DOSE_AFTER_TARGET: Dose = doseSchema.parse(
 export const RANGO_AFTER_REORDER: Rango = rangoSchema.parse(
   planFile.set_goal_order.rango,
 );
+
+// --- the measurement's result and its check ---
+
+export const MEASURE_RESULT: MeasureResult = measureResultSchema.parse(
+  measureResultFile.get_measure_result,
+);
+
+/**
+ * Six real words and one made up per band, as the check hands them out. The
+ * words are synthetic and only plausible: the real service draws its own.
+ * `invented` is what the mock alone knows, and it never leaves it.
+ */
+export const CHECK_WORDS: Record<Band, { real: string[]; invented: string }> = {
+  A0: { real: [], invented: "" },
+  A1: {
+    real: ["kettle", "ladder", "pillow", "spoon", "broom", "towel"],
+    invented: "plindor",
+  },
+  A2: {
+    real: ["shelf", "ticket", "bucket", "blanket", "wallet", "drawer"],
+    invented: "morvack",
+  },
+  B1: {
+    real: ["reliable", "fence", "grocery", "cushion", "lawn", "journey"],
+    invented: "thrandle",
+  },
+  B2: {
+    real: ["reckon", "vague", "stubborn", "overdue", "tenant", "fierce"],
+    invented: "quellip",
+  },
+  C1: {
+    real: ["ubiquitous", "pragmatic", "scrutiny", "ambivalent", "nuance", "dormant"],
+    invented: "vessarine",
+  },
+  C2: {
+    real: ["pernicious", "ephemeral", "obdurate", "sanguine", "laconic", "recondite"],
+    invented: "zoblature",
+  },
+};

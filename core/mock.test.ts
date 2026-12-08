@@ -475,6 +475,10 @@ describe("the port", () => {
    * service's catalog is a door this surface should not have.
    */
   const CATALOG = [
+    "getMeasureResult",
+    "getCheckWords",
+    "submitOnboardingAnswers",
+    "submitCheckTaps",
     "getFlowState",
     "getNextItem",
     "getStateMap",
@@ -562,5 +566,47 @@ describe("the port", () => {
     for (const progress of turn.mission_progress) {
       expect(Object.keys(progress).sort()).toEqual(["done", "mission_id"]);
     }
+  });
+});
+
+describe("the result screen's calls", () => {
+  it("says what the person rated themselves, from the answers sent", async () => {
+    const core = createMockCore();
+    expect((await core.getMeasureResult({ session_id: "s1" })).self_rating).toBeNull();
+
+    await core.submitOnboardingAnswers({
+      session_id: "s1",
+      answers: [{ question_id: "q4", answer_id: "simple" }],
+    });
+    expect((await core.getMeasureResult({ session_id: "s1" })).self_rating).toBe("simple");
+    expect((await core.getMeasureResult({ session_id: "s2" })).self_rating).toBeNull();
+  });
+
+  it("hands out seven words a band and does not say which one is made up", async () => {
+    const { bands } = await createMockCore().getCheckWords({ session_id: "s1" });
+
+    expect(bands.length).toBeGreaterThan(1);
+    for (const band of bands) {
+      expect(band.words).toHaveLength(7);
+      expect(new Set(band.words.map((word) => word.item_id)).size).toBe(7);
+      expect(Object.keys(band.words[0]!).sort()).toEqual(["item_id", "word"]);
+    }
+  });
+
+  it("counts the real words known and flags the made up one tapped", async () => {
+    const core = createMockCore();
+    const { bands } = await core.getCheckWords({ session_id: "s1" });
+    const first = bands[0]!;
+    const everything = first.words.map((word) => ({ item_id: word.item_id, known: true }));
+
+    const { bands: outcomes } = await core.submitCheckTaps({ session_id: "s1", taps: everything });
+    expect(outcomes).toHaveLength(1);
+    expect(outcomes[0]).toMatchObject({
+      band: first.band,
+      known_count: 6,
+      real_count: 6,
+      invented_tapped: true,
+    });
+    expect(outcomes[0]!.invented_item_ids).toHaveLength(1);
   });
 });

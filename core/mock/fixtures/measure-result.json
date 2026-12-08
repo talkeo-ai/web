@@ -1,0 +1,67 @@
+{
+  "submit_onboarding_answers": {
+    "schema_version": 1,
+    "ok": true,
+    "flow": { "step": "items", "mode": "standard", "mic_granted": true, "display_name": "Caro" }
+  },
+  "get_measure_result": {
+    "schema_version": 1,
+    "estimate": "B1",
+    "floor": "A2",
+    "ceiling": "B2",
+    "bands": [
+      { "band": "A1", "known_share": 0.97, "uncertainty": 0.09, "n": 6.0 },
+      { "band": "A2", "known_share": 0.86, "uncertainty": 0.18, "n": 7.0 },
+      { "band": "B1", "known_share": 0.58, "uncertainty": 0.25, "n": 7.0 },
+      { "band": "B2", "known_share": 0.31, "uncertainty": 0.27, "n": 6.0 },
+      { "band": "C1", "known_share": null, "uncertainty": null, "n": 0.0 },
+      { "band": "C2", "known_share": null, "uncertainty": null, "n": 0.0 }
+    ],
+    "cards": 27,
+    "explanations_settled": 5,
+    "level_from_yesno_only": false,
+    "not_measured": ["conversation", "pronunciation", "grammar", "listening", "reading", "writing"],
+    "self_rating": "me_defiendo"
+  },
+  "get_check_words": {
+    "schema_version": 1,
+    "bands": [
+      {
+        "band": "A1",
+        "words": [
+          { "item_id": "A1-1", "word": "kettle" },
+          { "item_id": "A1-2", "word": "plindor" },
+          { "item_id": "A1-3", "word": "ladder" },
+          { "item_id": "A1-4", "word": "pillow" },
+          { "item_id": "A1-5", "word": "spoon" },
+          { "item_id": "A1-6", "word": "broom" },
+          { "item_id": "A1-7", "word": "towel" }
+        ]
+      }
+    ]
+  },
+  "submit_check_taps": {
+    "schema_version": 1,
+    "bands": [
+      {
+        "band": "A1",
+        "known_count": 6,
+        "real_count": 6,
+        "invented_item_ids": ["A1-2"],
+        "invented_tapped": false
+      }
+    ],
+    "result": {
+      "schema_version": 1,
+      "estimate": "B1",
+      "floor": "A2",
+      "ceiling": "B2",
+      "bands": [{ "band": "A1", "known_share": 0.98, "uncertainty": 0.07, "n": 12.0 }],
+      "cards": 33,
+      "explanations_settled": 5,
+      "level_from_yesno_only": false,
+      "not_measured": ["conversation", "pronunciation", "grammar", "listening", "reading", "writing"],
+      "self_rating": "me_defiendo"
+    }
+  }
+}

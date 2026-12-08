@@ -14,6 +14,7 @@ import {
 import errors from "./mock/fixtures/errors.json";
 import goalV2 from "./mock/fixtures/goal-v2.json";
 import items from "./mock/fixtures/items.json";
+import measureResult from "./mock/fixtures/measure-result.json";
 import planCard from "./mock/fixtures/plan-card.json";
 import plan from "./mock/fixtures/plan.json";
 import roleplay from "./mock/fixtures/roleplay.json";
@@ -96,6 +97,11 @@ const RECORDED: [tool: ToolName, variant: string, value: unknown][] = [
   ["get_plan_card", "", planCard.get_plan_card],
   ["edit_plan_card", "", planCard.edit_plan_card],
 
+  ["submit_onboarding_answers", "", measureResult.submit_onboarding_answers],
+  ["get_measure_result", "", measureResult.get_measure_result],
+  ["get_check_words", "", measureResult.get_check_words],
+  ["submit_check_taps", "", measureResult.submit_check_taps],
+
   // Written by hand rather than recorded: the room only exists on a deployed
   // service, and the token expires within a minute, so there is nothing worth
   // keeping.
@@ -145,8 +151,8 @@ describe("the recorded answers of the service", () => {
 
 describe("the catalog", () => {
   it("names every call the service catalogs, and no more", () => {
-    expect(TOOL_NAMES).toHaveLength(37);
-    expect(new Set(TOOL_NAMES).size).toBe(37);
+    expect(TOOL_NAMES).toHaveLength(41);
+    expect(new Set(TOOL_NAMES).size).toBe(41);
   });
 
   it("has a recorded answer for every call", () => {
@@ -159,14 +165,22 @@ describe("the catalog", () => {
     expect(Object.keys(parsed).sort()).toEqual([
       "accepted",
       "flow",
+      "next",
       "schema_version",
     ]);
+    expect(Object.keys(parsed.next ?? {}).sort()).toEqual(["flow", "item", "progress"]);
+  });
+
+  it("brings the next card with the answer, the same one a read would give", () => {
+    const parsed = submitResponseResultSchema.parse(items.submit_response);
+    expect(parsed.next?.item?.instrument).toBe("meaning_explain");
+    expect(parsed.next?.item?.payload).toMatchObject({ word: "cellar", ask_again: true });
   });
 });
 
 describe("the instrument catalog", () => {
-  it("defines seventeen instruments", () => {
-    expect(INSTRUMENTS).toHaveLength(17);
+  it("defines eighteen instruments", () => {
+    expect(INSTRUMENTS).toHaveLength(18);
   });
 
   it("has a recorded item for every instrument", () => {

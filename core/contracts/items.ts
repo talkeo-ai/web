@@ -108,6 +108,22 @@ export const meaningCardPayloadSchema = z.object({
   swipe_left_allowed: z.literal(true),
 });
 
+/**
+ * What does the word mean, in the person's own words? The word and nothing to
+ * recognise it by. It is the only card of meanings there is: no client has to
+ * declare it.
+ */
+export const meaningExplainPayloadSchema = z.object({
+  word: z.string(),
+  /**
+   * The same word again, because the first answer showed a meaning neither
+   * way. The surface says to put it another way.
+   */
+  ask_again: z.boolean().default(false),
+  /** After answers nobody could read: the surface offers typing over speaking. */
+  offer_typing: z.boolean().default(false),
+});
+
 /** Build the sentence from a bank; the prompt is in the user's language. */
 export const wordBankPayloadSchema = z.object({
   prompt_l1: z.string(),
@@ -201,6 +217,10 @@ export const timedRecallItemSchema = envelope(
   "timed_recall",
   timedRecallPayloadSchema,
 );
+export const meaningExplainItemSchema = envelope(
+  "meaning_explain",
+  meaningExplainPayloadSchema,
+);
 
 export const itemSchema = z.discriminatedUnion("instrument", [
   lexicalYesNoItemSchema,
@@ -220,6 +240,7 @@ export const itemSchema = z.discriminatedUnion("instrument", [
   wordBankItemSchema,
   contrastiveCardItemSchema,
   timedRecallItemSchema,
+  meaningExplainItemSchema,
 ]);
 
 export const instrumentSchema = z.enum([
@@ -240,6 +261,7 @@ export const instrumentSchema = z.enum([
   "word_bank",
   "contrastive_card",
   "timed_recall",
+  "meaning_explain",
 ]);
 
 /** Every instrument the protocol defines. What this client draws is fewer. */
@@ -248,7 +270,8 @@ export const INSTRUMENTS = instrumentSchema.options;
 // --- responses: client to service ---
 
 export const lexicalYesNoResponseSchema = z.object({
-  answer: z.enum(["yes", "no"]),
+  /** "unsure" claims neither: it is not a no, and it is not counted as one. */
+  answer: z.enum(["yes", "no", "unsure"]),
   latency_ms: z.number().int(),
   /**
    * Whatever the user said or typed about the word while answering. Never
@@ -317,8 +340,21 @@ export const meaningCardResponseSchema = z
     message: "a meaning card is answered or swiped left, never passed",
   });
 
+/**
+ * What the person said the word means, or null for "I do not know it". The
+ * key is always sent. It is judged on the other side and
+ * the judgement never comes back.
+ */
+export const meaningExplainResponseSchema = z.object({
+  explanation: z.string().max(600).nullable(),
+  via: z.enum(["typed", "spoken"]).optional(),
+  latency_ms: z.number().int(),
+  interrupted: z.boolean().optional(),
+});
+
 export const itemResponseSchema = z.union([
   lexicalYesNoResponseSchema,
+  meaningExplainResponseSchema,
   audioAttemptResponseSchema,
   cTestResponseSchema,
   writtenAttemptResponseSchema,
@@ -344,6 +380,9 @@ export type ChoiceResponse = z.infer<typeof choiceResponseSchema>;
 export type TeachCardResponse = z.infer<typeof teachCardResponseSchema>;
 export type AssembleResponse = z.infer<typeof assembleResponseSchema>;
 export type MeaningCardResponse = z.infer<typeof meaningCardResponseSchema>;
+export type MeaningExplainResponse = z.infer<
+  typeof meaningExplainResponseSchema
+>;
 
 /**
  * Which response belongs to which instrument.
@@ -375,6 +414,7 @@ export type ResponseByInstrument = {
   word_bank: AssembleResponse;
   contrastive_card: TeachCardResponse;
   timed_recall: RecallTypedResponse;
+  meaning_explain: MeaningExplainResponse;
 };
 
 /** The item of one instrument, for renderers that handle exactly one. */

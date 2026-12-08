@@ -8,7 +8,9 @@ import {
   type Instrument,
   type InterviewCard,
   type InterviewEvent,
+  type Band,
   type Item,
+  type MeasureResult,
   type Mission,
   type MissionProgress,
   type PlanCard,
@@ -23,7 +25,9 @@ import {
   DOSE_AFTER_TARGET,
   GOAL_ARTEFACT,
   GOAL_DRAFT,
+  CHECK_WORDS,
   GOAL_V2,
+  MEASURE_RESULT,
   INTERVIEW_STAGES,
   PLAN_CARD,
   RANGO_AFTER_REORDER,
@@ -116,6 +120,22 @@ function serveable(items: Item[], client: ClientDeclaration): Item[] {
       client.supported_instruments.includes(item.instrument) &&
       (canRecord || !NEEDS_AUDIO.has(item.instrument)),
   );
+}
+
+const SELF_RATING_IDS = ["q4", "4"];
+const selfRatings = new Map<string, string | null>();
+const CHECKED_BANDS: Band[] = ["A1", "A2", "B1", "B2", "C1"];
+
+function wordsOf(band: Band): { item_id: string; word: string; invented: boolean }[] {
+  const { real, invented } = CHECK_WORDS[band];
+  const all = real.map((word, index) => ({ item_id: `${band}-${index + 1}`, word, invented: false }));
+  // Third from the end: a fixed place, and not the last one.
+  all.splice(real.length - 2, 0, { item_id: `${band}-${real.length + 1}`, word: invented, invented: true });
+  return all;
+}
+
+function resultOf(sessionId: string): MeasureResult {
+  return { ...MEASURE_RESULT, self_rating: selfRatings.get(sessionId) ?? null };
 }
 
 function nowIso(): string {
@@ -420,7 +440,74 @@ export function createMockCore(): CorePort {
       };
     },
 
+    // The page plays its own list when there is no service, so there is no run
+    // behind these three: they answer for any id, and keep only what the
+    // result needs to say about the person's own rating.
+    async getMeasureResult({ session_id }) {
+      return resultOf(session_id);
+    },
+
+    async getCheckWords() {
+      return {
+        schema_version: SCHEMA_VERSION,
+        bands: CHECKED_BANDS.map((band) => ({
+          band,
+          // Not in the order they are kept: the invented one is not last.
+          words: wordsOf(band).map(({ item_id, word }) => ({ item_id, word })),
+        })),
+      };
+    },
+
     // --- writes ---
+
+    async submitOnboardingAnswers({ session_id, answers }) {
+      selfRatings.set(
+        session_id,
+        answers.find((answer) => SELF_RATING_IDS.includes(answer.question_id))
+          ?.answer_id ?? null,
+      );
+      return {
+        schema_version: SCHEMA_VERSION,
+        ok: true,
+        flow: { step: "items", mode: "standard", mic_granted: true, display_name: null },
+      };
+    },
+
+    async submitCheckTaps({ session_id, taps }) {
+      const tapped = new Map(taps.map((tap) => [tap.item_id, tap.known]));
+      const bands = CHECKED_BANDS.flatMap((band) => {
+        const words = wordsOf(band);
+        if (!words.some((word) => tapped.has(word.item_id))) return [];
+        const real = words.filter((word) => !word.invented);
+        const invented = words.filter((word) => word.invented);
+        const known_count = real.filter((word) => tapped.get(word.item_id)).length;
+        return [
+          {
+            band,
+            known_count,
+            real_count: real.length,
+            invented_item_ids: invented.map((word) => word.item_id),
+            invented_tapped: invented.some((word) => tapped.get(word.item_id) === true),
+          },
+        ];
+      });
+
+      // Mock rule: a band the person knew five of six of, with the made-up
+      // word left alone, lifts the level to it. The real service re-measures.
+      const lifted = bands
+        .filter((each) => each.known_count >= 5 && !each.invented_tapped)
+        .map((each) => each.band)
+        .at(-1);
+      const base = resultOf(session_id);
+      const estimate = lifted && CHECKED_BANDS.indexOf(lifted) > CHECKED_BANDS.indexOf(base.estimate ?? "A1")
+        ? lifted
+        : base.estimate;
+      return {
+        schema_version: SCHEMA_VERSION,
+        bands,
+        result: { ...base, estimate, cards: base.cards + bands.length * 6 },
+      };
+    },
 
     async createAnonymousUser() {
       return { schema_version: SCHEMA_VERSION, user_id: createUser().user_id };

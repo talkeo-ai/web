@@ -12,9 +12,15 @@ import {
   type Ref,
 } from "react";
 
-import type { Band, Pos, Word } from "@/lib/measure/deck";
+import type { Pos } from "@/lib/measure/deck";
+import type { MeasureCard, Reply, WordCard } from "@/lib/measure/source";
 import { CARD_COMMIT_PX, useCardDrag, type Side } from "@/lib/measure/use-card-drag";
+import type { Way } from "@/lib/sound/throw";
 import { cn } from "@/lib/utils";
+
+import { Explain } from "./explain";
+import { BLUE_SOFT, BLUE_TEXT, QUIET_TEXT, SURFACE, reducedMotion } from "./look";
+import { Bar, useSlow } from "./shimmer";
 
 /** Degrees per pixel of drag. The card hinges from below, so a little goes far. */
 const TILT = 1 / 22;
@@ -33,6 +39,12 @@ export const DECK_OUT_MS = 560;
  */
 const PUSH = { least: 1.8, most: 4.5 } as const;
 const outEase = (push: number) => `cubic-bezier(0.22, ${(0.22 * push).toFixed(3)}, 0.36, 1)`;
+/**
+ * A card that is put down instead of thrown: an answer that is neither side
+ * (a doubt, a meaning said). It sinks a little and thins where it stands,
+ * quicker than a throw because it has nowhere to travel.
+ */
+const DOWN = { px: 56, scale: 0.9, ms: 380, ease: "cubic-bezier(0.3, 0, 0.2, 1)" } as const;
 /** Short enough that a fast swiper is never reading a word still in focus. */
 const IN_MS = 360;
 /**
@@ -102,24 +114,6 @@ function leanAt(ms: number): number {
   return back < 0 ? LEAN.px : LEAN.px * (1 - swing(back / LEAN.outMs));
 }
 
-const reducedMotion = () =>
-  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/**
- * The card's surface, in the screen's own terms: the hairline every option
- * here has, and a short neutral drop so it reads as the thing to pick up.
- * No wide tinted fall under it: on a plain page that is a stain around the
- * card and over the controls below it (Joaquin, 4/dic).
- */
-const SURFACE = cn(
-  "bg-card border-border rounded-[20px] border",
-  "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_10px_24px_-12px_rgb(0_0_0/0.14)]",
-  "dark:shadow-[0_1px_3px_rgb(0_0_0/0.35),0_12px_28px_-12px_rgb(0_0_0/0.6)]",
-);
-/** The blue a picked option has on this screen: a yes is the same colour. */
-const BLUE_TEXT = "text-[#0f6f96] dark:text-[#7fd3f0]";
-const BLUE_SOFT = "bg-[#22a6d6]/[0.12] dark:bg-[#22a6d6]/[0.18]";
-const QUIET_TEXT = "text-text-secondary/70";
 /**
  * The two answers, in the colours anybody reads without being told: green
  * for a word that is known and red for one that is not, on the card and on
@@ -137,22 +131,46 @@ const POS: Record<Pos, string> = {
 };
 const YES = "La conozco";
 const NO = "No la conozco";
+const UNSURE = "Dudo";
+const NOT_KNOWN = "No la sé";
 
-export type DeckCard = { word: Word; shown: Band };
-export type DeckHandle = { answer: (side: Side) => void };
+export type DeckCard = MeasureCard;
+/** An answer given from outside. One that does not fit the card on top is dropped. */
+export type DeckHandle = { answer: (reply: Reply) => void };
 /** A lean asked for from outside, for the card that was on top when it was. */
 export type Nudge = { card: number; id: number; toward: Side; afterMs: number };
 /** What moves the card while no hand is on it. */
 type Shown = { id: number; kind: "sway" | "lean"; toward: Side; afterMs: number };
 /** A card that was answered and is still on its way out. */
 type Gone = { key: number; card: DeckCard };
-type CardHandle = { leave: (side: Side, speed?: number) => void };
+/**
+ * The card in place of the one that has not come: waiting for it, unable to
+ * get it, or leaving because the deck was over and none was coming.
+ */
+export type Pending = "waiting" | "stuck" | "leaving";
+type CardHandle = { leave: (way: Way, speed?: number) => void };
+
+/** Where an answer sends its card: a claim to its side, anything else down. */
+const wayOf = (reply: Reply): Way =>
+  reply.kind === "word" && reply.answer !== "unsure"
+    ? reply.answer === "yes"
+      ? "right"
+      : "left"
+    : "down";
 
 /**
- * A deck of tall cards played by swiping: right for a word that is known,
- * left for one that is not, or the two round buttons under it. One blank
- * card waits underneath, the top one hinges from below as it is dragged, and
- * the next rises out of the blank and comes into focus.
+ * A deck of tall cards. A bare word is played by swiping: right for one that
+ * is known, left for one that is not, or the round buttons under it, with a
+ * smaller one between them for a doubt. A card of meanings is said or
+ * typed into, or passed with a button; it does not swipe. One blank card waits underneath, the top one hinges from
+ * below as it is dragged, and the next rises out of the blank and comes into
+ * focus.
+ *
+ * The next card is not always here when the one before it leaves: it can be
+ * on its way from the service. It takes its place at once, as a card with
+ * nothing on it yet: blocked, and with a quiet motion only if the word is
+ * slow. The word fills the same card when it lands, so nothing is swapped.
+ * The answers stay where they are without taking one.
  *
  * The card that was answered goes on flying here while the next one is
  * already being played: the deck never waits for an exit to finish, so
@@ -169,19 +187,35 @@ export function Deck({
   card,
   index,
   total,
+  done,
   nudge,
+  pending = null,
+  dictation = null,
+  onRetry,
   onAnswer,
   onTouch,
+  onListen,
   ref,
 }: {
-  /** The card on top, or null once the deck is played. */
+  /** Where a spoken answer is sent, or null where there is nowhere to send one. */
+  dictation?: string | null;
+  /** A microphone is about to open on a card. */
+  onListen?: () => void;
+  /** The card on top, or null while the next one is on its way and once the deck is played. */
   card: DeckCard | null;
   /** How many were answered before it. */
   index: number;
+  /** How many the deck is expected to have, for whoever cannot see the ring fill. */
   total: number;
+  /** The deck is played: no card is coming. */
+  done: boolean;
   nudge: Nudge | null;
-  /** The answer, and how fast the card was thrown (px/ms) when a hand threw it. */
-  onAnswer: (side: Side, speed?: number) => void;
+  /** The card is being waited for, and for how it stands. */
+  pending?: Pending | null;
+  /** The word could not be had and the person asked to try again. */
+  onRetry?: () => void;
+  /** The answer, the way its card left, and how fast (px/ms) when a hand threw it. */
+  onAnswer: (reply: Reply, way: Way, speed?: number) => void;
   /** The card was taken hold of, whether or not it ends up answered. */
   onTouch: () => void;
   /** Answering from outside, a key for one, throws the card like a button does. */
@@ -193,13 +227,26 @@ export function Deck({
   // The card is thrown here and now, before anything is drawn again: the
   // throw starts on the frame the hand lets go, whatever the rest of the
   // screen takes to catch up.
-  const answer = (side: Side, speed?: number) => {
-    if (!card) return;
-    live.current?.leave(side, speed);
+  // One answer to a card, however many hands reach it in the same moment: the
+  // state that takes the card away has not been drawn yet.
+  const answeredIndex = useRef(-1);
+  const answer = (reply: Reply, speed?: number) => {
+    if (!card || reply.kind !== card.kind || answeredIndex.current === index) return;
+    answeredIndex.current = index;
+    const way = wayOf(reply);
+    live.current?.leave(way, speed);
     setGone((all) => [...all, { key: index, card }]);
-    onAnswer(side, speed);
+    onAnswer(reply, way, speed);
   };
-  useImperativeHandle(ref, () => ({ answer: (side) => answer(side) }));
+  const claim = (side: Side, speed?: number) =>
+    answer({ kind: "word", answer: side === "right" ? "yes" : "no" }, speed);
+  useImperativeHandle(ref, () => ({ answer: (reply) => answer(reply) }));
+
+  // Which answers are under the deck. They follow the card on top, and while
+  // the next one is on its way they stay as the last one left them: the row
+  // does not guess what is coming.
+  const [answers, setAnswers] = useState<DeckCard["kind"]>("word");
+  if (card && card.kind !== answers) setAnswers(card.kind);
   const landed = useCallback(
     (key: number) => setGone((all) => all.filter((other) => other.key !== key)),
     [],
@@ -211,9 +258,10 @@ export function Deck({
   const [press, setPress] = useState<Side | null>(null);
   const hold = useCallback((side: Side | null) => setPress(side), []);
 
-  const cards = [
+  const onTable = card !== null || pending !== null;
+  const cards: { key: number; card: DeckCard | null }[] = [
     ...gone.filter((other) => other.key !== index),
-    ...(card ? [{ key: index, card }] : []),
+    ...(onTable ? [{ key: index, card }] : []),
   ];
 
   // Written straight to the row and not through state: it changes on every
@@ -249,7 +297,7 @@ export function Deck({
             style={{
               transform: `translateY(${BEHIND.y}px) scale(${BEHIND.scale})`,
               transformOrigin: "50% 100%",
-              opacity: card && index < total - 1 ? 1 : 0,
+              opacity: done ? 0 : 1,
             }}
           />
           {cards.map((each) => {
@@ -261,8 +309,13 @@ export function Deck({
                 id={each.key}
                 card={each.card}
                 live={top}
-                shown={top ? shown : null}
-                onThrow={answer}
+                pending={top ? pending : null}
+                onRetry={onRetry}
+                shown={top && each.card?.kind === "word" ? shown : null}
+                onThrow={claim}
+                onExplain={(text, via) => answer({ kind: "explain", text, via })}
+                dictation={dictation}
+                onListen={onListen}
                 onGone={landed}
                 onTouch={onTouch}
                 onSay={say}
@@ -274,22 +327,55 @@ export function Deck({
       </div>
 
       {/* The answers stay where they are until the deck is played, and then
-          leave the way everything on this screen leaves. */}
+          leave the way everything on this screen leaves. The two rows share
+          one place, so the deck above does not move when one takes over from
+          the other. */}
       <div
         ref={words}
         inert={!card}
         className={cn(
-          "flex shrink-0 items-start gap-7 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:pt-4 short:pb-[max(1rem,env(safe-area-inset-bottom))] transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
-          !card && "scale-[0.98] opacity-0",
+          "grid shrink-0 justify-items-center pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:pt-4 short:pb-[max(1rem,env(safe-area-inset-bottom))] transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+          done && "scale-[0.98] opacity-0",
         )}
       >
-        <Answer tone="no" label={NO} onHold={hold} onClick={() => answer("left")} />
         {/* How far along is drawn in the progress pill; here it is only said
             to a screen reader, which cannot see the ring fill. */}
         <p aria-live="polite" className="sr-only">
-          Palabra {Math.min(index + 1, total)} de {total}
+          Palabra {Math.min(index + 1, total)} de {Math.max(total, index + 1)}
         </p>
-        <Answer tone="yes" label={YES} onHold={hold} onClick={() => answer("right")} />
+        <div
+          inert={answers !== "word"}
+          data-slot="answers-word"
+          className={cn(
+            "col-start-1 row-start-1 flex items-start gap-3 transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.2,0.8,0,1)] min-[360px]:gap-6",
+            answers !== "word" && "scale-[0.96] opacity-0",
+          )}
+        >
+          <Answer tone="no" label={NO} onHold={hold} onClick={() => claim("left")} />
+          <Unsure onClick={() => answer({ kind: "word", answer: "unsure" })} />
+          <Answer tone="yes" label={YES} onHold={hold} onClick={() => claim("right")} />
+        </div>
+        <div
+          inert={answers === "word"}
+          data-slot="answers-explain"
+          className={cn(
+            "col-start-1 row-start-1 flex items-center self-center transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.2,0.8,0,1)]",
+            answers === "word" && "scale-[0.96] opacity-0",
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => answer({ kind: "explain", text: null, via: "typed" })}
+            className={cn(
+              "text-text-secondary cursor-pointer rounded-full px-5 py-3 text-[14px] leading-5 font-medium outline-none",
+              "bg-black/[0.05] transition-[background-color,scale] duration-200 hover:bg-black/[0.08] active:scale-[0.97]",
+              "dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
+              "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
+            )}
+          >
+            {NOT_KNOWN}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -302,14 +388,27 @@ function Card({
   live,
   shown,
   onThrow,
+  onExplain,
+  pending,
+  onRetry,
+  dictation,
+  onListen,
   onGone,
   onTouch,
   onSay,
   press,
   ref,
 }: {
+  /** A meaning was said, typed or spoken. */
+  onExplain: (text: string, via: "typed" | "spoken") => void;
+  dictation: string | null;
+  onListen?: () => void;
   id: number;
-  card: DeckCard;
+  /** What is on it, or null while the word is on its way. */
+  card: DeckCard | null;
+  /** How the wait stands, on the card that is waiting. */
+  pending: Pending | null;
+  onRetry?: () => void;
   /** The one being played. Off, it was answered and is on its way out. */
   live: boolean;
   /** The card moved without a hand: swayed to show it swipes, or leant to a side. */
@@ -358,7 +457,11 @@ function Card({
   );
 
   const stopShown = useRef<() => void>(() => {});
+  // A card of meanings has no sides to answer with, and one that is still
+  // being waited for takes no answer at all.
+  const swipes = card?.kind === "word";
   const { held, holding, handleProps } = useCardDrag({
+    allow: { left: swipes, right: swipes },
     origin: () => at.current,
     onMove: (dx, still) => place(dx, { eased: !still }),
     onCommit: (side, _dx, speed) => onThrow(side, speed),
@@ -377,6 +480,27 @@ function Card({
       const now = new DOMMatrixReadOnly(getComputedStyle(card).transform);
       const fromX = now.m41;
       const fromDeg = (Math.atan2(now.b, now.a) * 180) / Math.PI;
+
+      if (side === "down") {
+        onSay(null, 0, true);
+        left.current = true;
+        card.style.transition = "none";
+        card.style.setProperty("--to-yes", "0");
+        card.style.setProperty("--to-no", "0");
+        const sinking = card.animate(
+          [
+            { transform: `translate3d(${fromX}px, 0, 0) rotate(${fromDeg}deg) scale(1)`, opacity: 1 },
+            {
+              transform: `translate3d(${fromX}px, ${DOWN.px}px, 0) rotate(${fromDeg}deg) scale(${DOWN.scale})`,
+              opacity: 0,
+            },
+          ],
+          { duration: reducedMotion() ? 0 : DOWN.ms, easing: DOWN.ease, fill: "forwards" },
+        );
+        sinking.onfinish = () => onGone(id);
+        return;
+      }
+
       const toX = side === "left" ? -EXIT_PX : EXIT_PX;
       const push =
         speed === undefined
@@ -470,12 +594,17 @@ function Card({
       {...handleProps}
       ref={element}
       onPointerDown={onPointerDown}
-      data-slot={live ? "card-live" : "card-gone"}
+      data-slot={card === null ? "card-pending" : live ? "card-live" : "card-gone"}
       aria-hidden={!live}
+      aria-busy={card === null}
       className={cn(
         "absolute inset-0 touch-pan-y select-none will-change-[transform,opacity]",
         live ? "z-10" : "pointer-events-none z-20",
-        held ? "cursor-grabbing" : "cursor-grab",
+        // Opacity and scale on this layer, which no animation of the card's
+        // own is running on once it is waiting.
+        "transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+        pending === "leaving" && "pointer-events-none scale-[0.96] opacity-0",
+        swipes ? (held ? "cursor-grabbing" : "cursor-grab") : "cursor-default",
       )}
       style={{ transformOrigin: HINGE }}
     >
@@ -495,7 +624,20 @@ function Card({
           } as CSSProperties
         }
       >
-        <Face card={card} />
+        {card === null ? (
+          <Waiting stuck={pending === "stuck"} onRetry={onRetry} />
+        ) : card.kind === "word" ? (
+          <Face card={card} />
+        ) : (
+          <Explain
+            card={card}
+            live={live}
+            dictation={dictation}
+            onSend={onExplain}
+            onTouch={onTouch}
+            onListen={onListen ?? (() => {})}
+          />
+        )}
       </div>
     </div>
   );
@@ -514,13 +656,16 @@ const TO_NO = "var(--to-no, 0)";
 const handover = (way: string) => `min(1, calc(${way} * 2))`;
 
 /**
- * The card's face: tags at the top (what kind of word, and the band it sits
- * in), the word as the title with how it sounds under it, the question, and
- * a foot that says how to answer. As the card is dragged the tags give way
+ * The face of a bare word: tags at the top when the card brings them (what
+ * kind of word, and the band it sits in), the word as the title with how it
+ * sounds under it, and the question. As the card is dragged the tags give way
  * to the answer the hand is giving, stamped in its colour.
+ *
+ * The service sends the word and nothing else: what kind of word it is and
+ * how hard it is would be answering for the person. The list in the page
+ * brings all three.
  */
-function Face({ card }: { card: DeckCard }) {
-  const { word } = card;
+function Face({ card }: { card: WordCard }) {
 
   // Nothing here is drawn again as the card moves: each piece reads how far
   // along the card is and is its own layer, so a drag changes opacities the
@@ -551,18 +696,23 @@ function Face({ card }: { card: DeckCard }) {
           className="flex items-center justify-between gap-2 will-change-[opacity]"
           style={{ opacity: `calc(1 - ${handover(`max(${TO_YES}, ${TO_NO})`)})` }}
         >
+          {/* The row keeps its height with nothing in it, so the word sits in
+              the same place on a card with tags and on one without. */}
           <span
             className={cn(
               BLUE_TEXT,
               BLUE_SOFT,
               "rounded-[6px] px-2 py-[3px] text-[12px] font-medium",
+              !card.pos && "invisible",
             )}
           >
-            {POS[word.pos]}
+            {card.pos ? POS[card.pos] : " "}
           </span>
-          <span className="text-text-secondary border-border rounded-[6px] border px-2 py-[2px] text-[12px] font-medium tabular-nums">
-            {card.shown}
-          </span>
+          {card.band && (
+            <span className="text-text-secondary border-border rounded-[6px] border px-2 py-[2px] text-[12px] font-medium tabular-nums">
+              {card.band}
+            </span>
+          )}
         </div>
 
         <div className="mt-[18%]">
@@ -571,17 +721,109 @@ function Face({ card }: { card: DeckCard }) {
           <p
             lang="en"
             className="font-heading text-foreground leading-[1.02] font-medium tracking-[-0.035em]"
-            style={{ fontSize: `min(46px, calc((100cqw - 44px) / ${word.word.length * 0.54}))` }}
+            style={{ fontSize: `min(46px, calc((100cqw - 44px) / ${card.word.length * 0.54}))` }}
           >
-            {word.word}
+            {card.word}
           </p>
-          <p className={cn(QUIET_TEXT, "mt-2 text-[15px]")}>{word.ipa}</p>
+          {card.ipa && <p className={cn(QUIET_TEXT, "mt-2 text-[15px]")}>{card.ipa}</p>}
           <p className="text-text-secondary mt-6 text-[16px] leading-snug">
             ¿Sabés qué significa?
           </p>
         </div>
 
       </div>
+    </div>
+  );
+}
+
+/**
+ * The card whose word has not come: the shape of one with nothing on it,
+ * blocked. If the word is quick it never shows more than that. Past a moment
+ * the places the word will take fade in and a slow light crosses them, and
+ * after a long wait it says so and offers to try again, in the same card.
+ * The word fills this same card when it lands, so nothing here is swapped
+ * for it: its own face comes into focus over what was left.
+ */
+function Waiting({ stuck, onRetry }: { stuck: boolean; onRetry?: () => void }) {
+  const bars = useSlow() && !stuck;
+
+  return (
+    <div className={cn(SURFACE, "@container relative flex h-full flex-col overflow-hidden")}>
+      <div className="relative flex flex-1 flex-col p-[22px]">
+        <p className="sr-only" role="status">
+          {stuck ? "No pudimos traer la próxima palabra" : "Trayendo la próxima palabra"}
+        </p>
+        <div
+          aria-hidden
+          data-slot="card-waiting"
+          className={cn(
+            "flex flex-1 flex-col transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+            !bars && "scale-[0.98] opacity-0",
+          )}
+        >
+          <Bar className="h-[22px] w-[34%] rounded-[6px]" />
+          <div className="mt-[18%]">
+            <Bar className="h-[44px] w-[72%] rounded-[12px]" />
+            <Bar className="mt-6 h-[16px] w-[52%] rounded-[8px]" />
+          </div>
+        </div>
+        <div
+          inert={!stuck}
+          role={stuck ? "alert" : undefined}
+          className={cn(
+            "absolute inset-0 flex flex-col items-center justify-center gap-4 p-[22px] text-center transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+            !stuck && "pointer-events-none scale-[0.98] opacity-0",
+          )}
+        >
+          <p className="text-text-secondary text-[15px] leading-[1.4]">
+            No pudimos traer la próxima palabra.
+          </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="bg-foreground text-background cursor-pointer rounded-full px-5 py-2.5 text-[14px] font-medium outline-none transition-[scale,opacity] duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]"
+          >
+            Reintentar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The answer between the two: a doubt. Smaller and without a colour of its
+ * own, because it is not a third side: the fast answers stay the two big
+ * ones, and this is where a word goes when neither is true.
+ */
+function Unsure({ onClick }: { onClick: () => void }) {
+  return (
+    <div
+      className="flex w-14 flex-col items-center gap-2 pt-1 transition-opacity duration-[var(--answers-ease,150ms)]"
+      style={{ opacity: "calc(1 - max(var(--yes, 0), var(--no, 0)) * 0.65)" }}
+    >
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={UNSURE}
+        title={UNSURE}
+        className={cn(
+          "text-text-secondary flex size-10 cursor-pointer items-center justify-center rounded-full outline-none",
+          "bg-black/[0.06] hover:bg-black/[0.1] dark:bg-white/[0.1] dark:hover:bg-white/[0.14]",
+          "transition-[background-color,scale] duration-200 active:scale-95",
+          "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
+        )}
+      >
+        <span aria-hidden className="font-heading text-[18px] leading-none font-semibold">
+          ?
+        </span>
+      </button>
+      <span
+        aria-hidden
+        className="text-text-secondary/80 text-[12px] leading-4 font-medium whitespace-nowrap"
+      >
+        {UNSURE}
+      </span>
     </div>
   );
 }

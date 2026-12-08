@@ -9,6 +9,11 @@ import { expect, test } from "@playwright/test";
  * as the service, which is the only reason this is worth running.
  */
 
+// The conversation is switched off on main since e8c1229: the route renders
+// nothing and the shell holds the questions, the cards and the result. The
+// code is kept behind `<OnboardingEntry />`, so these come back with it.
+test.skip(true, "the conversation at /onboarding is switched off (e8c1229)");
+
 /** A turn takes about a second to come back, here as in the service. */
 const TURN = { timeout: 15_000 };
 

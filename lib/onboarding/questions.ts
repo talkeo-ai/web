@@ -422,6 +422,20 @@ const EXPLAIN: readonly Option[] = [
   { id: "auto", label: "Elegí vos", said: "¡Hecho! Lo voy viendo según cómo te sienta." },
 ];
 
+/**
+ * Where each answer to "how much English do you know" sits among the levels,
+ * for the result to say whether what was seen is above, below or where they
+ * put themselves. The service keeps the id as it was sent.
+ */
+export const SELF_LEVELS: Readonly<
+  Record<string, { band: "A1" | "A2" | "B1" | "B2" | "C1"; label: string }>
+> = Object.fromEntries(
+  SELF.map((option, index) => [
+    option.id,
+    { band: (["A1", "A2", "B1", "B2", "C1"] as const)[index]!, label: option.label },
+  ]),
+);
+
 export function optionsOf(id: QuestionId, answers: Answers): readonly Option[] {
   switch (id) {
     case "purpose":

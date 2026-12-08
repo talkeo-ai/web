@@ -1,4 +1,3 @@
-import { DECK_SIZE, type Answer } from "./deck";
 import type { MeasureLine } from "./lines";
 
 /**
@@ -8,8 +7,9 @@ import type { MeasureLine } from "./lines";
  * The cards are answered in a rhythm, and a voice over every card would be a
  * voice over the measurement. So it speaks when something calls for it: the
  * cards just arrived (what to do), the person stopped (doubt first, absence
- * later), the answers started to weigh (several not known in a row), or the
- * deck reached a mark. Each line is said
+ * later), the answers started to weigh (several not known in a row), the
+ * cards changed (the first one that asks for a meaning), or the deck reached
+ * a mark. Each line is said
  * once in a run, and a card that is not being answered gets at most one line
  * about doubt and one about absence, so somebody who walked away is not
  * talked at for as long as they are gone.
@@ -24,8 +24,8 @@ export const UNKNOWN_RUN = 4;
 /** A mark missed because the voice was busy can still be said this many cards on. */
 const LATE_BY = 2;
 
-const HALF = Math.floor(DECK_SIZE / 2);
-const ALMOST = DECK_SIZE - 5;
+/** How many cards from the end "almost" is said. */
+const ALMOST_LEFT = 5;
 
 /**
  * What is said as the cards arrive, in order: what this is, and then each
@@ -34,23 +34,47 @@ const ALMOST = DECK_SIZE - 5;
  */
 export const OPENING: readonly MeasureLine[] = ["intro", "right", "left"];
 /** The part of it that is about how to answer. */
-const HOW: readonly MeasureLine[] = ["right", "left"];
+const HOW: readonly MeasureLine[] = ["right", "left", "explain", "again", "type"];
 const DOUBTS: readonly MeasureLine[] = ["doubt", "sounds", "time"];
+/** The ones that name the answer for a doubt, which only a bare word has. */
+const TO_THE_MIDDLE: readonly MeasureLine[] = ["doubt", "sounds"];
 const AWAYS: readonly MeasureLine[] = ["here", "waiting"];
 
 export type Said = ReadonlySet<MeasureLine>;
 
+/** Where the cards stand once an answer is in and what follows it is known. */
+export type Run = {
+  answered: number;
+  /** How many the deck is expected to have. An estimate: it can end sooner. */
+  expected: number;
+  /** How many "no" in a row, counting back from the last answer. */
+  unknownRun: number;
+  /** No card followed the answer. */
+  over: boolean;
+  /** The card that followed asks to say a meaning. */
+  explainNext?: boolean;
+  /** It is the same word again, because the last answer showed nothing either way. */
+  askAgain?: boolean;
+  /** It offers typing, after answers that could not be read. */
+  offerTyping?: boolean;
+};
+
 /** What an answer calls for, if anything. The last one always calls for the end. */
-export function afterAnswer(answers: readonly Answer[], said: Said): MeasureLine | null {
-  const count = answers.length;
-  if (count >= DECK_SIZE) return "done";
+export function afterAnswer(run: Run, said: Said): MeasureLine | null {
+  if (run.over) return "done";
 
-  if (!said.has("half") && count >= HALF && count <= HALF + LATE_BY) return "half";
-  if (!said.has("almost") && count >= ALMOST && count <= ALMOST + LATE_BY) return "almost";
+  // The way of answering just changed, which outranks any mark.
+  if (run.askAgain && !said.has("again")) return "again";
+  if (run.offerTyping && !said.has("type")) return "type";
+  if (run.explainNext && !said.has("explain")) return "explain";
 
-  let unknown = 0;
-  for (let index = count - 1; index >= 0 && !answers[index]!.known; index -= 1) unknown += 1;
-  if (!said.has("unknown") && unknown >= UNKNOWN_RUN) return "unknown";
+  const half = Math.floor(run.expected / 2);
+  const almost = run.expected - ALMOST_LEFT;
+  const { answered } = run;
+  if (!said.has("half") && answered >= half && answered <= half + LATE_BY) return "half";
+  if (!said.has("almost") && answered >= almost && answered <= almost + LATE_BY) return "almost";
+
+  if (!said.has("unknown") && run.unknownRun >= UNKNOWN_RUN) return "unknown";
 
   return null;
 }
@@ -58,13 +82,21 @@ export function afterAnswer(answers: readonly Answer[], said: Said): MeasureLine
 /**
  * What a card that is not being answered calls for. `idleMs` is how long it
  * has been waiting with the voice quiet, and `onCard` what was already said
- * to it.
+ * to it. A card of meanings has no answer for a doubt to be sent to, so it is
+ * only told there is no hurry.
  */
-export function whileWaiting(idleMs: number, onCard: Said, said: Said): MeasureLine | null {
+export function whileWaiting(
+  idleMs: number,
+  onCard: Said,
+  said: Said,
+  card: "word" | "explain" = "word",
+): MeasureLine | null {
   if (AWAYS.some((line) => onCard.has(line))) return null;
 
   if (!DOUBTS.some((line) => onCard.has(line))) {
-    const doubt = DOUBTS.find((line) => !said.has(line));
+    const doubt = DOUBTS.find(
+      (line) => !said.has(line) && (card === "word" || !TO_THE_MIDDLE.includes(line)),
+    );
     if (doubt) return idleMs >= DOUBT_MS ? doubt : null;
   }
 
@@ -91,8 +123,6 @@ export function yields(line: MeasureLine): boolean {
 const POINTS: Partial<Record<MeasureLine, { toward: "left" | "right"; afterMs: number }>> = {
   right: { toward: "right", afterMs: 450 },
   left: { toward: "left", afterMs: 150 },
-  doubt: { toward: "left", afterMs: 1_250 },
-  sounds: { toward: "left", afterMs: 700 },
 };
 
 export function points(line: MeasureLine): { toward: "left" | "right"; afterMs: number } | null {

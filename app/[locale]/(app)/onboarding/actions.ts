@@ -1,7 +1,5 @@
 "use server";
 
-import { cookies } from "next/headers";
-
 import { core } from "@/core";
 import {
   isCoreError,
@@ -9,6 +7,8 @@ import {
   type TalkeoTurn,
 } from "@/core/contracts";
 import type { Locale } from "@/lib/i18n/routing";
+
+import { knownSession, newSession } from "./session";
 
 /**
  * Opening the conversation, or picking it back up.
@@ -24,10 +24,6 @@ import type { Locale } from "@/lib/i18n/routing";
  * screen redraws it from is its own cache.
  */
 
-const SESSION_COOKIE = "talkeo_interview";
-/** A conversation somebody can come back to tomorrow, and not much longer. */
-const KEEPS_FOR = 60 * 60 * 24 * 7;
-
 export type OpenedInterview = {
   sessionId: string;
   stage: number;
@@ -41,8 +37,7 @@ export type OpenedInterview = {
 export async function openInterviewSession(
   locale: Locale,
 ): Promise<OpenedInterview> {
-  const jar = await cookies();
-  const known = jar.get(SESSION_COOKIE)?.value;
+  const known = await knownSession();
 
   if (known) {
     const resumed = await resume(known);
@@ -52,26 +47,7 @@ export async function openInterviewSession(
     if (resumed) return resumed;
   }
 
-  const { user_id } = await core().createAnonymousUser();
-  const { session_id, flow } = await core().createSession({
-    user_id,
-    client: {
-      surface: "web",
-      locale,
-      // Text and audio both: the person chooses, and the choice is theirs to
-      // change halfway through.
-      artefacts: ["text", "audio"],
-      supported_instruments: [],
-    },
-  });
-
-  jar.set(SESSION_COOKIE, session_id, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: KEEPS_FOR,
-  });
+  const { session_id, flow } = await newSession(locale);
 
   return {
     sessionId: session_id,
@@ -100,8 +76,7 @@ export type StartedCall =
  * that throws reaches the screen as a stripped error with nothing to branch on.
  */
 export async function startCall(): Promise<StartedCall> {
-  const jar = await cookies();
-  const sessionId = jar.get(SESSION_COOKIE)?.value;
+  const sessionId = await knownSession();
   if (!sessionId) return { ok: false, reason: "no session" };
 
   try {
