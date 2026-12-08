@@ -61,6 +61,11 @@ export function Explain({
   const [sent, setSent] = useState(false);
   /** Whether what is in the field is as it was heard, or was typed or touched since. */
   const spoken = useRef(false);
+  /** What was in the field before the last dictation, and whether the field is
+   * still exactly what that dictation left. Saying it again replaces what was
+   * said, instead of stacking a second take after the first. */
+  const beforeHeard = useRef("");
+  const asHeard = useRef(false);
   const hearing = useRef<Dictation | null>(null);
   /** Send was pressed while still listening: it goes as soon as the last words land. */
   const sendWhenHeard = useRef(false);
@@ -129,13 +134,15 @@ export function Explain({
     onTouch();
     setFailure(null);
     setListening(true);
-    const before = text.trim();
+    const before = asHeard.current ? beforeHeard.current : text.trim();
+    beforeHeard.current = before;
     // Asked for here, in the press, with nothing awaited before it: a
     // browser only shows the microphone prompt to a gesture.
     void startDictation(dictation, {
       onHeard: (heard) => {
         onTouch();
         spoken.current = before === "";
+        asHeard.current = true;
         setText([before, textOf(heard)].filter(Boolean).join(" "));
       },
       onEnd: (heard, why) => {
@@ -144,6 +151,7 @@ export function Explain({
         const all = [before, heard].filter(Boolean).join(" ");
         if (heard) {
           spoken.current = before === "";
+          asHeard.current = true;
           setText(all);
         }
         // Said only when nothing was heard: a dictation that gave its words
@@ -218,6 +226,7 @@ export function Explain({
               disabled={off}
               onChange={(event) => {
                 spoken.current = false;
+                asHeard.current = false;
                 setText(event.target.value);
                 onTouch();
               }}
