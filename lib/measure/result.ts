@@ -91,8 +91,10 @@ export function movedSentence(
   after: Level | null | undefined,
   outcome: BandOutcome,
 ): string {
+  const why = `en ${outcome.band} conociste ${outcome.known_count} de ${outcome.real_count}`;
   if ((before ?? null) !== (after ?? null)) {
-    return `Con esto, tu nivel queda en ${after ?? "A0"}.`;
+    return after ? `Con esto, tu nivel queda en ${after}.` : "Con esto, tu nivel vuelve a ser un punto de partida.";
   }
-  return `Con esto, tu nivel sigue en ${after ?? "A0"}: en ${outcome.band} conociste ${outcome.known_count} de ${outcome.real_count}.`;
+  // A level nobody sustained has no letter to say it by.
+  return `Con esto, tu nivel sigue ${after ? `en ${after}` : "igual"}: ${why}.`;
 }

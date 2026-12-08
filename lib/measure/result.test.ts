@@ -89,5 +89,8 @@ describe("what the result says", () => {
     expect(movedSentence("B1", "B1", outcome)).toBe(
       "Con esto, tu nivel sigue en B1: en B1 conociste 5 de 6.",
     );
+    expect(movedSentence(null, null, outcome)).toBe(
+      "Con esto, tu nivel sigue igual: en B1 conociste 5 de 6.",
+    );
   });
 });
