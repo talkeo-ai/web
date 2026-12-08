@@ -8,6 +8,7 @@ import { dictationUrl } from "@/core/dictation";
 import { hush, sayMeasure, speaking } from "@/lib/audio/say";
 import { OPENING, afterAnswer, points, whileWaiting, yields } from "@/lib/measure/coach";
 import type { Answer } from "@/lib/measure/deck";
+import type { Answers } from "@/lib/onboarding/questions";
 import type { MeasureLine } from "@/lib/measure/lines";
 import {
   coreSource,
@@ -20,7 +21,8 @@ import {
 import { playThrow, preloadThrow, type Way } from "@/lib/sound/throw";
 import { cn } from "@/lib/utils";
 
-import { DECK_OUT_MS, Deck, type DeckHandle, type Nudge } from "./deck";
+import { prefetchResult } from "../result/fetch";
+import { DECK_OUT_MS, Deck, type DeckHandle, type Nudge, type Pending } from "./deck";
 
 /** How often a card that is not being answered is looked at. */
 const WATCH_MS = 400;
@@ -36,6 +38,8 @@ export type MeasureFrom = {
   local?: boolean;
   /** A new run on the service instead of the one this browser was in. */
   fresh?: boolean;
+  /** What the questions got, for the service to have. Sent once, with the run. */
+  questions?: Answers;
 };
 
 type Table = {
@@ -45,7 +49,11 @@ type Table = {
   card: MeasureCard | null;
   answered: number;
   expected: number;
-  state: "opening" | "playing" | "over" | "unreachable";
+  /**
+   * `waiting` is an answer given and its next card on the way; `stuck` is one
+   * that could not be had after trying again, with the answer kept to send.
+   */
+  state: "opening" | "playing" | "waiting" | "stuck" | "over" | "unreachable";
 };
 
 /**
@@ -55,7 +63,7 @@ type Table = {
  * the round buttons under the deck, or by the arrow keys; the small button
  * between the two, or the down arrow, is for a doubt. Where the answers stop
  * telling knowing from recognising, the card asks for the meaning instead and
- * is answered by touching one, or with the keys 1 to 4. Every way of
+ * is answered by saying it or typing it, or by passing it. Every way of
  * answering is the same answer: a deck that can only be dragged cannot be
  * answered from a keyboard.
  *
@@ -211,16 +219,24 @@ export function Measure({
           expected: step.expected,
           unknownRun: unknownRun.current,
           over: step.card === null,
-          meaningNext: step.card?.kind === "meaning",
           explainNext: step.card?.kind === "explain",
+          askAgain: step.card?.kind === "explain" && step.card.askAgain === true,
+          offerTyping: step.card?.kind === "explain" && step.card.offerTyping === true,
         },
         said.current,
       );
-      if (line === "done") finish();
+      if (line === "done") {
+        // The result is asked for while the last line is said, so the screen
+        // that follows has it by the time it is there.
+        prefetchResult();
+        finish();
+      }
       // How to answer a card that just changed is said even behind another
       // line. A mark is not worth that: it waits for the next card, and past
       // a couple of them it is simply not said.
-      else if (line === "meaning" || line === "explain") speak(line, { after: speaking() });
+      else if (line === "explain" || line === "again" || line === "type") {
+        speak(line, { after: speaking() });
+      }
       else if (line && !speaking()) speak(line);
     },
     [finish, speak],
@@ -236,7 +252,7 @@ export function Measure({
     if (from?.answers || from?.local) {
       cards = localSource(from.answers);
     } else {
-      const opened = await openMeasure(locale, from?.fresh === true).catch(
+      const opened = await openMeasure(locale, from?.fresh === true, from?.questions ?? null).catch(
         () => ({ from: "nowhere" }) as const,
       );
       if (opened.from === "service") {
@@ -301,6 +317,30 @@ export function Measure({
     waitingSince.current = performance.now();
   }, []);
 
+  /** The answer on its way, kept so that trying again sends the same one. */
+  const sending = useRef<{ cards: MeasureSource; card: MeasureCard; reply: Reply; latencyMs: number } | null>(null);
+  const send = useCallback(
+    (cards: MeasureSource, card: MeasureCard, reply: Reply, latencyMs: number) => {
+      sending.current = { cards, card, reply, latencyMs };
+      cards.answer(card, reply, latencyMs).then(
+        (step) => {
+          sending.current = null;
+          land(step);
+        },
+        () => {
+          if (here.current) setTable((last) => ({ ...last, state: "stuck" }));
+        },
+      );
+    },
+    [land],
+  );
+  const retry = useCallback(() => {
+    const kept = sending.current;
+    if (!kept) return;
+    setTable((last) => ({ ...last, state: "waiting" }));
+    send(kept.cards, kept.card, kept.reply, kept.latencyMs);
+  }, [send]);
+
   const answer = useCallback(
     (reply: Reply, way: Way, speed?: number) => {
       const cards = source.current;
@@ -312,9 +352,11 @@ export function Measure({
 
       // The table is cleared and the ring moves on the gesture, not on the
       // trip: what was answered is answered whatever the network is doing.
+      // The next card takes its place at once, empty, and fills when it lands.
       setTable((last) => ({
         ...last,
         played: last.played + 1,
+        state: "waiting",
         card: null,
         answered: last.answered + 1,
         expected: Math.max(last.expected, last.answered + 1),
@@ -327,11 +369,9 @@ export function Measure({
       // to say.
       if (hearing.current && yields(hearing.current) && speaking()) hush("measure");
 
-      cards.answer(card, reply, latencyMs).then(land, () => {
-        if (here.current) setTable((last) => ({ ...last, state: "unreachable" }));
-      });
+      send(cards, card, reply, latencyMs);
     },
-    [card, land],
+    [card, send],
   );
 
   const deck = useRef<DeckHandle>(null);
@@ -354,6 +394,12 @@ export function Measure({
   if (card && card.kind !== asks) setAsks(card.kind);
   const over = table.state === "over";
   const unreachable = table.state === "unreachable";
+  const pending: Pending | null =
+    table.state === "waiting" || table.state === "stuck"
+      ? table.state
+      : over && played > 0
+        ? "leaving"
+        : null;
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col items-center px-6">
@@ -377,11 +423,6 @@ export function Measure({
           title="Contame qué significa"
           sub="Hablando o escribiendo, con tus palabras"
         />
-        <Heading
-          shown={asks === "meaning"}
-          title="Elegí el significado"
-          sub="Tocá lo que significa la palabra"
-        />
       </div>
       <div className="relative mt-5 flex min-h-0 w-full flex-1 flex-col short:mt-3">
         <div
@@ -398,6 +439,8 @@ export function Measure({
             total={table.expected}
             done={over}
             nudge={nudge}
+            pending={pending}
+            onRetry={retry}
             dictation={dictation}
             onAnswer={answer}
             onTouch={touched}
@@ -434,17 +477,12 @@ export function Measure({
 
 /** The answer a key gives to the card on top, if it gives one. */
 function replyOf(key: string, card: MeasureCard): Reply | null {
-  if (card.kind === "word") {
-    if (key === "ArrowRight") return { kind: "word", answer: "yes" };
-    if (key === "ArrowLeft") return { kind: "word", answer: "no" };
-    if (key === "ArrowDown") return { kind: "word", answer: "unsure" };
-    return null;
-  }
-  // Said or typed into its own field, which has the keyboard.
-  if (card.kind === "explain") return null;
-  if (key === "ArrowDown") return { kind: "meaning", optionId: null };
-  const option = /^[1-9]$/.test(key) ? card.options[Number(key) - 1] : undefined;
-  return option ? { kind: "meaning", optionId: option.id } : null;
+  // A card to be said or typed has its own field, which has the keyboard.
+  if (card.kind !== "word") return null;
+  if (key === "ArrowRight") return { kind: "word", answer: "yes" };
+  if (key === "ArrowLeft") return { kind: "word", answer: "no" };
+  if (key === "ArrowDown") return { kind: "word", answer: "unsure" };
+  return null;
 }
 
 function Heading({ shown, title, sub }: { shown: boolean; title: string; sub: string }) {

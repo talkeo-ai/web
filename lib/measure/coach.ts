@@ -51,7 +51,12 @@ export type Run = {
   unknownRun: number;
   /** No card followed the answer. */
   over: boolean;
-XX
+  /** The card that followed asks to say a meaning. */
+  explainNext?: boolean;
+  /** It is the same word again, because the last answer showed nothing either way. */
+  askAgain?: boolean;
+  /** It offers typing, after answers that could not be read. */
+  offerTyping?: boolean;
 };
 
 /** What an answer calls for, if anything. The last one always calls for the end. */

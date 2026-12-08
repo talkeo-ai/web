@@ -13,13 +13,14 @@ import {
 } from "react";
 
 import type { Pos } from "@/lib/measure/deck";
-import type { MeaningCard, MeasureCard, Reply, WordCard } from "@/lib/measure/source";
+import type { MeasureCard, Reply, WordCard } from "@/lib/measure/source";
 import { CARD_COMMIT_PX, useCardDrag, type Side } from "@/lib/measure/use-card-drag";
 import type { Way } from "@/lib/sound/throw";
 import { cn } from "@/lib/utils";
 
 import { Explain } from "./explain";
 import { BLUE_SOFT, BLUE_TEXT, QUIET_TEXT, SURFACE, reducedMotion } from "./look";
+import { Bar, useSlow } from "./shimmer";
 
 /** Degrees per pixel of drag. The card hinges from below, so a little goes far. */
 const TILT = 1 / 22;
@@ -40,12 +41,10 @@ const PUSH = { least: 1.8, most: 4.5 } as const;
 const outEase = (push: number) => `cubic-bezier(0.22, ${(0.22 * push).toFixed(3)}, 0.36, 1)`;
 /**
  * A card that is put down instead of thrown: an answer that is neither side
- * (a doubt, a meaning picked). It sinks a little and thins where it stands,
+ * (a doubt, a meaning said). It sinks a little and thins where it stands,
  * quicker than a throw because it has nowhere to travel.
  */
 const DOWN = { px: 56, scale: 0.9, ms: 380, ease: "cubic-bezier(0.3, 0, 0.2, 1)" } as const;
-/** How long a picked meaning is seen as picked before its card leaves. */
-const PICKED_MS = 170;
 /** Short enough that a fast swiper is never reading a word still in focus. */
 const IN_MS = 360;
 /**
@@ -133,7 +132,6 @@ const POS: Record<Pos, string> = {
 const YES = "La conozco";
 const NO = "No la conozco";
 const UNSURE = "Dudo";
-const NONE = "No sé cuál es";
 const NOT_KNOWN = "No la sé";
 
 export type DeckCard = MeasureCard;
@@ -145,6 +143,11 @@ export type Nudge = { card: number; id: number; toward: Side; afterMs: number };
 type Shown = { id: number; kind: "sway" | "lean"; toward: Side; afterMs: number };
 /** A card that was answered and is still on its way out. */
 type Gone = { key: number; card: DeckCard };
+/**
+ * The card in place of the one that has not come: waiting for it, unable to
+ * get it, or leaving because the deck was over and none was coming.
+ */
+export type Pending = "waiting" | "stuck" | "leaving";
 type CardHandle = { leave: (way: Way, speed?: number) => void };
 
 /** Where an answer sends its card: a claim to its side, anything else down. */
@@ -158,16 +161,16 @@ const wayOf = (reply: Reply): Way =>
 /**
  * A deck of tall cards. A bare word is played by swiping: right for one that
  * is known, left for one that is not, or the round buttons under it, with a
- * smaller one between them for a doubt. A card of meanings is played by
- * touching the meaning; it does not swipe, and gives a little and comes back
- * if it is tried. One blank card waits underneath, the top one hinges from
+ * smaller one between them for a doubt. A card of meanings is said or
+ * typed into, or passed with a button; it does not swipe. One blank card waits underneath, the top one hinges from
  * below as it is dragged, and the next rises out of the blank and comes into
  * focus.
  *
  * The next card is not always here when the one before it leaves: it can be
- * on its way from the service. Until it lands the blank card is what is on
- * the table, which is what it was already there to be, and the answers stay
- * where they are without taking one.
+ * on its way from the service. It takes its place at once, as a card with
+ * nothing on it yet: blocked, and with a quiet motion only if the word is
+ * slow. The word fills the same card when it lands, so nothing is swapped.
+ * The answers stay where they are without taking one.
  *
  * The card that was answered goes on flying here while the next one is
  * already being played: the deck never waits for an exit to finish, so
@@ -186,7 +189,9 @@ export function Deck({
   total,
   done,
   nudge,
+  pending = null,
   dictation = null,
+  onRetry,
   onAnswer,
   onTouch,
   onListen,
@@ -205,6 +210,10 @@ export function Deck({
   /** The deck is played: no card is coming. */
   done: boolean;
   nudge: Nudge | null;
+  /** The card is being waited for, and for how it stands. */
+  pending?: Pending | null;
+  /** The word could not be had and the person asked to try again. */
+  onRetry?: () => void;
   /** The answer, the way its card left, and how fast (px/ms) when a hand threw it. */
   onAnswer: (reply: Reply, way: Way, speed?: number) => void;
   /** The card was taken hold of, whether or not it ends up answered. */
@@ -218,8 +227,12 @@ export function Deck({
   // The card is thrown here and now, before anything is drawn again: the
   // throw starts on the frame the hand lets go, whatever the rest of the
   // screen takes to catch up.
+  // One answer to a card, however many hands reach it in the same moment: the
+  // state that takes the card away has not been drawn yet.
+  const answeredIndex = useRef(-1);
   const answer = (reply: Reply, speed?: number) => {
-    if (!card || reply.kind !== card.kind) return;
+    if (!card || reply.kind !== card.kind || answeredIndex.current === index) return;
+    answeredIndex.current = index;
     const way = wayOf(reply);
     live.current?.leave(way, speed);
     setGone((all) => [...all, { key: index, card }]);
@@ -245,9 +258,10 @@ export function Deck({
   const [press, setPress] = useState<Side | null>(null);
   const hold = useCallback((side: Side | null) => setPress(side), []);
 
-  const cards = [
+  const onTable = card !== null || pending !== null;
+  const cards: { key: number; card: DeckCard | null }[] = [
     ...gone.filter((other) => other.key !== index),
-    ...(card ? [{ key: index, card }] : []),
+    ...(onTable ? [{ key: index, card }] : []),
   ];
 
   // Written straight to the row and not through state: it changes on every
@@ -295,9 +309,10 @@ export function Deck({
                 id={each.key}
                 card={each.card}
                 live={top}
-                shown={top && each.card.kind === "word" ? shown : null}
+                pending={top ? pending : null}
+                onRetry={onRetry}
+                shown={top && each.card?.kind === "word" ? shown : null}
                 onThrow={claim}
-                onPick={(optionId) => answer({ kind: "meaning", optionId })}
                 onExplain={(text, via) => answer({ kind: "explain", text, via })}
                 dictation={dictation}
                 onListen={onListen}
@@ -342,7 +357,7 @@ export function Deck({
         </div>
         <div
           inert={answers === "word"}
-          data-slot="answers-meaning"
+          data-slot="answers-explain"
           className={cn(
             "col-start-1 row-start-1 flex items-center self-center transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.2,0.8,0,1)]",
             answers === "word" && "scale-[0.96] opacity-0",
@@ -350,13 +365,7 @@ export function Deck({
         >
           <button
             type="button"
-            onClick={() =>
-              answer(
-                card?.kind === "explain"
-                  ? { kind: "explain", text: null, via: "typed" }
-                  : { kind: "meaning", optionId: null },
-              )
-            }
+            onClick={() => answer({ kind: "explain", text: null, via: "typed" })}
             className={cn(
               "text-text-secondary cursor-pointer rounded-full px-5 py-3 text-[14px] leading-5 font-medium outline-none",
               "bg-black/[0.05] transition-[background-color,scale] duration-200 hover:bg-black/[0.08] active:scale-[0.97]",
@@ -364,28 +373,7 @@ export function Deck({
               "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
             )}
           >
-            {/* Both are always here and trade places: the row is the same
-                size whichever card is on top. */}
-            <span className="grid justify-items-center">
-              <span
-                aria-hidden={answers === "explain"}
-                className={cn(
-                  "col-start-1 row-start-1 transition-opacity duration-200",
-                  answers === "explain" && "opacity-0",
-                )}
-              >
-                {NONE}
-              </span>
-              <span
-                aria-hidden={answers !== "explain"}
-                className={cn(
-                  "col-start-1 row-start-1 transition-opacity duration-200",
-                  answers !== "explain" && "opacity-0",
-                )}
-              >
-                {NOT_KNOWN}
-              </span>
-            </span>
+            {NOT_KNOWN}
           </button>
         </div>
       </div>
@@ -400,8 +388,9 @@ function Card({
   live,
   shown,
   onThrow,
-  onPick,
   onExplain,
+  pending,
+  onRetry,
   dictation,
   onListen,
   onGone,
@@ -415,15 +404,17 @@ function Card({
   dictation: string | null;
   onListen?: () => void;
   id: number;
-  card: DeckCard;
+  /** What is on it, or null while the word is on its way. */
+  card: DeckCard | null;
+  /** How the wait stands, on the card that is waiting. */
+  pending: Pending | null;
+  onRetry?: () => void;
   /** The one being played. Off, it was answered and is on its way out. */
   live: boolean;
   /** The card moved without a hand: swayed to show it swipes, or leant to a side. */
   shown: Shown | null;
   /** Let go far or fast enough to answer, and how fast it was going (px/ms). */
   onThrow: (side: Side, speed: number) => void;
-  /** A meaning was touched. */
-  onPick: (optionId: string) => void;
   /** Its way out is over. */
   onGone: (id: number) => void;
   ref?: Ref<CardHandle>;
@@ -466,9 +457,9 @@ function Card({
   );
 
   const stopShown = useRef<() => void>(() => {});
-  // A card of meanings has no sides to answer with. It still gives a little
-  // under a hand and comes back: one that refused to move would read as stuck.
-  const swipes = card.kind === "word";
+  // A card of meanings has no sides to answer with, and one that is still
+  // being waited for takes no answer at all.
+  const swipes = card?.kind === "word";
   const { held, holding, handleProps } = useCardDrag({
     allow: { left: swipes, right: swipes },
     origin: () => at.current,
@@ -603,11 +594,16 @@ function Card({
       {...handleProps}
       ref={element}
       onPointerDown={onPointerDown}
-      data-slot={live ? "card-live" : "card-gone"}
+      data-slot={card === null ? "card-pending" : live ? "card-live" : "card-gone"}
       aria-hidden={!live}
+      aria-busy={card === null}
       className={cn(
         "absolute inset-0 touch-pan-y select-none will-change-[transform,opacity]",
         live ? "z-10" : "pointer-events-none z-20",
+        // Opacity and scale on this layer, which no animation of the card's
+        // own is running on once it is waiting.
+        "transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+        pending === "leaving" && "pointer-events-none scale-[0.96] opacity-0",
         swipes ? (held ? "cursor-grabbing" : "cursor-grab") : "cursor-default",
       )}
       style={{ transformOrigin: HINGE }}
@@ -628,10 +624,10 @@ function Card({
           } as CSSProperties
         }
       >
-        {card.kind === "word" ? (
+        {card === null ? (
+          <Waiting stuck={pending === "stuck"} onRetry={onRetry} />
+        ) : card.kind === "word" ? (
           <Face card={card} />
-        ) : card.kind === "meaning" ? (
-          <Meanings card={card} live={live} onPick={onPick} />
         ) : (
           <Explain
             card={card}
@@ -741,84 +737,54 @@ function Face({ card }: { card: WordCard }) {
 }
 
 /**
- * The face of a card that asks for the meaning: the word, and under it the
- * meanings to choose between, each one a row to touch. The one touched fills
- * with the blue a picked option has everywhere on this screen and the card
- * is put down. Nothing says whether it was the right one.
+ * The card whose word has not come: the shape of one with nothing on it,
+ * blocked. If the word is quick it never shows more than that. Past a moment
+ * the places the word will take fade in and a slow light crosses them, and
+ * after a long wait it says so and offers to try again, in the same card.
+ * The word fills this same card when it lands, so nothing here is swapped
+ * for it: its own face comes into focus over what was left.
  */
-function Meanings({
-  card,
-  live,
-  onPick,
-}: {
-  card: MeaningCard;
-  live: boolean;
-  onPick: (optionId: string) => void;
-}) {
-  const [picked, setPicked] = useState<string | null>(null);
-  const pick = (optionId: string) => {
-    if (picked !== null || !live) return;
-    setPicked(optionId);
-    // Seen as picked for a moment, so the touch is answered before the card
-    // goes: a card that left on contact would look like it was dismissed.
-    setTimeout(() => onPick(optionId), reducedMotion() ? 0 : PICKED_MS);
-  };
+function Waiting({ stuck, onRetry }: { stuck: boolean; onRetry?: () => void }) {
+  const bars = useSlow() && !stuck;
 
   return (
     <div className={cn(SURFACE, "@container relative flex h-full flex-col overflow-hidden")}>
-      <div
-        className="relative flex min-h-0 flex-1 flex-col p-[18px] @[260px]:p-[22px]"
-        style={{ animation: `card-focus ${IN_MS}ms var(--ease-entrance) 40ms backwards` }}
-      >
-        <p className="text-text-secondary text-[13px] leading-4 font-medium">¿Qué significa?</p>
-        <p
-          lang="en"
-          className="font-heading text-foreground mt-2 leading-[1.05] font-medium tracking-[-0.03em]"
-          style={{ fontSize: `min(34px, calc((100cqw - 44px) / ${card.word.length * 0.54}))` }}
-        >
-          {card.word}
+      <div className="relative flex flex-1 flex-col p-[22px]">
+        <p className="sr-only" role="status">
+          {stuck ? "No pudimos traer la próxima palabra" : "Trayendo la próxima palabra"}
         </p>
-
-        <div role="group" aria-label="Significados" className="mt-auto flex flex-col gap-[6px] pt-3">
-          {card.options.map((option, order) => {
-            const chosen = picked === option.id;
-            return (
-              <button
-                key={option.id}
-                type="button"
-                data-slot="meaning-option"
-                aria-pressed={chosen}
-                onClick={() => pick(option.id)}
-                className={cn(
-                  "flex w-full cursor-pointer items-center gap-2.5 rounded-[12px] border px-3 py-[9px] text-left outline-none",
-                  "transition-[background-color,border-color,scale,opacity] duration-150 active:scale-[0.985]",
-                  "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
-                  chosen
-                    ? cn(BLUE_SOFT, "border-[#22a6d6]/60")
-                    : "border-border hover:bg-black/[0.03] dark:hover:bg-white/[0.05]",
-                  picked !== null && !chosen && "opacity-45",
-                )}
-              >
-                <span
-                  aria-hidden
-                  className={cn(
-                    "flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums",
-                    chosen ? "bg-[#22a6d6] text-white" : cn(QUIET_TEXT, "bg-black/[0.05] dark:bg-white/[0.08]"),
-                  )}
-                >
-                  {order + 1}
-                </span>
-                <span
-                  className={cn(
-                    "line-clamp-2 text-[14px] leading-[1.25] font-medium",
-                    chosen ? BLUE_TEXT : "text-foreground",
-                  )}
-                >
-                  {option.text}
-                </span>
-              </button>
-            );
-          })}
+        <div
+          aria-hidden
+          data-slot="card-waiting"
+          className={cn(
+            "flex flex-1 flex-col transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+            !bars && "scale-[0.98] opacity-0",
+          )}
+        >
+          <Bar className="h-[22px] w-[34%] rounded-[6px]" />
+          <div className="mt-[18%]">
+            <Bar className="h-[44px] w-[72%] rounded-[12px]" />
+            <Bar className="mt-6 h-[16px] w-[52%] rounded-[8px]" />
+          </div>
+        </div>
+        <div
+          inert={!stuck}
+          role={stuck ? "alert" : undefined}
+          className={cn(
+            "absolute inset-0 flex flex-col items-center justify-center gap-4 p-[22px] text-center transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+            !stuck && "pointer-events-none scale-[0.98] opacity-0",
+          )}
+        >
+          <p className="text-text-secondary text-[15px] leading-[1.4]">
+            No pudimos traer la próxima palabra.
+          </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="bg-foreground text-background cursor-pointer rounded-full px-5 py-2.5 text-[14px] font-medium outline-none transition-[scale,opacity] duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]"
+          >
+            Reintentar
+          </button>
         </div>
       </div>
     </div>

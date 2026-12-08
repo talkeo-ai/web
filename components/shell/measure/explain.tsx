@@ -18,6 +18,8 @@ import { BLUE_TEXT, FACE_IN_MS, QUIET_TEXT, SURFACE } from "./look";
 const LONGEST = 600;
 
 const HINT = "En español está bien.";
+const HINT_TYPING = "Escribilo con tus palabras. En español está bien.";
+const ASK_AGAIN = "Decilo de otra forma.";
 const COULD_NOT: Record<DictationFailure, string> = {
   refused: "No tengo permiso para el micrófono. Podés escribirlo.",
   "no microphone": "No encontré un micrófono. Podés escribirlo.",
@@ -77,6 +79,9 @@ export function Explain({
       const said = what.trim().slice(0, LONGEST);
       if (!said || sent) return;
       setSent(true);
+      // The keyboard goes down with the answer, so it is already gone when
+      // the next card takes this one's place and nothing below it moves.
+      field.current?.blur();
       onSend(said, spoken.current ? "spoken" : "typed");
     },
     [onSend, sent],
@@ -100,12 +105,14 @@ export function Explain({
 
   // With a keyboard at hand the field is ready to type in as the card
   // settles. Not on a touch screen, where focusing it would raise the
-  // keyboard over a card the person may want to speak to.
+  // keyboard over a card the person may want to speak to, unless the service
+  // offered typing because speaking was not being read.
+  const typingFirst = card.offerTyping === true;
   useEffect(() => {
-    if (!live || !window.matchMedia("(pointer: fine)").matches) return;
+    if (!live || !(typingFirst || window.matchMedia("(pointer: fine)").matches)) return;
     const focus = setTimeout(() => field.current?.focus({ preventScroll: true }), FACE_IN_MS);
     return () => clearTimeout(focus);
-  }, [live]);
+  }, [live, typingFirst]);
 
   // How loud the microphone is, drawn straight onto the ring around its
   // button: it changes on every frame and nothing else needs to be drawn
@@ -196,7 +203,29 @@ export function Explain({
         className="relative flex min-h-0 flex-1 flex-col p-[18px] @[260px]:p-[22px]"
         style={{ animation: `card-focus ${FACE_IN_MS}ms var(--ease-entrance) 40ms backwards` }}
       >
-        <p className="text-text-secondary text-[13px] leading-4 font-medium">¿Qué significa?</p>
+        {/* The same word again says so in the place of the question: both are
+            always here and cross-fade, so neither pops. */}
+        <div className="grid text-[13px] leading-4 font-medium">
+          <p
+            aria-hidden={card.askAgain === true}
+            className={cn(
+              "text-text-secondary col-start-1 row-start-1 transition-[opacity,scale] duration-200",
+              card.askAgain && "scale-[0.98] opacity-0",
+            )}
+          >
+            ¿Qué significa?
+          </p>
+          <p
+            aria-hidden={card.askAgain !== true}
+            className={cn(
+              BLUE_TEXT,
+              "col-start-1 row-start-1 transition-[opacity,scale] duration-200",
+              !card.askAgain && "scale-[0.98] opacity-0",
+            )}
+          >
+            {ASK_AGAIN}
+          </p>
+        </div>
         <p
           lang="en"
           className="font-heading text-foreground mt-2 leading-[1.05] font-medium tracking-[-0.03em]"
@@ -321,7 +350,7 @@ export function Explain({
                 failure !== null && "scale-[0.98] opacity-0",
               )}
             >
-              {HINT}
+              {typingFirst ? HINT_TYPING : HINT}
             </p>
             <p
               role="status"
