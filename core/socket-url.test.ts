@@ -19,6 +19,9 @@ describe("coreSocketUrl", () => {
     expect(coreSocketUrl({ CORE_URL: "http://localhost:59410" })).toBe(
       "ws://localhost:59410",
     );
+    expect(coreSocketUrl({ CORE_URL: "HTTPS://core.example" })).toBe(
+      "wss://core.example",
+    );
   });
 
   it("gives none when there is no service", () => {

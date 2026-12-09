@@ -10,5 +10,8 @@ export function coreSocketUrl(
 ): string | undefined {
   if (env.NEXT_PUBLIC_CORE_WS_URL) return env.NEXT_PUBLIC_CORE_WS_URL;
   if (!env.CORE_URL) return undefined;
-  return env.CORE_URL.replace(/^http/, "ws").replace(/\/+$/, "");
+  return env.CORE_URL.replace(
+    /^http(s?):/i,
+    (_, tls: string) => `ws${tls.toLowerCase()}:`,
+  ).replace(/\/+$/, "");
 }
