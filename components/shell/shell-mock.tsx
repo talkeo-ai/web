@@ -28,7 +28,10 @@ import { cardsNearEnd, questionsNearEnd } from "@/lib/onboarding/dev-jump";
 import type { Progress as Asked } from "@/lib/onboarding/progress";
 import { setSoundsMuted, soundsMuted, subscribeSoundsMuted } from "@/lib/sound";
 
-import { keptRun, type KeptRun } from "@/app/[locale]/(app)/onboarding/measure-actions";
+import {
+  keptRun,
+  type KeptRun,
+} from "@/app/[locale]/(app)/onboarding/measure-actions";
 import { OverwriteDialog, ProfilesButton } from "./dev-profiles";
 import { Measure, type MeasureFrom } from "./measure/measure";
 import { Questions } from "./questions";
@@ -103,7 +106,10 @@ export function ShellMock() {
   // What the questions got, held for the run the cards open: the service has
   // it once the run exists.
   const [questions, setQuestions] = useState<Answers>();
-  const measureFrom = useMemo(() => ({ ...cardsFrom, questions }), [cardsFrom, questions]);
+  const measureFrom = useMemo(
+    () => ({ ...cardsFrom, questions }),
+    [cardsFrom, questions],
+  );
   // Where the questions open, and whether that is already what the run holds.
   // Left undefined, they open on what the device remembers.
   const [questionsFrom, setQuestionsFrom] = useState<Asked | null>();
@@ -133,11 +139,7 @@ export function ShellMock() {
         setCardsFrom({});
         setStage("measure");
       } else {
-        const reached = QUESTIONS.findIndex((question) => !answered(question, kept.answers));
-        setQuestionsFrom({
-          step: reached === -1 ? QUESTIONS.length - 1 : reached,
-          answers: kept.answers,
-        });
+        setQuestionsFrom(resumeAt(kept.answers));
         setQuestionsKept(true);
         setStage("questions");
       }
@@ -155,24 +157,41 @@ export function ShellMock() {
 
   // A development jump that would write over what the run in use holds asks
   // first, saying what goes.
-  const [overwrite, setOverwrite] = useState<{ ask: string; go: () => void } | null>(null);
-  const askJump = async (next: Stage, where: Where = "start") => {
-    const writes =
-      (next === "questions" && (where === "start" || where === "end")) ||
-      (next === "measure" && where === "start");
-    const kept = writes ? await keptRun().catch(() => null) : null;
-    const ask = kept ? overwriteAsk(next, where, kept) : null;
-    if (!ask) return jumpTo(next, where);
-    setOverwrite({ ask, go: () => jumpTo(next, where) });
+  const [overwrite, setOverwrite] = useState<{
+    ask: string;
+    go: () => void;
+  } | null>(null);
+  const askJump = async (next: Stage, where: Where = "run") => {
+    const reads =
+      next === "questions" ||
+      (next === "measure" && where !== "end" && where !== "unkept");
+    const kept = reads ? await keptRun().catch(() => null) : null;
+    const ask =
+      kept && where !== "run" ? overwriteAsk(next, where, kept) : null;
+    if (!ask) return jumpTo(next, where, kept);
+    setOverwrite({ ask, go: () => jumpTo(next, where, kept) });
   };
 
-  const jumpTo = (next: Stage, where: Where = "start") => {
+  const jumpTo = (
+    next: Stage,
+    where: Where = "run",
+    kept: KeptRun | null = null,
+  ) => {
     const nearEnd = where === "end";
     hush();
-    // A jump to the questions opens on nothing, or on stand-ins near the
-    // end, which go to the run as soon as they are drawn.
-    setQuestionsFrom(next === "questions" && nearEnd ? questionsNearEnd() : null);
-    setQuestionsKept(!(next === "questions" && nearEnd));
+    // Going on opens the questions where the run left them; starting over
+    // opens them on nothing; the end opens on stand-ins, which go to the run
+    // as soon as they are drawn.
+    if (next === "questions" && where === "run") {
+      setQuestionsFrom(kept ? resumeAt(kept.answers) : undefined);
+      setQuestionsKept(kept !== null);
+    } else {
+      setQuestionsFrom(
+        next === "questions" && nearEnd ? questionsNearEnd() : null,
+      );
+      setQuestionsKept(!(next === "questions" && nearEnd));
+    }
+    if (kept) setQuestions(kept.answers);
     // A jump to the cards starts them over: a new run where there is a
     // service, or the page's own list, which keeps nothing.
     setCardsFrom(
@@ -248,7 +267,9 @@ export function ShellMock() {
             {/* It never opens on zero: the first question already counts as
                 being on the way, and every answer moves it. */}
             <Progress
-              done={asking ? (step === 0 ? 1 : 2) : measuring || resulting ? 3 : 4}
+              done={
+                asking ? (step === 0 ? 1 : 2) : measuring || resulting ? 3 : 4
+              }
               part={
                 asking
                   ? step === 0
@@ -295,7 +316,10 @@ export function ShellMock() {
             </div>
             {DEVELOPMENT ? (
               <div className="absolute bottom-3 left-3 z-30 flex items-end gap-1.5">
-                <StageJump stage={stage} onJump={(next, where) => void askJump(next, where)} />
+                <StageJump
+                  stage={stage}
+                  onJump={(next, where) => void askJump(next, where)}
+                />
                 <ProfilesButton onChanged={resume} />
               </div>
             ) : null}
@@ -312,159 +336,170 @@ export function ShellMock() {
               mode !== "voice" && "pointer-events-none scale-[0.98] opacity-0",
             )}
           >
-          {/* Lower on a tall window and higher on a short one, so the longest
+            {/* Lower on a tall window and higher on a short one, so the longest
               question still fits under it without the panel scrolling. */}
-          {/* The cards need more of the height than a question does, so the orb
+            {/* The cards need more of the height than a question does, so the orb
               and what is under it rise for them, and come back down after. */}
-          <div
-            className={cn(
-              "relative shrink-0 transition-[margin-top] duration-500",
-              EASE,
-              // On a phone the progress pill reaches under the orb's place,
-              // so the orb never rises past the pill's foot there.
-              measuring || resulting
-                ? "mt-[clamp(20px,6.5dvh,72px)] max-sm:mt-[clamp(66px,9dvh,84px)]"
-                : "mt-[clamp(40px,14dvh,128px)] max-sm:mt-[clamp(66px,calc(22dvh_-_76px),128px)]",
-            )}
-          >
-            <ViewTransition name="talkeo-orb" share="shell-orb" default="none">
-              <div className="bg-surface-secondary border-border shadow-raised relative size-14 overflow-hidden rounded-full border">
-                <div className="relative h-full w-full">
-                  <OrbWidget />
-                </div>
-              </div>
-            </ViewTransition>
-          </div>
-
-          {/* What is under the orb: the questions first, then the call. Two
-              layers of the same space, both mounted, so one gives way to the
-              other without the orb noticing. */}
-          <div className="relative min-h-0 w-full flex-1">
-          <div
-            inert={!asking}
-            className={cn(
-              "absolute inset-0 flex animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_220ms_backwards] flex-col items-center transition-[opacity,scale] duration-300",
-              EASE,
-              !asking && "pointer-events-none scale-[0.98] opacity-0",
-            )}
-          >
-            {ready ? (
-            <Questions
-              key={visit}
-              from={questionsFrom}
-              kept={questionsKept}
-              active={asking && mode === "voice"}
-              onStep={setStep}
-              onDone={(answers) => {
-                setQuestions(answers);
-                setStage("measure");
-              }}
-            />
-            ) : null}
-          </div>
-
-          {/* The cards exist from the moment the questions hand over, so the
-              first word is timed from when it is seen, and they stay through
-              their own way out. */}
-          <div
-            inert={!measuring}
-            className={cn(
-              "absolute inset-0 flex flex-col items-center transition-[opacity,scale] duration-300",
-              EASE,
-              measuring ? "delay-150" : "pointer-events-none scale-[0.98] opacity-0",
-            )}
-          >
-            {asking || !ready ? null : (
-              <Measure
-                key={visit}
-                from={measureFrom}
-                active={measuring && mode === "voice"}
-                onProgress={onCards}
-                onDone={() => setStage("result")}
-              />
-            )}
-          </div>
-
-          {/* What the cards found. It exists from the moment they end and
-              stays through its own way out. */}
-          <div
-            inert={!resulting}
-            className={cn(
-              "absolute inset-0 flex flex-col items-center transition-[opacity,scale] duration-300",
-              EASE,
-              resulting ? "delay-150" : "pointer-events-none scale-[0.98] opacity-0",
-            )}
-          >
-            {resulting || stage === "call" ? (
-              <Result
-                key={visit}
-                active={resulting && mode === "voice"}
-                onDone={() => {
-                  setStage("call");
-                  setInCall(true);
-                  setCall((value) => value + 1);
-                }}
-              />
-            ) : null}
-          </div>
-
-          <div
-            inert={before}
-            className={cn(
-              "absolute inset-0 flex flex-col items-center transition-[opacity,scale] delay-150 duration-400",
-              EASE,
-              before && "pointer-events-none scale-[0.98] opacity-0 delay-0",
-            )}
-          >
-          <div>
-            <Status key={call} />
-          </div>
-
-          {/* The call's two controls, at the foot of the panel. Round, 48px,
-              with the same soft drop the reference uses. */}
-          <div className="mt-auto flex items-center gap-11 pb-6">
-            <button
-              type="button"
-              aria-label={muted ? "Activar micrófono" : "Silenciar micrófono"}
-              aria-pressed={muted}
-              onClick={() => setMuted((value) => !value)}
+            <div
               className={cn(
-                "flex size-12 cursor-pointer items-center justify-center rounded-full shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)] transition-[background-color,color,scale] duration-200 active:scale-95",
-                muted
-                  ? "bg-[#ff8a3e] text-white"
-                  : "bg-[#e3e3e3] text-[#5c5c5c] hover:bg-[#d8d8d8] dark:bg-white/10 dark:text-[#dcdcdc] dark:hover:bg-white/15",
+                "relative shrink-0 transition-[margin-top] duration-500",
+                EASE,
+                // On a phone the progress pill reaches under the orb's place,
+                // so the orb never rises past the pill's foot there.
+                measuring || resulting
+                  ? "mt-[clamp(20px,6.5dvh,72px)] max-sm:mt-[clamp(66px,9dvh,84px)]"
+                  : "mt-[clamp(40px,14dvh,128px)] max-sm:mt-[clamp(66px,calc(22dvh_-_76px),128px)]",
               )}
             >
-              {/* Both glyphs stay mounted and cross-fade, so the change is
+              <ViewTransition
+                name="talkeo-orb"
+                share="shell-orb"
+                default="none"
+              >
+                <div className="bg-surface-secondary border-border shadow-raised relative size-14 overflow-hidden rounded-full border">
+                  <div className="relative h-full w-full">
+                    <OrbWidget />
+                  </div>
+                </div>
+              </ViewTransition>
+            </div>
+
+            {/* What is under the orb: the questions first, then the call. Two
+              layers of the same space, both mounted, so one gives way to the
+              other without the orb noticing. */}
+            <div className="relative min-h-0 w-full flex-1">
+              <div
+                inert={!asking}
+                className={cn(
+                  "absolute inset-0 flex animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_220ms_backwards] flex-col items-center transition-[opacity,scale] duration-300",
+                  EASE,
+                  !asking && "pointer-events-none scale-[0.98] opacity-0",
+                )}
+              >
+                {ready ? (
+                  <Questions
+                    key={visit}
+                    from={questionsFrom}
+                    kept={questionsKept}
+                    active={asking && mode === "voice"}
+                    onStep={setStep}
+                    onDone={(answers) => {
+                      setQuestions(answers);
+                      setStage("measure");
+                    }}
+                  />
+                ) : null}
+              </div>
+
+              {/* The cards exist from the moment the questions hand over, so the
+              first word is timed from when it is seen, and they stay through
+              their own way out. */}
+              <div
+                inert={!measuring}
+                className={cn(
+                  "absolute inset-0 flex flex-col items-center transition-[opacity,scale] duration-300",
+                  EASE,
+                  measuring
+                    ? "delay-150"
+                    : "pointer-events-none scale-[0.98] opacity-0",
+                )}
+              >
+                {asking || !ready ? null : (
+                  <Measure
+                    key={visit}
+                    from={measureFrom}
+                    active={measuring && mode === "voice"}
+                    onProgress={onCards}
+                    onDone={() => setStage("result")}
+                  />
+                )}
+              </div>
+
+              {/* What the cards found. It exists from the moment they end and
+              stays through its own way out. */}
+              <div
+                inert={!resulting}
+                className={cn(
+                  "absolute inset-0 flex flex-col items-center transition-[opacity,scale] duration-300",
+                  EASE,
+                  resulting
+                    ? "delay-150"
+                    : "pointer-events-none scale-[0.98] opacity-0",
+                )}
+              >
+                {resulting || stage === "call" ? (
+                  <Result
+                    key={visit}
+                    active={resulting && mode === "voice"}
+                    onDone={() => {
+                      setStage("call");
+                      setInCall(true);
+                      setCall((value) => value + 1);
+                    }}
+                  />
+                ) : null}
+              </div>
+
+              <div
+                inert={before}
+                className={cn(
+                  "absolute inset-0 flex flex-col items-center transition-[opacity,scale] delay-150 duration-400",
+                  EASE,
+                  before &&
+                    "pointer-events-none scale-[0.98] opacity-0 delay-0",
+                )}
+              >
+                <div>
+                  <Status key={call} />
+                </div>
+
+                {/* The call's two controls, at the foot of the panel. Round, 48px,
+              with the same soft drop the reference uses. */}
+                <div className="mt-auto flex items-center gap-11 pb-6">
+                  <button
+                    type="button"
+                    aria-label={
+                      muted ? "Activar micrófono" : "Silenciar micrófono"
+                    }
+                    aria-pressed={muted}
+                    onClick={() => setMuted((value) => !value)}
+                    className={cn(
+                      "flex size-12 cursor-pointer items-center justify-center rounded-full shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)] transition-[background-color,color,scale] duration-200 active:scale-95",
+                      muted
+                        ? "bg-[#ff8a3e] text-white"
+                        : "bg-[#e3e3e3] text-[#5c5c5c] hover:bg-[#d8d8d8] dark:bg-white/10 dark:text-[#dcdcdc] dark:hover:bg-white/15",
+                    )}
+                  >
+                    {/* Both glyphs stay mounted and cross-fade, so the change is
                   never a swap. */}
-              <span className="relative size-5">
-                <MicIcon
-                  size={20}
-                  className={cn(
-                    "absolute inset-0 transition-opacity duration-200",
-                    muted && "opacity-0",
-                  )}
-                />
-                <MicrophoneOffIcon
-                  size={20}
-                  className={cn(
-                    "absolute inset-0 transition-opacity duration-200",
-                    !muted && "opacity-0",
-                  )}
-                />
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-label="Cortar"
-              onClick={hangUp}
-              className="flex size-12 cursor-pointer items-center justify-center rounded-full bg-[#e0241b] text-white shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)] transition-[background-color,scale] duration-200 hover:bg-[#c81e16] active:scale-95"
-            >
-              <PhoneIcon size={20} className="rotate-[135deg]" />
-            </button>
-          </div>
-          </div>
-          </div>
+                    <span className="relative size-5">
+                      <MicIcon
+                        size={20}
+                        className={cn(
+                          "absolute inset-0 transition-opacity duration-200",
+                          muted && "opacity-0",
+                        )}
+                      />
+                      <MicrophoneOffIcon
+                        size={20}
+                        className={cn(
+                          "absolute inset-0 transition-opacity duration-200",
+                          !muted && "opacity-0",
+                        )}
+                      />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Cortar"
+                    onClick={hangUp}
+                    className="flex size-12 cursor-pointer items-center justify-center rounded-full bg-[#e0241b] text-white shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)] transition-[background-color,scale] duration-200 hover:bg-[#c81e16] active:scale-95"
+                  >
+                    <PhoneIcon size={20} className="rotate-[135deg]" />
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div
@@ -513,7 +548,9 @@ function readKept(): Promise<KeptRun | null> {
 
 /** What a jump would write over in the run in use, in words, or null when nothing. */
 function overwriteAsk(next: Stage, where: Where, kept: KeptRun): string | null {
-  const given = QUESTIONS.filter((question) => answered(question, kept.answers)).length;
+  const given = QUESTIONS.filter((question) =>
+    answered(question, kept.answers),
+  ).length;
   if (next === "questions") {
     if (given === 0) return null;
     return where === "end"
@@ -533,21 +570,34 @@ type Stage = "questions" | "measure" | "result" | "call";
 const DEVELOPMENT = process.env.NODE_ENV === "development";
 
 /**
- * Where in a stage a jump lands: its start, its last step, its start with
- * nothing kept, or the cards going on with the run the browser is already in.
+ * Where in a stage a jump lands: where the run left it (what a press on the
+ * stage does), its start over, its last step, or the cards with nothing kept.
  */
-type Where = "start" | "end" | "unkept" | "run";
+type Where = "run" | "start" | "end" | "unkept";
+
+/** The questions opened on what the run holds, at the first one still unanswered. */
+function resumeAt(answers: Answers): Asked {
+  const reached = QUESTIONS.findIndex(
+    (question) => !answered(question, answers),
+  );
+  return { step: reached === -1 ? QUESTIONS.length - 1 : reached, answers };
+}
 
 /**
  * In order, and the places worth landing on where a stage has more than its
  * start. A stage added to the onboarding gets a line here.
  */
-const STAGES: readonly (readonly [Stage, string, (readonly [string, Where])[]?])[] = [
+const STAGES: readonly (readonly [
+  Stage,
+  string,
+  (readonly [string, Where])[]?,
+])[] = [
   [
     "questions",
     "Preguntas",
     [
-      ["Inicio", "start"],
+      ["Continuar", "run"],
+      ["Desde cero", "start"],
       ["Última pregunta", "end"],
     ],
   ],
@@ -555,7 +605,8 @@ const STAGES: readonly (readonly [Stage, string, (readonly [string, Where])[]?])
     "measure",
     "Tarjetas",
     [
-      ["Inicio", "start"],
+      ["Continuar", "run"],
+      ["Desde cero", "start"],
       ["Sin guardar", "unkept"],
       ["Última tarjeta", "end"],
     ],
@@ -594,7 +645,9 @@ function StageJump({
             onClick={() => onJump(id)}
             className={cn(
               "cursor-pointer rounded-full px-2 py-1 font-medium transition-colors duration-150",
-              stage === id ? "bg-black/80 text-white" : "text-black/60 hover:bg-black/[0.06]",
+              stage === id
+                ? "bg-black/80 text-white"
+                : "text-black/60 hover:bg-black/[0.06]",
             )}
           >
             {index + 1}
@@ -815,8 +868,8 @@ function ChatMock({
               <span className="text-text-secondary">3:27</span>
             </p>
             <p className="text-foreground text-[14px] leading-[1.55] select-text">
-              Hablamos de tu trabajo y de las reuniones en inglés que tenés
-              cada semana. Tu primera clase va a empezar por ahí.
+              Hablamos de tu trabajo y de las reuniones en inglés que tenés cada
+              semana. Tu primera clase va a empezar por ahí.
             </p>
           </div>
         </div>
@@ -847,128 +900,130 @@ function ChatMock({
           talkeoMeter={micAsVoice}
           talkeoColor={dark ? undefined : GLOW_ON_WHITE}
         />
-      <div className="border-border bg-background focus-within:border-border-strong relative z-10 flex flex-col gap-2 rounded-2xl border p-2 pt-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
-        <textarea
-          rows={2}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") return event.currentTarget.blur();
-            if (event.key !== "Enter" || event.shiftKey) return;
-            event.preventDefault();
-            send();
-          }}
-          placeholder="Escribile a Talkeo"
-          className="text-foreground placeholder:text-text-secondary field-sizing-content max-h-40 min-h-[42px] w-full resize-none bg-transparent px-2 text-[14px] leading-[1.5] outline-none select-text max-sm:text-[16px]"
-        />
-        {/* One row of 36px circles on an 8px inset: the logo, attach, and the
+        <div className="border-border bg-background focus-within:border-border-strong relative z-10 flex flex-col gap-2 rounded-2xl border p-2 pt-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
+          <textarea
+            rows={2}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") return event.currentTarget.blur();
+              if (event.key !== "Enter" || event.shiftKey) return;
+              event.preventDefault();
+              send();
+            }}
+            placeholder="Escribile a Talkeo"
+            className="text-foreground placeholder:text-text-secondary field-sizing-content max-h-40 min-h-[42px] w-full resize-none bg-transparent px-2 text-[14px] leading-[1.5] outline-none select-text max-sm:text-[16px]"
+          />
+          {/* One row of 36px circles on an 8px inset: the logo, attach, and the
             call's two controls at the size of everything else in the row. */}
-        <div className="flex items-center justify-between">
-          <span className="flex size-9 items-center justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="" className="size-7 rounded-full" />
-          </span>
-          <div className="text-text-secondary flex items-center gap-1">
-            <ComposerButton label="Adjuntar">
-              <PlusIcon />
-            </ComposerButton>
-            {/* The row's last two places hold the call's controls while there
+          <div className="flex items-center justify-between">
+            <span className="flex size-9 items-center justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo.png" alt="" className="size-7 rounded-full" />
+            </span>
+            <div className="text-text-secondary flex items-center gap-1">
+              <ComposerButton label="Adjuntar">
+                <PlusIcon />
+              </ComposerButton>
+              {/* The row's last two places hold the call's controls while there
                 is a call and the way to start one when there is not. Both
                 pairs are mounted in the same cell and cross-fade. */}
-            <div className="ml-1 grid">
-            <div
-              inert={!inCall}
-              className={cn(
-                "col-start-1 row-start-1 flex items-center gap-1 transition-[opacity,scale] duration-250",
-                !inCall && "scale-90 opacity-0",
-              )}
-            >
-            <button
-              type="button"
-              aria-label={muted ? "Activar micrófono" : "Silenciar micrófono"}
-              aria-pressed={muted}
-              onClick={onMute}
-              className={cn(
-                "flex size-9 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,scale] duration-200 active:scale-95",
-                muted
-                  ? "bg-[#ff8a3e] text-white"
-                  : "bg-black/[0.06] text-[#5c5c5c] hover:bg-black/10 dark:bg-white/10 dark:text-[#dcdcdc] dark:hover:bg-white/15",
-              )}
-            >
-              <span className="relative size-[18px]">
-                <MicIcon
+              <div className="ml-1 grid">
+                <div
+                  inert={!inCall}
                   className={cn(
-                    "absolute inset-0 transition-opacity duration-200",
-                    muted && "opacity-0",
+                    "col-start-1 row-start-1 flex items-center gap-1 transition-[opacity,scale] duration-250",
+                    !inCall && "scale-90 opacity-0",
                   )}
-                />
-                <MicrophoneOffIcon
+                >
+                  <button
+                    type="button"
+                    aria-label={
+                      muted ? "Activar micrófono" : "Silenciar micrófono"
+                    }
+                    aria-pressed={muted}
+                    onClick={onMute}
+                    className={cn(
+                      "flex size-9 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,scale] duration-200 active:scale-95",
+                      muted
+                        ? "bg-[#ff8a3e] text-white"
+                        : "bg-black/[0.06] text-[#5c5c5c] hover:bg-black/10 dark:bg-white/10 dark:text-[#dcdcdc] dark:hover:bg-white/15",
+                    )}
+                  >
+                    <span className="relative size-[18px]">
+                      <MicIcon
+                        className={cn(
+                          "absolute inset-0 transition-opacity duration-200",
+                          muted && "opacity-0",
+                        )}
+                      />
+                      <MicrophoneOffIcon
+                        className={cn(
+                          "absolute inset-0 transition-opacity duration-200",
+                          !muted && "opacity-0",
+                        )}
+                      />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Cortar"
+                    onClick={onHangUp}
+                    inert={action === "send"}
+                    className={cn(
+                      "flex size-9 cursor-pointer items-center justify-center rounded-full bg-[#e0241b] text-white transition-[background-color,scale,opacity] duration-200 hover:bg-[#c81e16] active:scale-95",
+                      action === "send" && "scale-75 opacity-0",
+                    )}
+                  >
+                    <PhoneIcon className="rotate-[135deg]" />
+                  </button>
+                </div>
+                <div
+                  inert={inCall}
                   className={cn(
-                    "absolute inset-0 transition-opacity duration-200",
-                    !muted && "opacity-0",
+                    "col-start-1 row-start-1 flex items-center gap-1 transition-[opacity,scale] duration-250",
+                    inCall && "scale-90 opacity-0",
                   )}
-                />
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-label="Cortar"
-              onClick={onHangUp}
-              inert={action === "send"}
-              className={cn(
-                "flex size-9 cursor-pointer items-center justify-center rounded-full bg-[#e0241b] text-white transition-[background-color,scale,opacity] duration-200 hover:bg-[#c81e16] active:scale-95",
-                action === "send" && "scale-75 opacity-0",
-              )}
-            >
-              <PhoneIcon className="rotate-[135deg]" />
-            </button>
-            </div>
-            <div
-              inert={inCall}
-              className={cn(
-                "col-start-1 row-start-1 flex items-center gap-1 transition-[opacity,scale] duration-250",
-                inCall && "scale-90 opacity-0",
-              )}
-            >
-              <ComposerButton label="Dictar">
-                <MicIcon />
-              </ComposerButton>
-              <button
-                type="button"
-                aria-label="Llamar"
-                title="Llamar"
-                onClick={onCall}
-                inert={action === "send"}
-                className={cn(
-                  "bg-foreground text-background flex size-9 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95",
-                  action === "send" && "scale-75 opacity-0",
-                )}
-              >
-                <VoiceMidIcon />
-              </button>
-            </div>
-            {/* The same rule the onboarding's field had (`composerAction`): the
+                >
+                  <ComposerButton label="Dictar">
+                    <MicIcon />
+                  </ComposerButton>
+                  <button
+                    type="button"
+                    aria-label="Llamar"
+                    title="Llamar"
+                    onClick={onCall}
+                    inert={action === "send"}
+                    className={cn(
+                      "bg-foreground text-background flex size-9 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95",
+                      action === "send" && "scale-75 opacity-0",
+                    )}
+                  >
+                    <VoiceMidIcon />
+                  </button>
+                </div>
+                {/* The same rule the onboarding's field had (`composerAction`): the
                 last place is one slot. With words in the field it is send,
                 whatever the call is doing; empty, it is hang up in a call and
                 call out of one. Send sits over that place and the other two
                 give way to it. */}
-            <button
-              type="button"
-              aria-label="Enviar"
-              title="Enviar"
-              onClick={send}
-              inert={action !== "send"}
-              className={cn(
-                "bg-foreground text-background col-start-1 row-start-1 flex size-9 cursor-pointer items-center justify-center justify-self-end rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95",
-                action !== "send" && "scale-75 opacity-0",
-              )}
-            >
-              <ArrowUpIcon />
-            </button>
+                <button
+                  type="button"
+                  aria-label="Enviar"
+                  title="Enviar"
+                  onClick={send}
+                  inert={action !== "send"}
+                  className={cn(
+                    "bg-foreground text-background col-start-1 row-start-1 flex size-9 cursor-pointer items-center justify-center justify-self-end rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95",
+                    action !== "send" && "scale-75 opacity-0",
+                  )}
+                >
+                  <ArrowUpIcon />
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
       </div>
     </div>
   );
@@ -1071,68 +1126,71 @@ function Progress({
           : "shadow-[0_0_0_0_rgb(0_0_0/0),0_0_0_0_rgb(0_0_0/0),0_0_0_0_rgb(0_0_0/0)]",
       )}
     >
-    <button
-      type="button"
-      aria-expanded={open}
-      aria-label={`Progreso: ${percent}%`}
-      onClick={() => setOpen((value) => !value)}
-      // As wide as the card, so the whole header answers once it is open; the
-      // words inside are what the closed width is measured from.
-      className="peer relative z-10 block h-[42px] w-full cursor-pointer text-left outline-none"
-    >
-      <span
-        ref={head}
-        className="flex h-full w-max items-center gap-2.5 pr-4 pl-3"
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={`Progreso: ${percent}%`}
+        onClick={() => setOpen((value) => !value)}
+        // As wide as the card, so the whole header answers once it is open; the
+        // words inside are what the closed width is measured from.
+        className="peer relative z-10 block h-[42px] w-full cursor-pointer text-left outline-none"
       >
-      <svg viewBox="0 0 20 20" className="size-5 -rotate-90" aria-hidden>
-        <defs>
-          <linearGradient id="shell-ring-ink" x1="0" y1="0" x2="1" y2="1">
-            {/* Deeper at both ends than the orb's own pair: at this size the
+        <span
+          ref={head}
+          className="flex h-full w-max items-center gap-2.5 pr-4 pl-3"
+        >
+          <svg viewBox="0 0 20 20" className="size-5 -rotate-90" aria-hidden>
+            <defs>
+              <linearGradient id="shell-ring-ink" x1="0" y1="0" x2="1" y2="1">
+                {/* Deeper at both ends than the orb's own pair: at this size the
                 light end washed out against the grey and the ring read as
                 see-through (Joaquin, 20/nov). */}
-            <stop offset="0" stopColor="#0f7fb8" />
-            <stop offset="1" stopColor="#22a6d6" />
-          </linearGradient>
-        </defs>
-        <circle
-          cx="10"
-          cy="10"
-          r={RING_R}
-          fill="none"
-          strokeWidth="3"
-          className="stroke-black/[0.14] dark:stroke-white/20"
-        />
-        <circle
-          cx="10"
-          cy="10"
-          r={RING_R}
-          fill="none"
-          strokeWidth="3"
-          strokeLinecap="round"
-          stroke="url(#shell-ring-ink)"
-          strokeDasharray={RING_LENGTH}
-          // Drawn in from empty when the shell arrives. After that the
-          // animation rests on its last frame, which reads `--ring-to`; the
-          // property is registered as a number (`globals.css`), so a new
-          // value is travelled to rather than jumped to.
-          style={
-            {
-              "--ring-from": RING_LENGTH,
-              "--ring-to": RING_LENGTH * (1 - percent / 100),
-            } as CSSProperties
-          }
-          className="animate-[shell-ring_900ms_cubic-bezier(0.2,0.8,0,1)_500ms_both] transition-[--ring-to] duration-500 ease-[cubic-bezier(0.2,0.8,0,1)]"
-        />
-      </svg>
-      <span className="text-foreground text-[13px] font-[500] tracking-[-0.005em]">
-        {STEPS[done - 1]![0]}
-      </span>
-      <span className="bg-text-secondary/40 size-[3px] rounded-full" aria-hidden />
-      <span className="text-text-secondary text-[13px] tabular-nums">
-        {percent}%
-      </span>
-      </span>
-    </button>
+                <stop offset="0" stopColor="#0f7fb8" />
+                <stop offset="1" stopColor="#22a6d6" />
+              </linearGradient>
+            </defs>
+            <circle
+              cx="10"
+              cy="10"
+              r={RING_R}
+              fill="none"
+              strokeWidth="3"
+              className="stroke-black/[0.14] dark:stroke-white/20"
+            />
+            <circle
+              cx="10"
+              cy="10"
+              r={RING_R}
+              fill="none"
+              strokeWidth="3"
+              strokeLinecap="round"
+              stroke="url(#shell-ring-ink)"
+              strokeDasharray={RING_LENGTH}
+              // Drawn in from empty when the shell arrives. After that the
+              // animation rests on its last frame, which reads `--ring-to`; the
+              // property is registered as a number (`globals.css`), so a new
+              // value is travelled to rather than jumped to.
+              style={
+                {
+                  "--ring-from": RING_LENGTH,
+                  "--ring-to": RING_LENGTH * (1 - percent / 100),
+                } as CSSProperties
+              }
+              className="animate-[shell-ring_900ms_cubic-bezier(0.2,0.8,0,1)_500ms_both] transition-[--ring-to] duration-500 ease-[cubic-bezier(0.2,0.8,0,1)]"
+            />
+          </svg>
+          <span className="text-foreground text-[13px] font-[500] tracking-[-0.005em]">
+            {STEPS[done - 1]![0]}
+          </span>
+          <span
+            className="bg-text-secondary/40 size-[3px] rounded-full"
+            aria-hidden
+          />
+          <span className="text-text-secondary text-[13px] tabular-nums">
+            {percent}%
+          </span>
+        </span>
+      </button>
       {/* The header is the one part that answers to the pointer: it darkens
           under it, closed and open, and that is what sets it apart from the
           steps. They share the card's one grey; a lighter surface for the
@@ -1232,7 +1290,11 @@ function Progress({
  * sounds read, so one press quiets the voice and the taps together.
  */
 function SoundToggle() {
-  const off = useSyncExternalStore(subscribeSoundsMuted, soundsMuted, () => false);
+  const off = useSyncExternalStore(
+    subscribeSoundsMuted,
+    soundsMuted,
+    () => false,
+  );
 
   return (
     <button
@@ -1348,7 +1410,13 @@ const MARK_TOP = 4;
  * this says how much of the step is behind them (Joaquin, 4/dic). The one in
  * progress is the header ring's blue; the rest are grey.
  */
-function StepMark({ state, part }: { state: "done" | "now" | "next"; part: number }) {
+function StepMark({
+  state,
+  part,
+}: {
+  state: "done" | "now" | "next";
+  part: number;
+}) {
   const round = 2 * Math.PI * 7.25;
   return (
     <svg
@@ -1367,7 +1435,12 @@ function StepMark({ state, part }: { state: "done" | "now" | "next"; part: numbe
         </g>
       ) : state === "now" ? (
         <>
-          <circle cx="10" cy="10" r="7.25" className="stroke-black/[0.1] dark:stroke-white/[0.16]" />
+          <circle
+            cx="10"
+            cy="10"
+            r="7.25"
+            className="stroke-black/[0.1] dark:stroke-white/[0.16]"
+          />
           <circle
             cx="10"
             cy="10"
