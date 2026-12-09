@@ -19,7 +19,6 @@ import {
   switchProfile,
   profileDetails,
   type ProfileDetails,
-  type ProfileProgress,
   type RunProgress,
   type Profiles,
 } from "@/app/[locale]/(app)/onboarding/profiles-actions";
