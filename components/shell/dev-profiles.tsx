@@ -24,7 +24,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -42,6 +41,19 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import {
+  CheckIcon,
+  CircleCheckIcon,
+  CircleDashedIcon,
+  CircleIcon,
+  PlayIcon,
+  PlusIcon,
+  RotateCcwIcon,
+  SaveIcon,
+  SearchIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react";
 
 /**
  * Development only: the profiles, each a named run, as a table in a dialog:
@@ -178,33 +190,34 @@ function ProfilesDialog({
         <DialogContent className="flex h-[min(85dvh,720px)] flex-col gap-0 p-0 sm:max-w-[920px]">
           <DialogHeader className="border-b px-6 pt-6 pb-4">
             <DialogTitle className="text-lg">Perfiles</DialogTitle>
-            <DialogDescription>
-              Cada perfil es una corrida del onboarding guardada en el Core. Lo que hagas en
-              pantalla se guarda en el que está en uso.
-            </DialogDescription>
+            <DialogDescription>Lo que hagas en pantalla se guarda en el que está en uso.</DialogDescription>
           </DialogHeader>
 
           <div className="flex flex-wrap items-center gap-2 border-b px-6 py-3">
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar por perfil o nombre"
-              aria-label="Buscar"
-              className="h-10 min-w-0 flex-1 rounded-xl border bg-transparent px-3 text-sm outline-none select-text focus:border-foreground/40"
-            />
+            <label className="relative min-w-0 flex-1">
+              <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Buscar"
+                aria-label="Buscar"
+                className="h-10 w-full rounded-xl border bg-transparent pr-3 pl-9 text-sm outline-none select-text focus:border-foreground/40"
+              />
+            </label>
             {creating ? (
               <form onSubmit={create} className="flex items-center gap-2">
                 <NameField value={created} onChange={setCreated} placeholder="nombre-del-perfil" />
-                <Button type="submit" size="sm" disabled={!NAME.test(created) || busy}>
-                  Crear
-                </Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setCreating(false)}>
-                  Cancelar
-                </Button>
+                <IconButton label="Crear" tone="primary" submit disabled={!NAME.test(created) || busy}>
+                  <CheckIcon />
+                </IconButton>
+                <IconButton label="Cancelar" onClick={() => setCreating(false)}>
+                  <XIcon />
+                </IconButton>
               </form>
             ) : (
-              <Button size="sm" onClick={() => setCreating(true)}>
-                Nuevo perfil
+              <Button size="sm" className="gap-1.5 px-4" onClick={() => setCreating(true)}>
+                <PlusIcon className="size-4" />
+                Nuevo
               </Button>
             )}
           </div>
@@ -214,7 +227,7 @@ function ProfilesDialog({
               <p className="text-muted-foreground px-4 py-10 text-center text-sm">Cargando…</p>
             ) : empty ? (
               <p className="text-muted-foreground px-4 py-10 text-center text-sm">
-                Todavía no hay perfiles. Creá uno con “Nuevo perfil”.
+                Sin perfiles todavía.
               </p>
             ) : (
               <Table>
@@ -223,19 +236,19 @@ function ProfilesDialog({
                     <TableHead className="pl-4">Perfil</TableHead>
                     <TableHead>Nombre</TableHead>
                     <TableHead>Preguntas</TableHead>
-                    <TableHead>Tarjetas</TableHead>
-                    <TableHead>Resultado</TableHead>
+                    <TableHead className="text-center">Tarjetas</TableHead>
+                    <TableHead className="text-center">Resultado</TableHead>
                     <TableHead>Creado</TableHead>
-                    <TableHead className="pr-4 text-right">Acciones</TableHead>
+                    <TableHead className="pr-4" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {list.unnamed ? (
-                    <TableRow className="bg-surface-secondary/60">
+                    <TableRow className={IN_USE_ROW}>
                       <TableCell className="pl-4">
                         <div className="flex items-center gap-2">
                           <span className="text-muted-foreground italic">Sin nombre</span>
-                          <Badge>En uso</Badge>
+                          <InUse />
                         </div>
                       </TableCell>
                       <Progress progress={list.unnamed.progress} />
@@ -244,14 +257,19 @@ function ProfilesDialog({
                         {naming ? (
                           <form onSubmit={name} className="flex items-center justify-end gap-2">
                             <NameField value={named} onChange={setNamed} placeholder="nombre" />
-                            <Button type="submit" size="sm" disabled={!NAME.test(named) || busy}>
-                              Guardar
-                            </Button>
+                            <IconButton label="Guardar" tone="primary" submit disabled={!NAME.test(named) || busy}>
+                              <CheckIcon />
+                            </IconButton>
+                            <IconButton label="Cancelar" onClick={() => setNaming(false)}>
+                              <XIcon />
+                            </IconButton>
                           </form>
                         ) : (
-                          <Button size="sm" variant="secondary" onClick={() => setNaming(true)}>
-                            Guardar como perfil
-                          </Button>
+                          <div className="flex justify-end">
+                            <IconButton label="Guardar como perfil" onClick={() => setNaming(true)}>
+                              <SaveIcon />
+                            </IconButton>
+                          </div>
                         )}
                       </TableCell>
                     </TableRow>
@@ -259,12 +277,12 @@ function ProfilesDialog({
                   {shown.map((profile) => (
                     <TableRow
                       key={profile.name}
-                      className={cn(profile.active && "bg-surface-secondary/60")}
+                      className={cn(profile.active && IN_USE_ROW)}
                     >
                       <TableCell className="pl-4">
                         <div className="flex items-center gap-2">
                           <span className="font-medium">{profile.name}</span>
-                          {profile.active ? <Badge>En uso</Badge> : null}
+                          {profile.active ? <InUse /> : null}
                         </div>
                       </TableCell>
                       <Progress progress={profile.progress} />
@@ -274,8 +292,9 @@ function ProfilesDialog({
                       <TableCell className="pr-4">
                         <div className="flex items-center justify-end gap-1">
                           {profile.active ? null : (
-                            <Button
-                              size="sm"
+                            <IconButton
+                              label="Usar este perfil"
+                              tone="primary"
                               disabled={busy}
                               onClick={() =>
                                 void act(
@@ -285,17 +304,17 @@ function ProfilesDialog({
                                 )
                               }
                             >
-                              Usar
-                            </Button>
+                              <PlayIcon />
+                            </IconButton>
                           )}
-                          <Button
-                            size="sm"
-                            variant="ghost"
+                          <IconButton
+                            label="Borrar"
+                            tone="danger"
                             disabled={busy}
                             onClick={() => setDeleting(profile.name)}
                           >
-                            Borrar
-                          </Button>
+                            <Trash2Icon />
+                          </IconButton>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -319,15 +338,18 @@ function ProfilesDialog({
                 failed ? "text-destructive opacity-100" : "text-muted-foreground",
               )}
             >
-              {failed ?? "Empezar sin perfil es lo mismo que borrar los datos del sitio."}
+              {failed ?? ""}
             </p>
             <Button
               size="sm"
               variant="secondary"
+              className="gap-1.5 px-4"
+              title="Como borrar los datos del sitio"
               disabled={busy}
               onClick={() => void act(leaveRun, true, "No se pudo salir del perfil.")}
             >
-              Empezar sin perfil
+              <RotateCcwIcon className="size-4" />
+              Sin perfil
             </Button>
           </div>
         </DialogContent>
@@ -337,7 +359,7 @@ function ProfilesDialog({
         open={deleting !== null}
         onOpenChange={(next) => !next && setDeleting(null)}
         title={`¿Borrar el perfil “${deleting ?? ""}”?`}
-        description="Se borra el nombre. La corrida sigue guardada en el Core, pero ya no aparece acá."
+        description="La corrida sigue en el Core."
         action="Borrar"
         onConfirm={() => {
           const target = list?.profiles.find((each) => each.name === deleting);
@@ -367,26 +389,97 @@ function Progress({ progress }: { progress: ProfileProgress | null }) {
       <TableCell>
         <div className="flex items-center gap-2">
           <div className="bg-surface-secondary h-1.5 w-16 overflow-hidden rounded-full">
-            <div className="bg-foreground h-full rounded-full" style={{ width: `${share * 100}%` }} />
+            <div
+              className={cn("h-full rounded-full", share >= 1 ? "bg-emerald-500" : "bg-sky-500")}
+              style={{ width: `${share * 100}%` }}
+            />
           </div>
           <span className="text-muted-foreground tabular-nums">
             {progress.answered}/{progress.of}
           </span>
         </div>
       </TableCell>
-      <TableCell>
+      <TableCell className="text-center">
         {progress.measure === "done" ? (
-          <Badge variant="secondary">Terminadas</Badge>
+          <StateIcon tone="done" label="Terminadas" />
         ) : progress.measure === "in_progress" ? (
-          <Badge variant="outline">A medias</Badge>
+          <StateIcon tone="half" label="A medias" />
         ) : (
-          <span className="text-muted-foreground">Sin empezar</span>
+          <StateIcon tone="none" label="Sin empezar" />
         )}
       </TableCell>
-      <TableCell>
-        {progress.measure === "done" ? "Sí" : <span className="text-muted-foreground">—</span>}
+      <TableCell className="text-center">
+        {progress.measure === "done" ? (
+          <StateIcon tone="done" label="Con resultado" />
+        ) : (
+          <StateIcon tone="none" label="Sin resultado" />
+        )}
       </TableCell>
     </>
+  );
+}
+
+/** The profile on screen: a blue band down its left edge and a blue wash, unmistakable at a glance. */
+const IN_USE_ROW =
+  "bg-sky-50 shadow-[inset_4px_0_0_var(--color-sky-500)] hover:bg-sky-100/70 dark:bg-sky-500/10 dark:hover:bg-sky-500/15";
+
+function InUse() {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500 px-2 py-0.5 text-xs font-semibold text-white">
+      <span className="size-1.5 rounded-full bg-white" />
+      En uso
+    </span>
+  );
+}
+
+/** A state as a coloured icon, its words on hover. */
+function StateIcon({ tone, label }: { tone: "done" | "half" | "none"; label: string }) {
+  const Icon = tone === "done" ? CircleCheckIcon : tone === "half" ? CircleDashedIcon : CircleIcon;
+  return (
+    <span title={label} aria-label={label} className="inline-flex">
+      <Icon
+        className={cn(
+          "size-5",
+          tone === "done" && "text-emerald-500",
+          tone === "half" && "text-amber-500",
+          tone === "none" && "text-neutral-300 dark:text-neutral-600",
+        )}
+      />
+    </span>
+  );
+}
+
+function IconButton({
+  label,
+  tone,
+  submit,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  tone?: "primary" | "danger";
+  submit?: boolean;
+  disabled?: boolean;
+  onClick?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type={submit ? "submit" : "button"}
+      title={label}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors duration-150 disabled:cursor-default disabled:opacity-40 [&_svg]:size-4",
+        tone === "primary" && "bg-sky-500 text-white hover:bg-sky-600",
+        tone === "danger" && "text-neutral-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10",
+        !tone && "text-foreground/70 hover:bg-surface-secondary",
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
