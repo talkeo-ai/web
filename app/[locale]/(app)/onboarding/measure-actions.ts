@@ -15,7 +15,13 @@ import type { Reply, Step } from "@/lib/measure/source";
 
 import { moveProfileRun } from "./profiles-store";
 import { sampleCore } from "./sample";
-import { PAGE_RUN, knownSession, newSession, previewing } from "./session";
+import {
+  PAGE_RUN,
+  holding,
+  knownSession,
+  newSession,
+  previewing,
+} from "./session";
 
 /**
  * The word cards, played against the service.
@@ -48,9 +54,10 @@ export async function openMeasure(
   fresh = false,
   answers: unknown = null,
 ): Promise<OpenedMeasure> {
-  if (await previewing()) {
-    // A development preview: the page's own list, and the sample result told
-    // what the questions got. Nothing reaches the service.
+  if ((await previewing()) || (await holding())) {
+    // A development preview, or a run that is only being looked at: the
+    // page's own list, and the sample result told what the questions got.
+    // Nothing reaches the service.
     await giveAnswers(PAGE_RUN, answers, sampleCore());
     return { from: "page" };
   }
@@ -126,7 +133,7 @@ export async function answerMeasure(
   reply: Reply,
   latencyMs: number,
 ): Promise<Step | null> {
-  const sessionId = await knownSession();
+  const sessionId = (await holding()) ? null : await knownSession();
   const given = replySchema.safeParse(reply);
   if (
     !sessionId ||
@@ -216,7 +223,8 @@ export async function saveAnswers(
   locale: string,
   answers: unknown,
 ): Promise<void> {
-  if (!process.env.CORE_URL || (await previewing())) return;
+  if (!process.env.CORE_URL || (await previewing()) || (await holding()))
+    return;
   const asked = routing.locales.find((each) => each === locale);
   if (!asked) return;
   const given = answersSchema.safeParse(answers);

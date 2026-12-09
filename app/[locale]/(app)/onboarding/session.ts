@@ -64,26 +64,41 @@ export async function forgetSession() {
 }
 
 /**
- * Development only: the preview, where every screen is drawn from sample
- * data and nothing reaches the service. A mark on this browser, so the
- * server's own calls know to answer from the stand-in. A build made for
- * production never reads it.
+ * Development only: how this browser is being used, as a mark on it, so the
+ * server's own calls know what to answer from. A build made for production
+ * never reads it.
+ *
+ * "preview" draws every screen from sample data and nothing reaches the
+ * service. "held" opens the run in use as the service has it and keeps
+ * nothing that is done from there on: the run is read, never written.
  */
-const PREVIEW_COOKIE = "talkeo_dev_preview";
+export type DevMode = "real" | "held" | "preview";
 
-export async function previewing(): Promise<boolean> {
-  if (process.env.NODE_ENV !== "development") return false;
-  return (await cookies()).get(PREVIEW_COOKIE)?.value === "1";
+const MODE_COOKIE = "talkeo_dev_preview";
+const MARKS: Record<string, DevMode> = { "1": "preview", "2": "held" };
+
+export async function devMode(): Promise<DevMode> {
+  if (process.env.NODE_ENV !== "development") return "real";
+  return MARKS[(await cookies()).get(MODE_COOKIE)?.value ?? ""] ?? "real";
 }
 
-export async function setPreviewing(on: boolean) {
+export async function previewing(): Promise<boolean> {
+  return (await devMode()) === "preview";
+}
+
+export async function holding(): Promise<boolean> {
+  return (await devMode()) === "held";
+}
+
+export async function setDevMode(mode: DevMode) {
   if (process.env.NODE_ENV !== "development") return;
   const jar = await cookies();
-  if (on)
-    jar.set(PREVIEW_COOKIE, "1", {
+  const mark = Object.keys(MARKS).find((each) => MARKS[each] === mode);
+  if (mark)
+    jar.set(MODE_COOKIE, mark, {
       sameSite: "lax",
       path: "/",
       maxAge: KEEPS_FOR,
     });
-  else jar.delete(PREVIEW_COOKIE);
+  else jar.delete(MODE_COOKIE);
 }

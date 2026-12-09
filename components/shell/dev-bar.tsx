@@ -5,6 +5,7 @@ import {
   ChevronRightIcon,
   ChevronsUpDownIcon,
   LoaderCircleIcon,
+  LockIcon,
   UserIcon,
 } from "lucide-react";
 import { useLocale } from "next-intl";
@@ -13,9 +14,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   completeRun,
   devStatus,
-  setPreview,
+  setMode,
   type DevStatus,
 } from "@/app/[locale]/(app)/onboarding/profiles-actions";
+import type { DevMode } from "@/app/[locale]/(app)/onboarding/session";
 import type { ExplainSample } from "@/lib/measure/source";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +34,10 @@ import { Confirm, ProfilesDialog } from "./dev-profiles";
  * opened by completing what comes before, which the bar offers to do by
  * itself. So a profile never holds a result nobody measured, and no screen is
  * ever out of reach.
+ *
+ * The real mode can be held: the profile is opened as the service has it and
+ * nothing done on the page is kept, so it can be gone through, answered
+ * differently and gone back to as it was by reloading.
  */
 
 export type Stage = "questions" | "measure" | "result" | "call";
@@ -123,15 +129,15 @@ type Asking =
 
 export function DevBar({
   stage,
-  preview: asked,
-  onPreview,
+  mode: asked,
+  onMode,
   onJump,
   onResume,
 }: {
   stage: Stage;
-  preview: boolean;
+  mode: DevMode;
   /** The mode changed: the screen is redrawn for it. */
-  onPreview: (on: boolean) => void;
+  onMode: (mode: DevMode) => void;
   onJump: (jump: Jump) => void;
   /** The run in use changed: the screen is redrawn from what it holds. */
   onResume: () => void;
@@ -140,7 +146,8 @@ export function DevBar({
   const [status, setStatus] = useState<DevStatus | null>(null);
   // With no service there is nothing to be real against: the page keeps
   // nothing, so everything it shows is a preview.
-  const preview = asked || status?.service === false;
+  const preview = asked === "preview" || status?.service === false;
+  const held = !preview && asked === "held";
   const [profiles, setProfiles] = useState(false);
   const [asking, setAsking] = useState<Asking | null>(null);
   // The words stay through the dialog's way out.
@@ -156,20 +163,22 @@ export function DevBar({
     return () => {
       current = false;
     };
-  }, [read, stage, preview]);
+  }, [read, stage, asked]);
 
   const who =
     status?.profile ??
     (status?.hasRun ? "la corrida sin nombre" : "un visitante nuevo");
 
-  const mode = async (on: boolean) => {
-    if (on === preview) return;
-    await setPreview(on);
-    onPreview(on);
+  const mode = async (to: DevMode) => {
+    if (to === (preview ? "preview" : asked)) return;
+    await setMode(to);
+    onMode(to);
   };
 
   const go = async (jump: Jump) => {
-    if (preview) return onJump(jump);
+    // Nothing is kept in either, so there is nothing to ask about: no answer
+    // is replaced, and a stage not reached opens on sample data.
+    if (preview || held) return onJump(jump);
     const now = await read();
     setStatus(now);
     const got = reached(now);
@@ -283,17 +292,22 @@ export function DevBar({
             {status?.service ? (
               <Section label="Modo">
                 <div className="mx-1 grid grid-cols-2 rounded-lg bg-neutral-100 p-0.5">
-                  <ModeButton on={preview} onClick={() => void mode(true)}>
+                  <ModeButton on={preview} onClick={() => void mode("preview")}>
                     Vista previa
                   </ModeButton>
-                  <ModeButton on={!preview} onClick={() => void mode(false)}>
+                  <ModeButton
+                    on={!preview}
+                    onClick={() => void mode(held ? "held" : "real")}
+                  >
                     Real
                   </ModeButton>
                 </div>
                 <p className="px-2 pt-1.5 text-xs text-neutral-500">
                   {preview
                     ? "Pantallas de muestra. No se guarda nada."
-                    : `Como un visitante. Se guarda en el Core${status.backend ? ` (${status.backend})` : ""}.`}
+                    : held
+                      ? `Los datos de ${who}, como están en el Core. Lo que hagas no se guarda; al recargar vuelve a como estaba.`
+                      : `Como un visitante. Se guarda en el Core${status.backend ? ` (${status.backend})` : ""}.`}
                 </p>
               </Section>
             ) : null}
@@ -307,6 +321,21 @@ export function DevBar({
                   </span>
                   <span className="text-xs text-neutral-500">Cambiar</span>
                   <ChevronRightIcon className="size-4 text-neutral-400" />
+                </Row>
+                <Row
+                  role="switch"
+                  on={held}
+                  quiet
+                  onClick={() => void mode(held ? "real" : "held")}
+                >
+                  <LockIcon
+                    className={cn(
+                      "size-4",
+                      held ? "text-amber-600" : "text-neutral-500",
+                    )}
+                  />
+                  <span className="flex-1 text-neutral-900">Sin guardar</span>
+                  <Switch on={held} />
                 </Row>
               </Section>
             )}
@@ -376,14 +405,17 @@ export function DevBar({
               "size-2 rounded-full",
               preview
                 ? "bg-violet-500"
-                : status?.profile
-                  ? "bg-sky-500"
-                  : "bg-neutral-400",
+                : held
+                  ? "bg-amber-500"
+                  : status?.profile
+                    ? "bg-sky-500"
+                    : "bg-neutral-400",
             )}
           />
           <span className="max-w-32 truncate">
             {preview ? "Vista previa" : label}
           </span>
+          {held ? <LockIcon className="size-3 text-amber-600" /> : null}
           <span className="text-neutral-400 tabular-nums">
             {current + 1}/{STAGES.length}
           </span>
@@ -448,12 +480,17 @@ function Section({
 function Row({
   on,
   small,
+  quiet,
+  role,
   disabled,
   onClick,
   children,
 }: {
   on?: boolean;
   small?: boolean;
+  /** Being on is said by what is in the row, not by its background. */
+  quiet?: boolean;
+  role?: "switch";
   disabled?: boolean;
   onClick: () => void;
   children: React.ReactNode;
@@ -461,7 +498,9 @@ function Row({
   return (
     <button
       type="button"
-      aria-pressed={on}
+      role={role}
+      aria-pressed={role ? undefined : on}
+      aria-checked={role ? on === true : undefined}
       disabled={disabled}
       onClick={onClick}
       className={cn(
@@ -469,11 +508,31 @@ function Row({
         small
           ? "py-1 text-xs text-neutral-600 hover:text-neutral-900"
           : "py-1.5",
-        on && "bg-neutral-100",
+        on && !quiet && "bg-neutral-100",
       )}
     >
       {children}
     </button>
+  );
+}
+
+/** Drawn only: the row it sits in is what is pressed. */
+function Switch({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors duration-150",
+        on ? "bg-amber-500" : "bg-neutral-300",
+      )}
+    >
+      <span
+        className={cn(
+          "size-3 rounded-full bg-white shadow-sm transition-[margin] duration-150",
+          on && "ml-3",
+        )}
+      />
+    </span>
   );
 }
 

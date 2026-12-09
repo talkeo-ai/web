@@ -6,7 +6,7 @@ import { core, type CorePort } from "@/core";
 import type { CheckTapsResult, MeasureResult } from "@/core/contracts";
 
 import { sampleCore } from "./sample";
-import { PAGE_RUN, knownSession, previewing } from "./session";
+import { PAGE_RUN, holding, knownSession, previewing } from "./session";
 
 /**
  * What the measurement says once the cards are over, and the check a person
@@ -47,16 +47,39 @@ async function attempt<T>(
 }
 
 export async function openResult(): Promise<Opened<MeasureResult>> {
+  if (await holding()) return { ok: true, value: await heldResult() };
   return attempt("the result", (session_id, service) =>
     service.getMeasureResult({ session_id }),
   );
+}
+
+/**
+ * A run that is only being looked at shows the result it has. One that has
+ * none yet shows the sample one, since the cards played while looking were
+ * the page's own and measured nothing.
+ */
+async function heldResult(): Promise<MeasureResult> {
+  const known = await knownSession();
+  const real = known
+    ? await core()
+        .getMeasureResult({ session_id: known })
+        .catch(() => null)
+    : null;
+  return real ?? sampleCore().getMeasureResult({ session_id: PAGE_RUN });
 }
 
 export type CheckBand = { band: string; words: { id: string; word: string }[] };
 
 /** The words to tap. Which one is made up is not in them. */
 export async function openCheck(): Promise<Opened<CheckBand[]>> {
-  return attempt("the check words", async (session_id, service) => {
+  // Looking at a run asks the service for nothing it might keep: the words
+  // are the sample ones, and their taps below stay out of the run.
+  const held = (await holding())
+    ? { session: PAGE_RUN, service: sampleCore() }
+    : null;
+  return attempt("the check words", async (ran, asked) => {
+    const session_id = held?.session ?? ran;
+    const service = held?.service ?? asked;
     const { bands } = await service.getCheckWords({ session_id });
     return bands.map(({ band, words }) => ({
       band,
@@ -76,6 +99,18 @@ export async function sendCheck(
 ): Promise<Opened<CheckTapsResult>> {
   const given = tapsSchema.safeParse(taps);
   if (!given.success) return { ok: false };
+  if (await holding()) {
+    // The taps are told right from wrong, and the level stays the run's own:
+    // counting them would be writing them.
+    const { bands, schema_version } = await sampleCore().submitCheckTaps({
+      session_id: PAGE_RUN,
+      taps: given.data.map((tap) => ({ item_id: tap.id, known: tap.known })),
+    });
+    return {
+      ok: true,
+      value: { schema_version, bands, result: await heldResult() },
+    };
+  }
   return attempt("the check", (session_id, service) =>
     service.submitCheckTaps({
       session_id,

@@ -5,23 +5,33 @@ import { CoreError } from "@/core/contracts";
 const state = vi.hoisted(() => ({
   known: null as string | null,
   preview: false,
+  held: false,
   made: 0,
 }));
 
 const submitOnboardingAnswers =
   vi.fn<(request: { session_id: string }) => Promise<{ ok: true }>>();
 const getOnboardingState = vi.fn();
+const submitResponse = vi.fn();
+const sampleAnswers = vi.fn(async () => ({ ok: true }));
 const moveProfileRun = vi.hoisted(() => vi.fn());
 
 vi.mock("@/core", () => ({
-  core: () => ({ submitOnboardingAnswers, getOnboardingState }),
+  core: () => ({
+    submitOnboardingAnswers,
+    getOnboardingState,
+    submitResponse,
+  }),
 }));
 vi.mock("./profiles-store", () => ({ moveProfileRun }));
-vi.mock("./sample", () => ({ sampleCore: vi.fn() }));
+vi.mock("./sample", () => ({
+  sampleCore: () => ({ submitOnboardingAnswers: sampleAnswers }),
+}));
 vi.mock("./session", () => ({
   PAGE_RUN: "page",
   knownSession: async () => state.known,
   previewing: async () => state.preview,
+  holding: async () => state.held,
   newSession: async () => {
     state.made += 1;
     state.known = `new-${state.made}`;
@@ -29,15 +39,23 @@ vi.mock("./session", () => ({
   },
 }));
 
-import { keptRun, saveAnswers } from "./measure-actions";
+import {
+  answerMeasure,
+  keptRun,
+  openMeasure,
+  saveAnswers,
+} from "./measure-actions";
 
 beforeEach(() => {
   state.known = null;
   state.preview = false;
+  state.held = false;
   state.made = 0;
   submitOnboardingAnswers.mockReset();
   submitOnboardingAnswers.mockResolvedValue({ ok: true });
   getOnboardingState.mockReset();
+  submitResponse.mockReset();
+  sampleAnswers.mockClear();
   moveProfileRun.mockClear();
   process.env.CORE_URL = "http://core.test";
 });
@@ -105,6 +123,38 @@ describe("keeping the answers as they are given", () => {
 
     expect(state.made).toBe(0);
     expect(submitOnboardingAnswers).not.toHaveBeenCalled();
+  });
+});
+
+describe("a run that is only being looked at", () => {
+  it("is read as it is, and nothing done on the page reaches it", async () => {
+    state.known = "run-1";
+    state.held = true;
+    getOnboardingState.mockResolvedValue({
+      schema_version: 1,
+      answers: [{ question_id: "q1", answer_id: "Ana" }],
+      measure: "done",
+    });
+
+    expect(await keptRun()).toEqual({
+      answers: { name: "Ana" },
+      measure: "done",
+    });
+    await saveAnswers("es", { name: "Somebody else" });
+    expect(await openMeasure("es", true, { name: "Somebody else" })).toEqual({
+      from: "page",
+    });
+    expect(
+      await answerMeasure("house", { kind: "word", answer: "yes" }, 900),
+    ).toBeNull();
+
+    expect(state.made).toBe(0);
+    expect(submitOnboardingAnswers).not.toHaveBeenCalled();
+    expect(submitResponse).not.toHaveBeenCalled();
+    expect(sampleAnswers).toHaveBeenCalledWith({
+      session_id: "page",
+      answers: [{ question_id: "q1", answer_id: "Somebody else" }],
+    });
   });
 });
 

@@ -12,9 +12,10 @@ import {
   forgetSession,
   knownSession,
   newSession,
-  previewing,
+  devMode,
   rememberSession,
-  setPreviewing,
+  setDevMode,
+  type DevMode,
 } from "./session";
 
 /**
@@ -96,7 +97,7 @@ export async function newProfile(
   const stored = await readProfiles();
   if (stored.some((each) => each.name === name)) return false;
   const { session_id } = await newSession(asked);
-  await setPreviewing(false);
+  await setDevMode("real");
   await writeProfiles([
     ...stored,
     { name, run: session_id, created: new Date().toISOString() },
@@ -124,12 +125,17 @@ export async function nameCurrent(name: string): Promise<boolean> {
   return true;
 }
 
+/** Choosing a run is leaving the sample screens; a run being only looked at stays so. */
+async function leavePreview() {
+  if ((await devMode()) === "preview") await setDevMode("real");
+}
+
 export async function switchProfile(name: string): Promise<boolean> {
   if (!development() || typeof name !== "string") return false;
   const found = (await readProfiles()).find((each) => each.name === name);
   if (!found) return false;
   await rememberSession(found.run);
-  await setPreviewing(false);
+  await leavePreview();
   return true;
 }
 
@@ -152,22 +158,23 @@ export async function deleteProfile(name: string): Promise<boolean> {
 export async function leaveRun(): Promise<boolean> {
   if (!development()) return false;
   await forgetSession();
-  await setPreviewing(false);
+  await leavePreview();
   return true;
 }
 
 /**
- * What the development bar draws: which of its two modes the screen is in,
- * and in the real one, whose run it is and how far it got.
+ * What the development bar draws: which mode the screen is in, and outside
+ * the preview, whose run it is and how far it got.
  *
  * The preview draws any screen from sample data and keeps nothing. The real
  * mode is the onboarding as a visitor has it, kept in the service under the
- * run in use. With no service configured there is only the preview.
+ * run in use; held, that run is opened as it is and nothing done on the page
+ * is kept. With no service configured there is only the preview.
  */
 export type DevStatus = {
   /** Whether there is a service to be real against. */
   service: boolean;
-  preview: boolean;
+  mode: DevMode;
   /** Which service the real mode is kept in, as a host: profiles are per service. */
   backend: string;
   /** The profile in use; null for a run with no name, or no run yet. */
@@ -181,7 +188,7 @@ export async function devStatus(): Promise<DevStatus | null> {
   if (!process.env.CORE_URL) {
     return {
       service: false,
-      preview: true,
+      mode: "preview",
       backend: "",
       profile: null,
       hasRun: false,
@@ -195,7 +202,7 @@ export async function devStatus(): Promise<DevStatus | null> {
   const progress = run ? await progressOf(run) : null;
   return {
     service: true,
-    preview: await previewing(),
+    mode: await devMode(),
     backend: backend().replace(/^https?:\/\//, ""),
     profile,
     // A run this service does not know is one of another service's, left in
@@ -205,9 +212,9 @@ export async function devStatus(): Promise<DevStatus | null> {
   };
 }
 
-export async function setPreview(on: boolean): Promise<boolean> {
+export async function setMode(mode: DevMode): Promise<boolean> {
   if (!development()) return false;
-  await setPreviewing(on === true);
+  await setDevMode(mode === "preview" || mode === "held" ? mode : "real");
   return true;
 }
 
@@ -227,7 +234,7 @@ export async function completeRun(
   locale: string,
 ): Promise<boolean> {
   const asked = routing.locales.find((each) => each === locale);
-  if (!development() || !asked || (await previewing())) return false;
+  if (!development() || !asked || (await devMode()) !== "real") return false;
   try {
     const run = (await knownSession()) ?? (await newSession(asked)).session_id;
     const state = await core()

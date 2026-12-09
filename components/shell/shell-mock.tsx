@@ -33,6 +33,7 @@ import {
   type KeptRun,
 } from "@/app/[locale]/(app)/onboarding/measure-actions";
 import { devStatus } from "@/app/[locale]/(app)/onboarding/profiles-actions";
+import type { DevMode } from "@/app/[locale]/(app)/onboarding/session";
 import { DevBar, type Jump, type Stage } from "./dev-bar";
 import { Measure, type MeasureFrom } from "./measure/measure";
 import { Questions } from "./questions";
@@ -150,8 +151,9 @@ export function ShellMock() {
   const resume = useCallback(() => void readKept().then(drawFrom), [drawFrom]);
 
   // Development only: the preview, where the screens are drawn from sample
-  // data and nothing is kept. A production build never turns it on.
-  const [preview, setPreview] = useState(false);
+  // data, and the held run, drawn from the service and never written. Nothing
+  // is kept in either. A production build never leaves "real".
+  const [devMode, setDevMode] = useState<DevMode>("real");
 
   /** A jump made from the development bar, which has already asked what it had to. */
   const jump = useCallback(async (to: Jump) => {
@@ -197,10 +199,10 @@ export function ShellMock() {
     setReady(true);
   }, []);
 
-  const changePreview = useCallback(
-    (on: boolean) => {
-      setPreview(on);
-      if (on) void jump({ stage: "questions", at: "name" });
+  const changeDevMode = useCallback(
+    (to: DevMode) => {
+      setDevMode(to);
+      if (to === "preview") void jump({ stage: "questions", at: "name" });
       else resume();
     },
     [jump, resume],
@@ -215,8 +217,8 @@ export function ShellMock() {
       if (!current) return;
       // With a service and the preview on, the screen opens on the preview;
       // with no service the page already keeps nothing, as it always did.
-      if (status?.service && status.preview) {
-        setPreview(true);
+      if (status?.service) setDevMode(status.mode);
+      if (status?.service && status.mode === "preview") {
         void jump({ stage: "questions", at: "name" });
       } else drawFrom(kept);
     });
@@ -331,8 +333,8 @@ export function ShellMock() {
               <div className="absolute bottom-4 left-4 z-30">
                 <DevBar
                   stage={stage}
-                  preview={preview}
-                  onPreview={changePreview}
+                  mode={devMode}
+                  onMode={changeDevMode}
                   onJump={(to) => void jump(to)}
                   onResume={resume}
                 />
@@ -396,7 +398,7 @@ export function ShellMock() {
                     key={visit}
                     from={questionsFrom}
                     kept={questionsKept}
-                    preview={preview}
+                    preview={devMode !== "real"}
                     active={asking && mode === "voice"}
                     onStep={setStep}
                     onDone={(answers) => {

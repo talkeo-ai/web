@@ -11,6 +11,7 @@ vi.mock("./session", () => ({
   PAGE_RUN: "page",
   knownSession: async () => null,
   previewing: async () => false,
+  holding: async () => false,
   newSession: async () => ({ session_id: "s1" }),
 }));
 
