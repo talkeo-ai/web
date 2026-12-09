@@ -293,7 +293,7 @@ export function DevBar({
                 <p className="px-2 pt-1.5 text-xs text-neutral-500">
                   {preview
                     ? "Pantallas de muestra. No se guarda nada."
-                    : "Como un visitante. Todo se guarda en el Core."}
+                    : `Como un visitante. Se guarda en el Core${status.backend ? ` (${status.backend})` : ""}.`}
                 </p>
               </Section>
             ) : null}

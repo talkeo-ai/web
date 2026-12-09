@@ -39,6 +39,24 @@ describe("the list in the page", () => {
     expect(after.card).toEqual(first.card);
   });
 
+  it("opens on one card of meanings when asked for a sample, and goes on to the words", async () => {
+    const cards = localSource([], "again");
+    const first = await cards.open();
+
+    expect(first.card).toMatchObject({
+      kind: "explain",
+      askAgain: true,
+      offerTyping: false,
+    });
+    const next = await cards.answer(
+      first.card!,
+      { kind: "explain", text: null, via: "typed" },
+      900,
+    );
+    expect(next.card?.kind).toBe("word");
+    expect(next.answered).toBe(0);
+  });
+
   it("ends on no card, after as many as it said to expect", async () => {
     const cards = localSource();
     let at = await cards.open();
@@ -87,7 +105,8 @@ describe("the service's cards", () => {
     await vi.runAllTimersAsync();
     expect((await landing).card?.id).toBe("river");
     expect(answer).toHaveBeenCalledTimes(2);
-    for (const call of answer.mock.calls) expect(call).toEqual(["house", YES, 640]);
+    for (const call of answer.mock.calls)
+      expect(call).toEqual(["house", YES, 640]);
   });
 
   it("does not ask again before the service's own limit has passed, and then does so once", async () => {
@@ -109,7 +128,9 @@ describe("the service's cards", () => {
     let late: (step: Step) => void = () => {};
     const answer = vi
       .fn()
-      .mockImplementationOnce(() => new Promise<Step>((resolve) => (late = resolve)))
+      .mockImplementationOnce(
+        () => new Promise<Step>((resolve) => (late = resolve)),
+      )
       .mockImplementationOnce(() => new Promise(() => {}));
     const cards = coreSource(step("house", 0), { answer });
 
@@ -139,9 +160,13 @@ describe("the service's cards", () => {
       .mockResolvedValue(step("river", 1));
     const cards = coreSource(step("house", 0), { answer });
 
-    const first = expect(cards.answer(word("house"), YES, 640)).rejects.toBeInstanceOf(MeasureUnreachable);
+    const first = expect(
+      cards.answer(word("house"), YES, 640),
+    ).rejects.toBeInstanceOf(MeasureUnreachable);
     await vi.runAllTimersAsync();
     await first;
-    expect((await cards.answer(word("house"), YES, 640)).card?.id).toBe("river");
+    expect((await cards.answer(word("house"), YES, 640)).card?.id).toBe(
+      "river",
+    );
   });
 });

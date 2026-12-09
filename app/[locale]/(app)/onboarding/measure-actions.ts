@@ -51,7 +51,7 @@ export async function openMeasure(
   if (await previewing()) {
     // A development preview: the page's own list, and the sample result told
     // what the questions got. Nothing reaches the service.
-    await giveAnswers(PAGE_RUN, answers, false, sampleCore());
+    await giveAnswers(PAGE_RUN, answers, sampleCore());
     return { from: "page" };
   }
   if (!process.env.CORE_URL) {
@@ -219,10 +219,27 @@ export async function saveAnswers(
   if (!process.env.CORE_URL || (await previewing())) return;
   const asked = routing.locales.find((each) => each === locale);
   if (!asked) return;
+  const given = answersSchema.safeParse(answers);
+  if (!given.success) return;
+  const pairs = pairsFromAnswers(given.data);
   try {
-    const sessionId =
-      (await knownSession()) ?? (await newSession(asked)).session_id;
-    await giveAnswers(sessionId, answers, true);
+    const known = await knownSession();
+    if (known) {
+      const kept = await core()
+        .submitOnboardingAnswers({ session_id: known, answers: pairs })
+        .then(() => true)
+        .catch((error: unknown) => {
+          // A run this service has never heard of: another deployment, or a
+          // database that was reset. The answers go to a new one, rather
+          // than being dropped for as long as the browser remembers the old.
+          if (isCoreError(error) && error.code === "BAD_ID") return false;
+          throw error;
+        });
+      if (kept) return;
+    }
+    const { session_id } = await newSession(asked);
+    if (known) await moveProfileRun(known, session_id);
+    await core().submitOnboardingAnswers({ session_id, answers: pairs });
   } catch (error) {
     console.error(
       "the answers were not kept:",
@@ -279,15 +296,14 @@ const answersSchema = z.record(
 async function giveAnswers(
   sessionId: string,
   raw: unknown,
-  evenNone = false,
   service: CorePort = core(),
 ): Promise<void> {
   const given = answersSchema.safeParse(raw);
   if (!given.success) return;
   const answers = pairsFromAnswers(given.data);
-  // None at all is said only by the questions, where it is somebody who took
-  // their answers back; opening the cards with none has nothing to say.
-  if (answers.length === 0 && !evenNone) return;
+  // Opening the cards with no answer at all has nothing to say. The
+  // questions, where none is somebody taking theirs back, save on their own.
+  if (answers.length === 0) return;
   await service
     .submitOnboardingAnswers({ session_id: sessionId, answers })
     .catch((error: unknown) => {

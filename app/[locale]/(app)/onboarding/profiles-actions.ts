@@ -7,7 +7,7 @@ import { standInAnswers } from "@/lib/onboarding/dev-jump";
 import { answersFromPairs, pairsFromAnswers } from "@/lib/onboarding/pairs";
 import { QUESTIONS, answered, type Answers } from "@/lib/onboarding/questions";
 
-import { readProfiles, writeProfiles } from "./profiles-store";
+import { backend, readProfiles, writeProfiles } from "./profiles-store";
 import {
   forgetSession,
   knownSession,
@@ -168,6 +168,8 @@ export type DevStatus = {
   /** Whether there is a service to be real against. */
   service: boolean;
   preview: boolean;
+  /** Which service the real mode is kept in, as a host: profiles are per service. */
+  backend: string;
   /** The profile in use; null for a run with no name, or no run yet. */
   profile: string | null;
   hasRun: boolean;
@@ -180,6 +182,7 @@ export async function devStatus(): Promise<DevStatus | null> {
     return {
       service: false,
       preview: true,
+      backend: "",
       profile: null,
       hasRun: false,
       progress: null,
@@ -189,12 +192,16 @@ export async function devStatus(): Promise<DevStatus | null> {
   const profile = run
     ? ((await readProfiles()).find((each) => each.run === run)?.name ?? null)
     : null;
+  const progress = run ? await progressOf(run) : null;
   return {
     service: true,
     preview: await previewing(),
+    backend: backend().replace(/^https?:\/\//, ""),
     profile,
-    hasRun: run !== null,
-    progress: run ? await progressOf(run) : null,
+    // A run this service does not know is one of another service's, left in
+    // the browser: here it is nobody's, and the next answer opens a new one.
+    hasRun: run !== null && progress !== null,
+    progress,
   };
 }
 
