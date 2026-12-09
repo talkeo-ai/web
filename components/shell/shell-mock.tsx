@@ -25,20 +25,15 @@ import { voice } from "@/lib/audio/voice";
 import { followKeyboard } from "@/lib/keyboard";
 import { composerAction } from "@/lib/onboarding/outbox";
 import { cardsNearEnd, questionsNearEnd } from "@/lib/onboarding/dev-jump";
-import { clearProgress, saveProgress } from "@/lib/onboarding/progress";
+import type { Progress as Asked } from "@/lib/onboarding/progress";
 import { setSoundsMuted, soundsMuted, subscribeSoundsMuted } from "@/lib/sound";
 
-import {
-  listProfiles,
-  loadProfile,
-  profilesAvailable,
-  saveProfile,
-  type Profile,
-} from "@/app/[locale]/(app)/onboarding/profiles-actions";
+import { keptRun, type KeptRun } from "@/app/[locale]/(app)/onboarding/measure-actions";
+import { OverwriteDialog, ProfilesButton } from "./dev-profiles";
 import { Measure, type MeasureFrom } from "./measure/measure";
 import { Questions } from "./questions";
 import { Result } from "./result/result";
-import type { Answers } from "@/lib/onboarding/questions";
+import { QUESTIONS, answered, type Answers } from "@/lib/onboarding/questions";
 
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
 import { BubbleThreeIcon } from "./icons/generated/bubble-three-icon";
@@ -109,13 +104,75 @@ export function ShellMock() {
   // it once the run exists.
   const [questions, setQuestions] = useState<Answers>();
   const measureFrom = useMemo(() => ({ ...cardsFrom, questions }), [cardsFrom, questions]);
+  // Where the questions open, and whether that is already what the run holds.
+  // Left undefined, they open on what the device remembers.
+  const [questionsFrom, setQuestionsFrom] = useState<Asked | null>();
+  const [questionsKept, setQuestionsKept] = useState(false);
+  // Nothing under the orb is drawn until the run has said where it was left,
+  // so a person coming back is never shown the first question on the way to
+  // their result.
+  const [ready, setReady] = useState(false);
+
+  const drawFrom = useCallback((kept: KeptRun | null) => {
+    hush();
+    setVisit((value) => value + 1);
+    setMode("voice");
+    setMuted(false);
+    setEnded(false);
+    setInCall(false);
+    setCardsFrom(undefined);
+    if (!kept) {
+      setQuestionsFrom(undefined);
+      setQuestionsKept(false);
+      setQuestions(undefined);
+      setStage("questions");
+    } else {
+      setQuestions(kept.answers);
+      if (kept.measure === "done") setStage("result");
+      else if (kept.measure === "in_progress") {
+        setCardsFrom({});
+        setStage("measure");
+      } else {
+        const reached = QUESTIONS.findIndex((question) => !answered(question, kept.answers));
+        setQuestionsFrom({
+          step: reached === -1 ? QUESTIONS.length - 1 : reached,
+          answers: kept.answers,
+        });
+        setQuestionsKept(true);
+        setStage("questions");
+      }
+    }
+    setReady(true);
+  }, []);
+  const resume = useCallback(() => void readKept().then(drawFrom), [drawFrom]);
+  useEffect(() => {
+    let current = true;
+    void readKept().then((kept) => current && drawFrom(kept));
+    return () => {
+      current = false;
+    };
+  }, [drawFrom]);
+
+  // A development jump that would write over what the run in use holds asks
+  // first, saying what goes.
+  const [overwrite, setOverwrite] = useState<{ ask: string; go: () => void } | null>(null);
+  const askJump = async (next: Stage, where: Where = "start") => {
+    const writes =
+      (next === "questions" && (where === "start" || where === "end")) ||
+      (next === "measure" && where === "start");
+    const kept = writes ? await keptRun().catch(() => null) : null;
+    const ask = kept ? overwriteAsk(next, where, kept) : null;
+    if (!ask) return jumpTo(next, where);
+    setOverwrite({ ask, go: () => jumpTo(next, where) });
+  };
+
   const jumpTo = (next: Stage, where: Where = "start") => {
     const nearEnd = where === "end";
     hush();
-    // Where they left off in the questions is remembered on the device, and
-    // the questions open from it: so that is where a jump is written.
-    if (next === "questions" && nearEnd) saveProgress(questionsNearEnd());
-    else clearProgress();
+    // A jump to the questions opens on nothing, or on stand-ins near the
+    // end, which go to the run as soon as they are drawn.
+    setQuestionsFrom(next === "questions" && nearEnd ? questionsNearEnd() : null);
+    setQuestionsKept(!(next === "questions" && nearEnd));
     // A jump to the cards starts them over: a new run where there is a
     // service, or the page's own list, which keeps nothing.
     setCardsFrom(
@@ -238,10 +295,8 @@ export function ShellMock() {
             </div>
             {DEVELOPMENT ? (
               <div className="absolute bottom-3 left-3 z-30 flex items-end gap-1.5">
-                <StageJump stage={stage} onJump={jumpTo} />
-                <ProfilesJump
-                  onLoaded={(next) => jumpTo(next, next === "measure" ? "run" : "start")}
-                />
+                <StageJump stage={stage} onJump={(next, where) => void askJump(next, where)} />
+                <ProfilesButton onChanged={resume} />
               </div>
             ) : null}
           </div>
@@ -293,8 +348,11 @@ export function ShellMock() {
               !asking && "pointer-events-none scale-[0.98] opacity-0",
             )}
           >
+            {ready ? (
             <Questions
               key={visit}
+              from={questionsFrom}
+              kept={questionsKept}
               active={asking && mode === "voice"}
               onStep={setStep}
               onDone={(answers) => {
@@ -302,6 +360,7 @@ export function ShellMock() {
                 setStage("measure");
               }}
             />
+            ) : null}
           </div>
 
           {/* The cards exist from the moment the questions hand over, so the
@@ -315,7 +374,7 @@ export function ShellMock() {
               measuring ? "delay-150" : "pointer-events-none scale-[0.98] opacity-0",
             )}
           >
-            {asking ? null : (
+            {asking || !ready ? null : (
               <Measure
                 key={visit}
                 from={measureFrom}
@@ -428,8 +487,43 @@ export function ShellMock() {
           </div>
         </main>
       </ViewTransition>
+      {DEVELOPMENT ? (
+        <OverwriteDialog
+          ask={overwrite?.ask ?? null}
+          onCancel={() => setOverwrite(null)}
+          onConfirm={() => {
+            overwrite?.go();
+            setOverwrite(null);
+          }}
+        />
+      ) : null}
     </div>
   );
+}
+
+/** How long a reload waits on the run before drawing what the device remembers. */
+const RESUME_MS = 1500;
+
+function readKept(): Promise<KeptRun | null> {
+  return Promise.race([
+    keptRun().catch(() => null),
+    new Promise<null>((wait) => setTimeout(() => wait(null), RESUME_MS)),
+  ]);
+}
+
+/** What a jump would write over in the run in use, in words, or null when nothing. */
+function overwriteAsk(next: Stage, where: Where, kept: KeptRun): string | null {
+  const given = QUESTIONS.filter((question) => answered(question, kept.answers)).length;
+  if (next === "questions") {
+    if (given === 0) return null;
+    return where === "end"
+      ? `Este perfil tiene ${given} de ${QUESTIONS.length} preguntas respondidas. Se reemplazan por respuestas de prueba.`
+      : `Este perfil tiene ${given} de ${QUESTIONS.length} preguntas respondidas. Lo que respondas ahora las reemplaza.`;
+  }
+  if (kept.measure === "not_started") return null;
+  return kept.measure === "done"
+    ? "Este perfil ya terminó las tarjetas y tiene resultado. Empezarlas de nuevo abre una corrida nueva con las mismas respuestas; el perfil pasa a esa y la anterior queda guardada en el Core."
+    : "Este perfil tiene tarjetas a medias. Empezarlas de nuevo abre una corrida nueva con las mismas respuestas; el perfil pasa a esa y la anterior queda guardada en el Core.";
 }
 
 type Mode = "voice" | "chat";
@@ -527,166 +621,6 @@ function StageJump({
           ) : null}
         </div>
       ))}
-    </div>
-  );
-}
-
-const PROFILE_NAME = /^[a-z0-9-_]{1,40}$/;
-
-/**
- * Development only, next to the stage switch: named copies of the service's
- * database, to come back to a point of the onboarding as many times as wanted.
- * It exists only where the server says it can run them, so without the script
- * configured it is not drawn at all. The panel and the name field are always
- * mounted and brought in with opacity and scale, so each has a way in and a
- * way out.
- */
-function ProfilesJump({ onLoaded }: { onLoaded: (stage: "result" | "measure") => void }) {
-  const [available, setAvailable] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [naming, setNaming] = useState(false);
-  const [name, setName] = useState("");
-  const [profiles, setProfiles] = useState<Profile[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let current = true;
-    void profilesAvailable().then((yes) => current && setAvailable(yes));
-    return () => {
-      current = false;
-    };
-  }, []);
-
-  const refresh = useCallback(async () => setProfiles(await listProfiles()), []);
-
-  if (!available) return null;
-
-  const valid = PROFILE_NAME.test(name);
-  const guard = async (work: () => Promise<boolean>) => {
-    setBusy(true);
-    setFailed(false);
-    const ok = await work().catch(() => false);
-    setFailed(!ok);
-    setBusy(false);
-  };
-  const save = () =>
-    guard(async () => {
-      const saved = await saveProfile(name);
-      if (!saved.ok) return false;
-      setName("");
-      setNaming(false);
-      await refresh();
-      return true;
-    });
-  const load = (profile: string) =>
-    guard(async () => {
-      const loaded = await loadProfile(profile);
-      if (!loaded.ok) return false;
-      setOpen(false);
-      onLoaded(loaded.stage);
-      return true;
-    });
-
-  const layer = "col-start-1 row-start-1 transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.2,0.8,0,1)]";
-  return (
-    <div className="relative">
-      <div
-        inert={!open}
-        className={cn(
-          "absolute bottom-full left-0 origin-bottom-left pb-1.5 transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.2,0.8,0,1)]",
-          open ? "scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0",
-        )}
-      >
-        <div className="flex w-52 flex-col gap-0.5 rounded-xl border border-dashed border-black/25 bg-white/95 p-0.5 text-[11px] leading-4 shadow-[0_6px_16px_-8px_rgb(0_0_0/0.25)]">
-          <div className="grid">
-            <button
-              type="button"
-              inert={naming}
-              onClick={() => setNaming(true)}
-              className={cn(
-                layer,
-                "cursor-pointer rounded-[10px] px-2 py-1 text-left font-medium text-black/70 hover:bg-black/[0.06]",
-                naming && "pointer-events-none scale-95 opacity-0",
-              )}
-            >
-              Guardar perfil
-            </button>
-            <form
-              inert={!naming}
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (valid && !busy) void save();
-              }}
-              className={cn(
-                layer,
-                "flex origin-left items-center gap-1 px-0.5",
-                !naming && "pointer-events-none scale-95 opacity-0",
-              )}
-            >
-              <input
-                value={name}
-                onChange={(event) => setName(event.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, ""))}
-                maxLength={40}
-                placeholder="nombre"
-                aria-label="Nombre del perfil"
-                className="min-w-0 flex-1 rounded-[10px] border border-black/15 bg-white px-2 py-1 text-black/80 outline-none select-text focus:border-black/40"
-              />
-              <button
-                type="submit"
-                disabled={!valid || busy}
-                className="cursor-pointer rounded-[10px] bg-black/80 px-2 py-1 font-medium text-white disabled:opacity-40"
-              >
-                Ok
-              </button>
-            </form>
-          </div>
-          <div
-            className={cn(
-              "flex max-h-48 flex-col overflow-y-auto transition-opacity duration-150",
-              profiles ? "opacity-100" : "opacity-0",
-            )}
-          >
-            {profiles?.length === 0 ? (
-              <span className="px-2 py-1 text-black/45">Sin perfiles</span>
-            ) : null}
-            {profiles?.map((profile) => (
-              <button
-                key={profile.name}
-                type="button"
-                disabled={busy}
-                onClick={() => void load(profile.name)}
-                className="flex cursor-pointer items-baseline justify-between gap-2 rounded-[10px] px-2 py-1 text-left font-medium text-black/70 hover:bg-black/[0.06] disabled:opacity-50"
-              >
-                <span className="truncate">{profile.name}</span>
-                <span className="shrink-0 text-[10px] font-normal text-black/40">{profile.when}</span>
-              </button>
-            ))}
-          </div>
-          <span
-            className={cn(
-              "px-2 text-black/50 transition-opacity duration-150",
-              failed ? "py-1 opacity-100" : "h-0 overflow-hidden opacity-0",
-            )}
-          >
-            No se pudo
-          </span>
-        </div>
-      </div>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => {
-          if (!open) void refresh();
-          setOpen((value) => !value);
-        }}
-        className={cn(
-          "cursor-pointer rounded-full border border-dashed border-black/25 bg-white/80 px-2.5 py-1.5 text-[11px] leading-4 font-medium backdrop-blur-sm transition-colors duration-150",
-          open ? "bg-black/80 text-white" : "text-black/60 hover:bg-black/[0.06]",
-        )}
-      >
-        Perfiles
-      </button>
     </div>
   );
 }

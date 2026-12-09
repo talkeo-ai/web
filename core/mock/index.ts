@@ -124,6 +124,7 @@ function serveable(items: Item[], client: ClientDeclaration): Item[] {
 
 const SELF_RATING_IDS = ["q4", "4"];
 const selfRatings = new Map<string, string | null>();
+const declared = new Map<string, { question_id: string; answer_id: string }[]>();
 const CHECKED_BANDS: Band[] = ["A1", "A2", "B1", "B2", "C1"];
 
 function wordsOf(band: Band): { item_id: string; word: string; invented: boolean }[] {
@@ -447,6 +448,14 @@ export function createMockCore(): CorePort {
       return resultOf(session_id);
     },
 
+    async getOnboardingState({ session_id }) {
+      return {
+        schema_version: SCHEMA_VERSION,
+        answers: declared.get(session_id) ?? [],
+        measure: "not_started" as const,
+      };
+    },
+
     async getCheckWords() {
       return {
         schema_version: SCHEMA_VERSION,
@@ -461,6 +470,7 @@ export function createMockCore(): CorePort {
     // --- writes ---
 
     async submitOnboardingAnswers({ session_id, answers }) {
+      declared.set(session_id, [...answers]);
       selfRatings.set(
         session_id,
         answers.find((answer) => SELF_RATING_IDS.includes(answer.question_id))

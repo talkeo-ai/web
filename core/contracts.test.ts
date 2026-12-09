@@ -98,6 +98,7 @@ const RECORDED: [tool: ToolName, variant: string, value: unknown][] = [
   ["edit_plan_card", "", planCard.edit_plan_card],
 
   ["submit_onboarding_answers", "", measureResult.submit_onboarding_answers],
+  ["get_onboarding_state", "", measureResult.get_onboarding_state],
   ["get_measure_result", "", measureResult.get_measure_result],
   ["get_check_words", "", measureResult.get_check_words],
   ["submit_check_taps", "", measureResult.submit_check_taps],
@@ -151,8 +152,8 @@ describe("the recorded answers of the service", () => {
 
 describe("the catalog", () => {
   it("names every call the service catalogs, and no more", () => {
-    expect(TOOL_NAMES).toHaveLength(41);
-    expect(new Set(TOOL_NAMES).size).toBe(41);
+    expect(TOOL_NAMES).toHaveLength(42);
+    expect(new Set(TOOL_NAMES).size).toBe(42);
   });
 
   it("has a recorded answer for every call", () => {

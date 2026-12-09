@@ -1,102 +1,140 @@
 "use server";
 
-import { execFile } from "node:child_process";
-
 import { core } from "@/core";
+import { isCoreError } from "@/core/contracts";
+import { routing } from "@/lib/i18n/routing";
+import { QUESTIONS } from "@/lib/onboarding/questions";
 
-import { knownSession, rememberSession } from "./session";
+import { readProfiles, writeProfiles } from "./profiles-store";
+import { forgetSession, knownSession, newSession, rememberSession } from "./session";
 
 /**
- * Development only: named copies of the service's database, to go back to a
- * point of the onboarding as many times as wanted. The copying is done by a
- * script that lives outside this repo; this file only runs it and points the
- * browser's run back at the one the copy was taken on.
+ * Development only: named runs, to go back to a point of the onboarding as
+ * many times as wanted. A profile is a name and the run it points at; what
+ * the run holds is the service's, read from it each time the list is drawn.
+ * Using a profile points this browser's run at it, so everything the page
+ * does from then on is kept under that profile.
  *
- * Every action refuses unless this is a development server with the script
- * configured, so a production build has nothing to run even if somebody
- * calls it by hand. Names and ids are checked here and not trusted from the
- * caller, and the script is run without a shell.
+ * Every action refuses outside a development server, so a production build
+ * has nothing to answer even if somebody calls it by hand. Names are checked
+ * here and not trusted from the caller.
  */
 
 const NAME = /^[a-z0-9-_]{1,40}$/;
-const RUN = /^[A-Za-z0-9_-]{1,80}$/;
-const SCRIPT_MS = 60_000;
 
-export type Profile = { name: string; when: string; run: string };
-export type ProfileOutcome = { ok: true } | { ok: false };
-export type LoadOutcome = { ok: true; stage: "result" | "measure" } | { ok: false };
+export type ProfileProgress = {
+  /** The name typed in the first question, when there is one. */
+  typed: string | null;
+  answered: number;
+  of: number;
+  measure: "not_started" | "in_progress" | "done";
+};
 
-function script(): string | null {
-  if (process.env.NODE_ENV !== "development") return null;
-  return process.env.ONBOARDING_PROFILES_SCRIPT || null;
-}
+export type Profile = {
+  name: string;
+  run: string;
+  created: string;
+  active: boolean;
+  /** Null when the service does not know the run: another database, or one reset. */
+  progress: ProfileProgress | null;
+};
 
-function run(path: string, args: string[]): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile("bash", [path, ...args], { timeout: SCRIPT_MS }, (error, stdout, stderr) => {
-      if (error) reject(new Error(stderr.trim() || error.message));
-      else resolve(stdout);
-    });
-  });
-}
+export type Profiles = {
+  profiles: Profile[];
+  /** The run this browser is on when no profile names it, so it can be given a name. */
+  unnamed: { run: string; progress: ProfileProgress | null } | null;
+};
 
-/** Whether the profile buttons have anything to run: the page hides them when not. */
+const development = () => process.env.NODE_ENV === "development" && Boolean(process.env.CORE_URL);
+
 export async function profilesAvailable(): Promise<boolean> {
-  return script() !== null;
+  return development();
 }
 
-export async function listProfiles(): Promise<Profile[] | null> {
-  const path = script();
-  if (!path) return null;
-  try {
-    const out = await run(path, ["list"]);
-    return out
-      .split("\n")
-      .filter(Boolean)
-      .flatMap((line) => {
-        const [name, when = "", id = ""] = line.split("\t");
-        return NAME.test(name) ? [{ name, when, run: id }] : [];
-      });
-  } catch (error) {
-    console.error("the profiles did not list:", error instanceof Error ? error.message : error);
-    return null;
-  }
+export async function listProfiles(): Promise<Profiles | null> {
+  if (!development()) return null;
+  const current = await knownSession();
+  const stored = await readProfiles();
+  const profiles = await Promise.all(
+    stored.map(async (each) => ({
+      ...each,
+      active: each.run === current,
+      progress: await progressOf(each.run),
+    })),
+  );
+  const unnamed =
+    current && !stored.some((each) => each.run === current)
+      ? { run: current, progress: await progressOf(current) }
+      : null;
+  return { profiles, unnamed };
 }
 
-/** A copy of the database as it is, kept with the run this browser is on. */
-export async function saveProfile(name: string): Promise<ProfileOutcome> {
-  const path = script();
-  const session = await knownSession();
-  if (!path || !session || typeof name !== "string" || !NAME.test(name) || !RUN.test(session)) {
-    return { ok: false };
-  }
-  try {
-    await run(path, ["save", name, session]);
-    return { ok: true };
-  } catch (error) {
-    console.error("the profile was not saved:", error instanceof Error ? error.message : error);
-    return { ok: false };
-  }
+/** A new profile on a new run, which this browser moves to: the onboarding from its first question. */
+export async function newProfile(name: string, locale: string): Promise<boolean> {
+  const asked = routing.locales.find((each) => each === locale);
+  if (!development() || !asked || typeof name !== "string" || !NAME.test(name)) return false;
+  const stored = await readProfiles();
+  if (stored.some((each) => each.name === name)) return false;
+  const { session_id } = await newSession(asked);
+  await writeProfiles([...stored, { name, run: session_id, created: new Date().toISOString() }]);
+  return true;
+}
+
+/** The run this browser is on, kept under a name. */
+export async function nameCurrent(name: string): Promise<boolean> {
+  const current = await knownSession();
+  if (!development() || !current || typeof name !== "string" || !NAME.test(name)) return false;
+  const stored = await readProfiles();
+  if (stored.some((each) => each.name === name || each.run === current)) return false;
+  await writeProfiles([...stored, { name, run: current, created: new Date().toISOString() }]);
+  return true;
+}
+
+export async function switchProfile(name: string): Promise<boolean> {
+  if (!development() || typeof name !== "string") return false;
+  const found = (await readProfiles()).find((each) => each.name === name);
+  if (!found) return false;
+  await rememberSession(found.run);
+  return true;
 }
 
 /**
- * The database back to a copy, and this browser back to its run. Where the
- * cards of that run are over the page goes to the result; where they are not,
- * it goes on with that same run and does not open another.
+ * The name goes; the run stays in the service, as any run somebody left does.
+ * Deleting the profile this browser is on leaves it on no run, so the page
+ * opens on the first question as a new visitor would.
  */
-export async function loadProfile(name: string): Promise<LoadOutcome> {
-  const path = script();
-  if (!path || typeof name !== "string" || !NAME.test(name)) return { ok: false };
+export async function deleteProfile(name: string): Promise<boolean> {
+  if (!development() || typeof name !== "string") return false;
+  const stored = await readProfiles();
+  const found = stored.find((each) => each.name === name);
+  if (!found) return false;
+  await writeProfiles(stored.filter((each) => each.name !== name));
+  if (found.run === (await knownSession())) await forgetSession();
+  return true;
+}
+
+/** This browser on no run at all, as after clearing the site's data. */
+export async function leaveRun(): Promise<boolean> {
+  if (!development()) return false;
+  await forgetSession();
+  return true;
+}
+
+async function progressOf(run: string): Promise<ProfileProgress | null> {
   try {
-    const out = await run(path, ["load", name]);
-    const last = out.trim().split("\n").pop() ?? "";
-    const id = last.startsWith("run=") ? last.slice(4) : "";
-    if (!RUN.test(id)) return { ok: false };
-    await rememberSession(id);
-    const next = await core().getNextItem({ session_id: id });
-    return { ok: true, stage: next.item ? "measure" : "result" };
+    const state = await core().getOnboardingState({ session_id: run });
+    const asked = new Set(state.answers.map((pair) => pair.question_id));
+    const typed = state.answers.find((pair) => pair.question_id === "q1")?.answer_id ?? null;
+    return {
+      typed,
+      answered: QUESTIONS.filter((_, index) => asked.has(`q${index + 1}`)).length,
+      of: QUESTIONS.length,
+      measure: state.measure,
+    };
   } catch (error) {
-    console.error("the profile did not load:", error instanceof Error ? error.message : error);
-    return { ok: false };
+    if (!(isCoreError(error) && error.code === "BAD_ID")) {
+      console.error("a profile's run could not be read:", error instanceof Error ? error.message : error);
+    }
+    return null;
   }
 }

@@ -57,3 +57,6 @@ next-env.d.ts
 # agent tooling installed locally (skills), not part of the app
 .agents/
 skills-lock.json
+
+# development profiles (named onboarding runs), local only
+/.dev/

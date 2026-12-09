@@ -61,6 +61,7 @@ export function createHttpCore(baseUrl: string): CorePort {
     getPlanCard: (request) => call("get_plan_card", request),
     getDelta: (request) => call("get_delta", request),
     getMeasureResult: (request) => call("get_measure_result", request),
+    getOnboardingState: (request) => call("get_onboarding_state", request),
     getCheckWords: (request) => call("get_check_words", request),
 
     createAnonymousUser: () => call("create_anonymous_user"),

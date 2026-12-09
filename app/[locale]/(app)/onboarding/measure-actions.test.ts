@@ -5,6 +5,7 @@ const submitOnboardingAnswers = vi.fn(async () => ({ ok: true as const }));
 vi.mock("@/core", () => ({
   core: () => ({ submitOnboardingAnswers }),
 }));
+vi.mock("./profiles-store", () => ({ moveProfileRun: vi.fn() }));
 vi.mock("./session", () => ({
   PAGE_RUN: "page",
   knownSession: async () => null,

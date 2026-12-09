@@ -1,6 +1,9 @@
 "use client";
 
+import { useLocale } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+
+import { saveAnswers } from "@/app/[locale]/(app)/onboarding/measure-actions";
 
 import { Button } from "@/components/ui/button";
 import { hush, sayQuestion } from "@/lib/audio/say";
@@ -14,7 +17,7 @@ import {
   type Option,
   type Question,
 } from "@/lib/onboarding/questions";
-import { clearProgress, readProgress, saveProgress } from "@/lib/onboarding/progress";
+import { clearProgress, readProgress, saveProgress, type Progress } from "@/lib/onboarding/progress";
 import { playSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +42,19 @@ type Props = {
   /** Which question is on screen, so whoever shows progress can follow. */
   onStep: (step: number) => void;
   onDone: (answers: Answers) => void;
+  /**
+   * Where to open: what the run kept, or a place a development jump chose.
+   * Left out, it is what this device remembers.
+   */
+  from?: Progress | null;
+  /** `from` is already what the run holds, so opening on it gives the run nothing. */
+  kept?: boolean;
 };
+
+/** Taps closer than this go to the run as one save. */
+const SAVE_AFTER_MS = 400;
+/** The longest the last question waits on its save before handing over. */
+const LAST_SAVE_MS = 1500;
 
 const onBrowser = () => true;
 const onServer = () => false;
@@ -55,8 +70,8 @@ export function Questions(props: Props) {
   return here ? <Asked {...props} /> : null;
 }
 
-function Asked({ active, onStep, onDone }: Props) {
-  const [from] = useState(readProgress);
+function Asked({ active, onStep, onDone, from: given, kept = false }: Props) {
+  const [from] = useState(() => (given === undefined ? readProgress() : given));
   const [step, setStep] = useState(from?.step ?? 0);
   const [answers, setAnswers] = useState<Answers>(from?.answers ?? {});
   const [leaving, setLeaving] = useState(false);
@@ -65,6 +80,34 @@ function Asked({ active, onStep, onDone }: Props) {
 
   useEffect(() => onStep(step), [onStep, step]);
   useEffect(() => saveProgress({ step, answers }), [step, answers]);
+
+  // Every change goes to the run, whole, a moment after the last tap, and
+  // one save after the other: the first one is what makes the run, and two
+  // at once would make two. The page never waits on it.
+  const locale = useLocale();
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const pending = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Compared with what the run was last given, and not with "the first
+  // render": development mounts every effect twice, and a second first run
+  // sent a save nobody had made.
+  const lastSaved = useRef<string | null>(kept ? JSON.stringify(from?.answers ?? {}) : null);
+  const unsaved = useRef(!kept);
+  const save = (now: Answers) => {
+    clearTimeout(pending.current);
+    unsaved.current = false;
+    lastSaved.current = JSON.stringify(now);
+    saving.current = saving.current.then(() => saveAnswers(locale, now)).catch(() => {});
+    return saving.current;
+  };
+  useEffect(() => {
+    if (JSON.stringify(answers) === lastSaved.current) return;
+    unsaved.current = true;
+    clearTimeout(pending.current);
+    pending.current = setTimeout(() => void save(answers), SAVE_AFTER_MS);
+    // `save` reads only refs and the locale, which does not change here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answers]);
+  useEffect(() => () => clearTimeout(pending.current), []);
 
   // The line is asked for when the question changes, with the answers as they
   // stand then. Read through a ref so picking an option does not ask again.
@@ -118,7 +161,14 @@ function Asked({ active, onStep, onDone }: Props) {
     // The last one hands over without a word of its own: what comes after
     // takes the answer and says what is next in one breath.
     clearProgress();
-    onDone(answers);
+    // What comes next opens on the run, so the last answers reach it first.
+    const done = answers;
+    // A run that does not answer does not hold the page: the cards send the
+    // answers again when they open.
+    const landed = unsaved.current ? save(done) : saving.current;
+    void Promise.race([landed, new Promise((wait) => setTimeout(wait, LAST_SAVE_MS))]).then(() =>
+      onDone(done),
+    );
   };
 
   const back = () => {

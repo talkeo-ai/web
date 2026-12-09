@@ -5,9 +5,10 @@ import { z } from "zod";
 import { core } from "@/core";
 import { isCoreError, type ItemResponse, type NextStep } from "@/core/contracts";
 import { routing, type Locale } from "@/lib/i18n/routing";
-import { QUESTIONS, cleanName } from "@/lib/onboarding/questions";
+import { QUESTIONS, cleanName, type Answers } from "@/lib/onboarding/questions";
 import type { Reply, Step } from "@/lib/measure/source";
 
+import { moveProfileRun } from "./profiles-store";
 import { PAGE_RUN, knownSession, newSession } from "./session";
 
 /**
@@ -61,9 +62,19 @@ export async function openMeasure(
         if (isCoreError(error) && error.code === "BAD_ID") return null;
         throw error;
       });
-      if (step) return { from: "service", step, session: known };
+      if (step) {
+        // The questions were kept as they were answered; this is the last
+        // word on them, in case the last tap had not landed yet. A page that
+        // holds none says nothing, rather than emptying what the run has.
+        if (answers && typeof answers === "object" && Object.keys(answers).length > 0) {
+          await giveAnswers(known, answers);
+        }
+        return { from: "service", step, session: known };
+      }
     }
+    const left = await knownSession();
     const { session_id } = await newSession(asked satisfies Locale);
+    if (left) await moveProfileRun(left, session_id);
     await giveAnswers(session_id, answers);
     return { from: "service", step: await cardOf(session_id), session: session_id };
   } catch (error) {
@@ -158,6 +169,64 @@ function stepOf(result: NextStep): Step {
   throw new Error(`the measurement served ${item.instrument}, which this client does not draw`);
 }
 
+/**
+ * Every answer the questions hold, given to the run as it changes. The run is
+ * made on the first one, so what somebody answers is kept from their first
+ * tap, and coming back finds it. The whole set goes each time and replaces
+ * the one before. The page does not wait on this.
+ */
+export async function saveAnswers(locale: string, answers: unknown): Promise<void> {
+  if (!process.env.CORE_URL) return;
+  const asked = routing.locales.find((each) => each === locale);
+  if (!asked) return;
+  try {
+    const sessionId = (await knownSession()) ?? (await newSession(asked)).session_id;
+    await giveAnswers(sessionId, answers, true);
+  } catch (error) {
+    console.error("the answers were not kept:", error instanceof Error ? error.message : error);
+  }
+}
+
+export type KeptRun = {
+  answers: Answers;
+  measure: "not_started" | "in_progress" | "done";
+};
+
+/**
+ * What the run this browser is in holds, for drawing the onboarding where it
+ * was left. No run yet, or one the service does not know (another
+ * deployment, a database reset), holds nothing: the first question. Null is
+ * for when there is no service, or it did not answer, and the page goes on
+ * from what the device remembers.
+ */
+export async function keptRun(): Promise<KeptRun | null> {
+  if (!process.env.CORE_URL) return null;
+  const nothing: KeptRun = { answers: {}, measure: "not_started" };
+  const sessionId = await knownSession();
+  if (!sessionId) return nothing;
+  try {
+    const state = await core().getOnboardingState({ session_id: sessionId });
+    return { answers: answersFrom(state.answers), measure: state.measure };
+  } catch (error) {
+    if (isCoreError(error) && error.code === "BAD_ID") return nothing;
+    console.error("the run could not be read:", error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
+/** The service's pairs back into the questions' own shape. */
+function answersFrom(pairs: { question_id: string; answer_id: string }[]): Answers {
+  const answers: Answers = {};
+  QUESTIONS.forEach((question, index) => {
+    const given = pairs
+      .filter((pair) => pair.question_id === `q${index + 1}`)
+      .map((pair) => pair.answer_id);
+    if (given.length === 0) return;
+    answers[question.id] = question.kind === "many" ? given : given[0];
+  });
+  return answers;
+}
+
 /** The one door for the questions' answers, which a run has once it exists. */
 const answersSchema = z.record(z.string(), z.union([z.string().max(60), z.array(z.string().max(60)).max(20)]));
 
@@ -170,7 +239,7 @@ const answersSchema = z.record(z.string(), z.union([z.string().max(60), z.array(
  * Best effort: a service that did not take them leaves the measurement the
  * same, and the person is not made to wait on it or told about it.
  */
-async function giveAnswers(sessionId: string, raw: unknown): Promise<void> {
+async function giveAnswers(sessionId: string, raw: unknown, evenNone = false): Promise<void> {
   const given = answersSchema.safeParse(raw);
   if (!given.success) return;
   const answers = QUESTIONS.flatMap((question, index) => {
@@ -182,7 +251,9 @@ async function giveAnswers(sessionId: string, raw: unknown): Promise<void> {
     if (value === undefined) return [];
     return [value].flat().map((answer_id) => ({ question_id: `q${index + 1}`, answer_id }));
   });
-  if (answers.length === 0) return;
+  // None at all is said only by the questions, where it is somebody who took
+  // their answers back; opening the cards with none has nothing to say.
+  if (answers.length === 0 && !evenNone) return;
   await core()
     .submitOnboardingAnswers({ session_id: sessionId, answers })
     .catch((error: unknown) => {

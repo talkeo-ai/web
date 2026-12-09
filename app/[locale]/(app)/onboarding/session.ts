@@ -57,3 +57,8 @@ export async function rememberSession(sessionId: string) {
     maxAge: KEEPS_FOR,
   });
 }
+
+/** This browser on no run: the next answer opens a new one, as for somebody who cleared the site's data. */
+export async function forgetSession() {
+  (await cookies()).delete(SESSION_COOKIE);
+}
