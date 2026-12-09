@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale } from "next-intl";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import {
   deleteProfile,
@@ -14,10 +14,37 @@ import {
   type ProfileProgress,
   type Profiles,
 } from "@/app/[locale]/(app)/onboarding/profiles-actions";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
 /**
- * Development only: the profiles, each a named run, in a dialog that shows
+ * Development only: the profiles, each a named run, as a table in a dialog:
  * which one is in use and how far each got. Using one, making one or
  * deleting one moves this browser's run, and `onChanged` redraws the
  * onboarding from what that run holds. It is not drawn where the server says
@@ -25,7 +52,6 @@ import { cn } from "@/lib/utils";
  */
 
 const NAME = /^[a-z0-9-_]{1,40}$/;
-const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
 export function ProfilesButton({ onChanged }: { onChanged: () => void }) {
   const [available, setAvailable] = useState(false);
@@ -52,7 +78,7 @@ export function ProfilesButton({ onChanged }: { onChanged: () => void }) {
       </button>
       <ProfilesDialog
         open={open}
-        onClose={() => setOpen(false)}
+        onOpenChange={setOpen}
         onChanged={() => {
           setOpen(false);
           onChanged();
@@ -64,31 +90,36 @@ export function ProfilesButton({ onChanged }: { onChanged: () => void }) {
 
 function ProfilesDialog({
   open,
-  onClose,
+  onOpenChange,
   onChanged,
 }: {
   open: boolean;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
   onChanged: () => void;
 }) {
   const locale = useLocale();
   const [list, setList] = useState<Profiles | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState("");
+  const [naming, setNaming] = useState(false);
   const [named, setNamed] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => setList(await listProfiles()), []);
-  // Each opening starts clean: no failure left from before, nothing half deleted.
+  // Each opening starts clean: no failure left from before, no field half typed.
   const [opened, setOpened] = useState(open);
   if (open !== opened) {
     setOpened(open);
     if (open) {
-      setFailed(false);
-      setDeleting(null);
+      setFailed(null);
+      setCreating(false);
+      setNaming(false);
+      setSearch("");
     }
   }
+  const [loaded, setLoaded] = useState(0);
   useEffect(() => {
     if (!open) return;
     let current = true;
@@ -96,170 +127,281 @@ function ProfilesDialog({
     return () => {
       current = false;
     };
-  }, [open]);
+  }, [open, loaded]);
 
-  const act = async (work: () => Promise<boolean>, moves: boolean) => {
+  const act = async (work: () => Promise<boolean>, moves: boolean, failure: string) => {
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     const ok = await work().catch(() => false);
     setBusy(false);
-    if (!ok) return setFailed(true);
+    if (!ok) {
+      setFailed(failure);
+      return false;
+    }
     if (moves) onChanged();
-    else await refresh();
+    else setLoaded((value) => value + 1);
+    return true;
   };
 
+  const create = (event: FormEvent) => {
+    event.preventDefault();
+    if (!NAME.test(created) || busy) return;
+    void act(() => newProfile(created, locale), true, `Ya hay un perfil "${created}".`).then(
+      (ok) => ok && setCreated(""),
+    );
+  };
+  const name = (event: FormEvent) => {
+    event.preventDefault();
+    if (!NAME.test(named) || busy) return;
+    void act(() => nameCurrent(named), false, `Ya hay un perfil "${named}".`).then((ok) => {
+      if (!ok) return;
+      setNamed("");
+      setNaming(false);
+    });
+  };
+
+  const shown = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    const all = list?.profiles ?? [];
+    return term
+      ? all.filter(
+          (each) =>
+            each.name.includes(term) || (each.progress?.typed ?? "").toLowerCase().includes(term),
+        )
+      : all;
+  }, [list, search]);
+  const empty = list !== null && list.profiles.length === 0 && !list.unnamed;
+
   return (
-    <Dialog open={open} onClose={onClose} title="Perfiles (desarrollo)">
-      <div className="flex flex-col gap-1">
-        {list?.profiles.length === 0 && !list.unnamed ? (
-          <p className="px-1 py-2 text-black/45">Todavía no hay perfiles.</p>
-        ) : null}
-        {list?.unnamed ? (
-          <Row
-            title="Sin nombre"
-            hint="la que está en uso"
-            active
-            progress={list.unnamed.progress}
-          >
-            <form
-              className="flex items-center gap-1"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (NAME.test(named) && !busy) {
-                  void act(() => nameCurrent(named), false).then(() => setNamed(""));
-                }
-              }}
-            >
-              <NameInput value={named} onChange={setNamed} placeholder="nombre" />
-              <Small kind="dark" disabled={!NAME.test(named) || busy} submit>
-                Guardar
-              </Small>
-            </form>
-          </Row>
-        ) : null}
-        {list?.profiles.map((profile) => (
-          <Row
-            key={profile.name}
-            title={profile.name}
-            active={profile.active}
-            progress={profile.progress}
-          >
-            {deleting === profile.name ? (
-              <span className="flex items-center gap-1">
-                <span className="text-black/50">¿Borrar?</span>
-                <Small
-                  kind="danger"
-                  disabled={busy}
-                  onClick={() => void act(() => deleteProfile(profile.name), profile.active)}
-                >
-                  Sí
-                </Small>
-                <Small onClick={() => setDeleting(null)}>No</Small>
-              </span>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="flex max-h-[85dvh] flex-col gap-0 p-0 sm:max-w-[920px]">
+          <DialogHeader className="border-b px-6 pt-6 pb-4">
+            <DialogTitle className="text-lg">Perfiles</DialogTitle>
+            <DialogDescription>
+              Cada perfil es una corrida del onboarding guardada en el Core. Lo que hagas en
+              pantalla se guarda en el que está en uso.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-wrap items-center gap-2 border-b px-6 py-3">
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Buscar por perfil o nombre"
+              aria-label="Buscar"
+              className="h-10 min-w-0 flex-1 rounded-xl border bg-transparent px-3 text-sm outline-none select-text focus:border-foreground/40"
+            />
+            {creating ? (
+              <form onSubmit={create} className="flex items-center gap-2">
+                <NameField value={created} onChange={setCreated} placeholder="nombre-del-perfil" />
+                <Button type="submit" size="sm" disabled={!NAME.test(created) || busy}>
+                  Crear
+                </Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setCreating(false)}>
+                  Cancelar
+                </Button>
+              </form>
             ) : (
-              <span className="flex items-center gap-1">
-                {profile.active ? null : (
-                  <Small
-                    kind="dark"
-                    disabled={busy}
-                    onClick={() => void act(() => switchProfile(profile.name), true)}
-                  >
-                    Usar
-                  </Small>
-                )}
-                <Small disabled={busy} onClick={() => setDeleting(profile.name)}>
-                  Borrar
-                </Small>
-              </span>
+              <Button size="sm" onClick={() => setCreating(true)}>
+                Nuevo perfil
+              </Button>
             )}
-          </Row>
-        ))}
-      </div>
+          </div>
 
-      <div className="mt-3 flex flex-col gap-2 border-t border-black/10 pt-3">
-        <form
-          className="flex items-center gap-1"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (NAME.test(created) && !busy) {
-              void act(() => newProfile(created, locale), true).then(() => setCreated(""));
-            }
-          }}
-        >
-          <NameInput value={created} onChange={setCreated} placeholder="nombre del perfil nuevo" />
-          <Small kind="dark" disabled={!NAME.test(created) || busy} submit>
-            Perfil nuevo
-          </Small>
-        </form>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-black/45">Sin perfil es como borrar los datos del sitio.</span>
-          <Small disabled={busy} onClick={() => void act(leaveRun, true)}>
-            Empezar sin perfil
-          </Small>
-        </div>
-        <span
-          className={cn(
-            "text-[#c81e16] transition-opacity duration-150",
-            failed ? "opacity-100" : "h-0 overflow-hidden opacity-0",
-          )}
-        >
-          No se pudo. Si el nombre ya existe, elegí otro.
-        </span>
-      </div>
-    </Dialog>
+          <div className="min-h-0 flex-1 overflow-auto px-2">
+            {list === null ? (
+              <p className="text-muted-foreground px-4 py-10 text-center text-sm">Cargando…</p>
+            ) : empty ? (
+              <p className="text-muted-foreground px-4 py-10 text-center text-sm">
+                Todavía no hay perfiles. Creá uno con “Nuevo perfil”.
+              </p>
+            ) : (
+              <Table>
+                <TableHeader className="bg-background sticky top-0 z-10">
+                  <TableRow>
+                    <TableHead className="pl-4">Perfil</TableHead>
+                    <TableHead>Nombre</TableHead>
+                    <TableHead>Preguntas</TableHead>
+                    <TableHead>Tarjetas</TableHead>
+                    <TableHead>Resultado</TableHead>
+                    <TableHead>Creado</TableHead>
+                    <TableHead className="pr-4 text-right">Acciones</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {list.unnamed ? (
+                    <TableRow className="bg-surface-secondary/60">
+                      <TableCell className="pl-4">
+                        <div className="flex items-center gap-2">
+                          <span className="text-muted-foreground italic">Sin nombre</span>
+                          <Badge>En uso</Badge>
+                        </div>
+                      </TableCell>
+                      <Progress progress={list.unnamed.progress} />
+                      <TableCell className="text-muted-foreground">—</TableCell>
+                      <TableCell className="pr-4 text-right">
+                        {naming ? (
+                          <form onSubmit={name} className="flex items-center justify-end gap-2">
+                            <NameField value={named} onChange={setNamed} placeholder="nombre" />
+                            <Button type="submit" size="sm" disabled={!NAME.test(named) || busy}>
+                              Guardar
+                            </Button>
+                          </form>
+                        ) : (
+                          <Button size="sm" variant="secondary" onClick={() => setNaming(true)}>
+                            Guardar como perfil
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
+                  {shown.map((profile) => (
+                    <TableRow
+                      key={profile.name}
+                      className={cn(profile.active && "bg-surface-secondary/60")}
+                    >
+                      <TableCell className="pl-4">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">{profile.name}</span>
+                          {profile.active ? <Badge>En uso</Badge> : null}
+                        </div>
+                      </TableCell>
+                      <Progress progress={profile.progress} />
+                      <TableCell className="text-muted-foreground whitespace-nowrap">
+                        {when(profile.created)}
+                      </TableCell>
+                      <TableCell className="pr-4">
+                        <div className="flex items-center justify-end gap-1">
+                          {profile.active ? null : (
+                            <Button
+                              size="sm"
+                              disabled={busy}
+                              onClick={() =>
+                                void act(
+                                  () => switchProfile(profile.name),
+                                  true,
+                                  "No se pudo usar ese perfil.",
+                                )
+                              }
+                            >
+                              Usar
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() => setDeleting(profile.name)}
+                          >
+                            Borrar
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {shown.length === 0 && list.profiles.length > 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-muted-foreground py-8 text-center">
+                        Ningún perfil coincide con “{search}”.
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
+                </TableBody>
+              </Table>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t px-6 py-4">
+            <p
+              className={cn(
+                "text-sm transition-opacity duration-150",
+                failed ? "text-destructive opacity-100" : "text-muted-foreground",
+              )}
+            >
+              {failed ?? "Empezar sin perfil es lo mismo que borrar los datos del sitio."}
+            </p>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => void act(leaveRun, true, "No se pudo salir del perfil.")}
+            >
+              Empezar sin perfil
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Confirm
+        open={deleting !== null}
+        onOpenChange={(next) => !next && setDeleting(null)}
+        title={`¿Borrar el perfil “${deleting ?? ""}”?`}
+        description="Se borra el nombre. La corrida sigue guardada en el Core, pero ya no aparece acá."
+        action="Borrar"
+        onConfirm={() => {
+          const target = list?.profiles.find((each) => each.name === deleting);
+          setDeleting(null);
+          if (target) {
+            void act(() => deleteProfile(target.name), target.active, "No se pudo borrar.");
+          }
+        }}
+      />
+    </>
   );
 }
 
-function Row({
-  title,
-  hint,
-  active,
-  progress,
-  children,
-}: {
-  title: string;
-  hint?: string;
-  active: boolean;
-  progress: ProfileProgress | null;
-  children: ReactNode;
-}) {
+/** The three columns of how far a run got. */
+function Progress({ progress }: { progress: ProfileProgress | null }) {
+  if (!progress) {
+    return (
+      <TableCell colSpan={4} className="text-muted-foreground">
+        El Core no conoce esta corrida
+      </TableCell>
+    );
+  }
+  const share = progress.of === 0 ? 0 : progress.answered / progress.of;
   return (
-    <div
-      className={cn(
-        "flex items-center justify-between gap-3 rounded-xl px-2.5 py-2",
-        active ? "bg-black/[0.06]" : "",
-      )}
-    >
-      <div className="min-w-0">
-        <div className="flex items-center gap-1.5">
-          <span className="truncate font-semibold text-black/80">{title}</span>
-          {active ? (
-            <span className="rounded-full bg-black/80 px-1.5 text-[10px] leading-4 font-medium text-white">
-              en uso
-            </span>
-          ) : null}
-          {hint ? <span className="text-black/40">{hint}</span> : null}
+    <>
+      <TableCell className="max-w-[180px] truncate">{progress.typed ?? "—"}</TableCell>
+      <TableCell>
+        <div className="flex items-center gap-2">
+          <div className="bg-surface-secondary h-1.5 w-16 overflow-hidden rounded-full">
+            <div className="bg-foreground h-full rounded-full" style={{ width: `${share * 100}%` }} />
+          </div>
+          <span className="text-muted-foreground tabular-nums">
+            {progress.answered}/{progress.of}
+          </span>
         </div>
-        <div className="truncate text-black/50">{describe(progress)}</div>
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
+      </TableCell>
+      <TableCell>
+        {progress.measure === "done" ? (
+          <Badge variant="secondary">Terminadas</Badge>
+        ) : progress.measure === "in_progress" ? (
+          <Badge variant="outline">A medias</Badge>
+        ) : (
+          <span className="text-muted-foreground">Sin empezar</span>
+        )}
+      </TableCell>
+      <TableCell>
+        {progress.measure === "done" ? "Sí" : <span className="text-muted-foreground">—</span>}
+      </TableCell>
+    </>
   );
 }
 
-function describe(progress: ProfileProgress | null): string {
-  if (!progress) return "El Core no conoce esta corrida";
-  const who = progress.typed ? `${progress.typed} · ` : "";
-  const cards =
-    progress.measure === "done"
-      ? "tarjetas terminadas, con resultado"
-      : progress.measure === "in_progress"
-        ? "tarjetas a medias"
-        : "tarjetas sin empezar";
-  return `${who}preguntas ${progress.answered}/${progress.of} · ${cards}`;
+function when(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString("es-AR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
-function NameInput({
+function NameField({
   value,
   onChange,
   placeholder,
@@ -270,104 +412,45 @@ function NameInput({
 }) {
   return (
     <input
+      autoFocus
       value={value}
       onChange={(event) => onChange(event.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, ""))}
       maxLength={40}
       placeholder={placeholder}
       aria-label={placeholder}
-      className="min-w-0 flex-1 rounded-[10px] border border-black/15 bg-white px-2 py-1 text-black/80 outline-none select-text focus:border-black/40"
+      className="h-10 w-44 rounded-xl border bg-transparent px-3 text-sm outline-none select-text focus:border-foreground/40"
     />
   );
 }
 
-function Small({
-  children,
-  onClick,
-  disabled,
-  submit,
-  kind,
-}: {
-  children: ReactNode;
-  onClick?: () => void;
-  disabled?: boolean;
-  submit?: boolean;
-  kind?: "dark" | "danger";
-}) {
-  return (
-    <button
-      type={submit ? "submit" : "button"}
-      onClick={onClick}
-      disabled={disabled}
-      className={cn(
-        "cursor-pointer rounded-[10px] px-2 py-1 font-medium whitespace-nowrap transition-colors duration-150 disabled:cursor-default disabled:opacity-40",
-        kind === "dark"
-          ? "bg-black/80 text-white hover:bg-black"
-          : kind === "danger"
-            ? "bg-[#e0241b] text-white hover:bg-[#c81e16]"
-            : "text-black/60 hover:bg-black/[0.06]",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-/**
- * A development dialog: always mounted, brought in and out with opacity and
- * scale, closed by Escape or by the backdrop.
- */
-export function Dialog({
+function Confirm({
   open,
-  onClose,
+  onOpenChange,
   title,
-  children,
+  description,
+  action,
+  onConfirm,
 }: {
   open: boolean;
-  onClose: () => void;
-  title: string;
-  children: ReactNode;
+  onOpenChange: (open: boolean) => void;
+  title: ReactNode;
+  description: ReactNode;
+  action: string;
+  onConfirm: () => void;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: KeyboardEvent) => event.key === "Escape" && onClose();
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [open, onClose]);
-
   return (
-    <div
-      inert={!open}
-      className={cn(
-        "fixed inset-0 z-50 flex items-center justify-center p-4 text-[12px] leading-4 transition-opacity duration-200",
-        EASE,
-        open ? "opacity-100" : "pointer-events-none opacity-0",
-      )}
-    >
-      <div aria-hidden className="absolute inset-0 bg-black/20" onClick={onClose} />
-      <div
-        role="dialog"
-        aria-modal
-        aria-label={title}
-        className={cn(
-          "relative w-full max-w-[420px] rounded-2xl border border-dashed border-black/25 bg-white p-3 shadow-[0_18px_40px_-16px_rgb(0_0_0/0.35)] transition-[opacity,scale] duration-200",
-          EASE,
-          open ? "scale-100 opacity-100" : "scale-95 opacity-0",
-        )}
-      >
-        <div className="mb-2 flex items-center justify-between px-1">
-          <h2 className="text-[13px] font-semibold text-black/80">{title}</h2>
-          <button
-            type="button"
-            aria-label="Cerrar"
-            onClick={onClose}
-            className="cursor-pointer rounded-full px-2 text-[16px] leading-6 text-black/45 hover:bg-black/[0.06]"
-          >
-            ×
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm}>{action}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -385,14 +468,13 @@ export function OverwriteDialog({
   const [shown, setShown] = useState(ask);
   if (ask && ask !== shown) setShown(ask);
   return (
-    <Dialog open={ask !== null} onClose={onCancel} title="¿Sobrescribir?">
-      <p className="px-1 text-black/65">{shown}</p>
-      <div className="mt-3 flex justify-end gap-1">
-        <Small onClick={onCancel}>Cancelar</Small>
-        <Small kind="danger" onClick={onConfirm}>
-          Sobrescribir
-        </Small>
-      </div>
-    </Dialog>
+    <Confirm
+      open={ask !== null}
+      onOpenChange={(next) => !next && onCancel()}
+      title="¿Sobrescribir?"
+      description={shown}
+      action="Sobrescribir"
+      onConfirm={onConfirm}
+    />
   );
 }
