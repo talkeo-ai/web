@@ -3,8 +3,7 @@
 import {
   CheckIcon,
   ChevronRightIcon,
-  DatabaseIcon,
-  EyeIcon,
+  ChevronsUpDownIcon,
   LoaderCircleIcon,
   UserIcon,
 } from "lucide-react";
@@ -261,14 +260,16 @@ export function DevBar({
 
   return (
     <>
-      <div ref={root} className="relative text-[12px] leading-4 text-black/70">
-        {/* The panel is always there and brought in with opacity and scale,
-            so it has a way in and a way out. It opens upwards from the pill
-            and takes none of the screen while it is closed. */}
+      <div
+        ref={root}
+        className="relative text-[13px] leading-5 text-neutral-700"
+      >
+        {/* Always there and brought in with opacity and scale, so it has a
+            way in and a way out. It opens upwards from its button. */}
         <div
           inert={!open}
           className={cn(
-            "absolute bottom-full left-0 origin-bottom-left pb-2 transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.2,0.8,0,1)]",
+            "absolute bottom-full left-0 origin-bottom-left pb-2 transition-[opacity,scale] duration-150 ease-out",
             open
               ? "scale-100 opacity-100"
               : "pointer-events-none scale-95 opacity-0",
@@ -277,110 +278,88 @@ export function DevBar({
           <div
             role="group"
             aria-label="Desarrollo"
-            className="flex w-72 flex-col gap-3 rounded-2xl border border-black/10 bg-white p-3 shadow-[0_16px_40px_-16px_rgb(0_0_0/0.4)]"
+            className="w-64 rounded-xl border border-neutral-200 bg-white p-1 shadow-lg"
           >
             {status?.service ? (
-              <div className="flex rounded-full bg-black/[0.06] p-0.5">
-                <ModeButton
-                  on={preview}
-                  tone="preview"
-                  onClick={() => void mode(true)}
-                >
-                  <EyeIcon className="size-3.5" />
-                  Vista previa
-                </ModeButton>
-                <ModeButton
-                  on={!preview}
-                  tone="real"
-                  onClick={() => void mode(false)}
-                >
-                  <DatabaseIcon className="size-3.5" />
-                  Real
-                </ModeButton>
-              </div>
+              <Section label="Modo">
+                <div className="mx-1 grid grid-cols-2 rounded-lg bg-neutral-100 p-0.5">
+                  <ModeButton on={preview} onClick={() => void mode(true)}>
+                    Vista previa
+                  </ModeButton>
+                  <ModeButton on={!preview} onClick={() => void mode(false)}>
+                    Real
+                  </ModeButton>
+                </div>
+                <p className="px-2 pt-1.5 text-xs text-neutral-500">
+                  {preview
+                    ? "Pantallas de muestra. No se guarda nada."
+                    : "Como un visitante. Todo se guarda en el Core."}
+                </p>
+              </Section>
             ) : null}
 
-            {preview ? (
-              <p className="px-1 text-black/50">
-                Pantallas de muestra. No se guarda nada.
-              </p>
-            ) : (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => setProfiles(true)}
-                className={cn(
-                  "flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-left font-medium transition-colors duration-150",
-                  status?.profile
-                    ? "bg-sky-500 text-white hover:bg-sky-600"
-                    : "bg-black/[0.06] hover:bg-black/10",
-                )}
-              >
-                <UserIcon className="size-4" />
-                <span className="min-w-0 flex-1 truncate">{label}</span>
-                <span className="font-normal opacity-70">Perfiles</span>
-                <ChevronRightIcon className="size-3.5 opacity-70" />
-              </button>
+            {preview ? null : (
+              <Section label="Perfil" divided>
+                <Row onClick={() => setProfiles(true)}>
+                  <UserIcon className="size-4 text-neutral-500" />
+                  <span className="min-w-0 flex-1 truncate font-medium text-neutral-900">
+                    {label}
+                  </span>
+                  <span className="text-xs text-neutral-500">Cambiar</span>
+                  <ChevronRightIcon className="size-4 text-neutral-400" />
+                </Row>
+              </Section>
             )}
 
-            <div className="flex flex-col gap-1">
+            <Section label="Etapas" divided={status?.service === true}>
               {STAGES.map((each, index) => {
+                const on = stage === each.id;
                 const screens = preview ? each.preview : each.real;
-                const [first, ...rest] = screens;
                 return (
-                  <div
-                    key={each.id}
-                    className={cn(
-                      "rounded-xl p-1",
-                      stage === each.id && "bg-black/[0.05]",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      aria-pressed={stage === each.id}
+                  <div key={each.id}>
+                    <Row
+                      on={on}
                       disabled={working !== null}
-                      title={preview ? first![0] : undefined}
-                      onClick={() => void go(first![1])}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left font-medium text-black/80 transition-colors duration-150 hover:bg-black/[0.06] disabled:cursor-default"
+                      onClick={() => void go(screens[0]![1])}
                     >
+                      <span className="w-4 text-center text-xs text-neutral-400 tabular-nums">
+                        {index + 1}
+                      </span>
                       <span
                         className={cn(
-                          "flex size-5 items-center justify-center rounded-full text-[11px] tabular-nums",
-                          stage === each.id
-                            ? "bg-black/85 text-white"
-                            : "bg-black/[0.08]",
+                          "flex-1",
+                          on
+                            ? "font-medium text-neutral-900"
+                            : "text-neutral-700",
                         )}
                       >
-                        {working === each.id ? (
-                          <LoaderCircleIcon className="size-3 animate-spin" />
-                        ) : (
-                          index + 1
-                        )}
+                        {each.label}
                       </span>
-                      <span className="flex-1">{each.label}</span>
-                      {!preview && done[each.id] ? (
-                        <CheckIcon className="size-4 text-emerald-500" />
+                      {working === each.id ? (
+                        <LoaderCircleIcon className="size-4 animate-spin text-neutral-400" />
+                      ) : !preview && done[each.id] ? (
+                        <CheckIcon className="size-4 text-emerald-600" />
                       ) : null}
-                    </button>
-                    {screens.length > 1 ? (
-                      <div className="flex flex-wrap gap-1 px-2 pt-0.5 pb-1 pl-9">
-                        {(preview ? screens : rest).map(([name, jump]) => (
-                          <button
+                    </Row>
+                    {/* The stage on screen lists its other screens under it. */}
+                    {on && screens.length > 1 ? (
+                      <div className="mb-1 ml-[22px] flex flex-col border-l border-neutral-200 pl-1">
+                        {screens.map(([name, jump]) => (
+                          <Row
                             key={name}
-                            type="button"
+                            small
                             disabled={working !== null}
                             onClick={() => void go(jump)}
-                            className="cursor-pointer rounded-full border border-black/10 px-2 py-0.5 text-[11px] text-black/60 transition-colors duration-150 hover:bg-black/[0.06] hover:text-black disabled:cursor-default"
                           >
                             {name}
-                          </button>
+                          </Row>
                         ))}
                       </div>
                     ) : null}
                   </div>
                 );
               })}
-            </div>
+            </Section>
           </div>
         </div>
 
@@ -389,26 +368,26 @@ export function DevBar({
           aria-expanded={open}
           aria-label="Herramientas de desarrollo"
           onClick={() => setOpen((value) => !value)}
-          className={cn(
-            "flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1.5 font-medium shadow-[0_6px_16px_-10px_rgb(0_0_0/0.4)] backdrop-blur-sm transition-colors duration-150",
-            preview
-              ? "border-violet-500 bg-violet-500 text-white"
-              : status?.profile
-                ? "border-sky-500 bg-sky-500 text-white"
-                : "border-black/15 bg-white/90 text-black/70",
-          )}
+          className="flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2.5 text-xs font-medium text-neutral-900 shadow-sm transition-colors duration-150 hover:bg-neutral-50"
         >
-          {preview ? (
-            <EyeIcon className="size-3.5" />
-          ) : (
-            <UserIcon className="size-3.5" />
-          )}
-          <span className="max-w-28 truncate">
+          <span
+            aria-hidden
+            className={cn(
+              "size-2 rounded-full",
+              preview
+                ? "bg-violet-500"
+                : status?.profile
+                  ? "bg-sky-500"
+                  : "bg-neutral-400",
+            )}
+          />
+          <span className="max-w-32 truncate">
             {preview ? "Vista previa" : label}
           </span>
-          <span className="tabular-nums opacity-70">
+          <span className="text-neutral-400 tabular-nums">
             {current + 1}/{STAGES.length}
           </span>
+          <ChevronsUpDownIcon className="size-3.5 text-neutral-400" />
         </button>
       </div>
 
@@ -443,14 +422,67 @@ function cap(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** A part of the panel under its own small label. */
+function Section({
+  label,
+  divided,
+  children,
+}: {
+  label: string;
+  divided?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={cn("pb-1", divided && "mt-1 border-t border-neutral-200 pt-1")}
+    >
+      <div className="px-2 py-1.5 text-xs font-medium text-neutral-500">
+        {label}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** One line of the panel that does something when pressed. */
+function Row({
+  on,
+  small,
+  disabled,
+  onClick,
+  children,
+}: {
+  on?: boolean;
+  small?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left transition-colors duration-100 hover:bg-neutral-100 disabled:cursor-default",
+        small
+          ? "py-1 text-xs text-neutral-600 hover:text-neutral-900"
+          : "py-1.5",
+        on && "bg-neutral-100",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
 function ModeButton({
   on,
-  tone,
   onClick,
   children,
 }: {
   on: boolean;
-  tone: "preview" | "real";
   onClick: () => void;
   children: React.ReactNode;
 }) {
@@ -460,12 +492,10 @@ function ModeButton({
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        "flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 font-medium transition-colors duration-150",
+        "cursor-pointer rounded-md px-2 py-1 text-xs font-medium transition-colors duration-150",
         on
-          ? tone === "preview"
-            ? "bg-violet-500 text-white"
-            : "bg-white text-black shadow-sm"
-          : "text-black/55 hover:text-black",
+          ? "bg-white text-neutral-900 shadow-sm"
+          : "text-neutral-500 hover:text-neutral-900",
       )}
     >
       {children}
