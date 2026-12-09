@@ -20,6 +20,7 @@ import {
   profileDetails,
   type ProfileDetails,
   type ProfileProgress,
+  type RunProgress,
   type Profiles,
 } from "@/app/[locale]/(app)/onboarding/profiles-actions";
 import {
@@ -242,7 +243,12 @@ function ProfilesDialog({
       ? all.filter(
           (each) =>
             each.name.includes(term) ||
-            (each.progress?.typed ?? "").toLowerCase().includes(term),
+            (typeof each.progress === "object"
+              ? (each.progress?.typed ?? "")
+              : ""
+            )
+              .toLowerCase()
+              .includes(term),
         )
       : all;
   }, [list, search]);
@@ -707,7 +713,14 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** The three columns of how far a run got. */
-function Progress({ progress }: { progress: ProfileProgress | null }) {
+function Progress({ progress }: { progress: RunProgress }) {
+  if (progress === "unreachable") {
+    return (
+      <TableCell colSpan={4} className="text-amber-700 dark:text-amber-400">
+        El Core no responde; la corrida no se pudo leer
+      </TableCell>
+    );
+  }
   if (!progress) {
     return (
       <TableCell colSpan={4} className="text-muted-foreground">
