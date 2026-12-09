@@ -98,13 +98,56 @@ function heard(audio: BodyInit, sampleRate: number): Response {
 type Kept = { audio: ArrayBuffer; sampleRate: number };
 
 /**
- * Lines whose take was picked by ear. The voice does not say a sentence the
- * same way twice, and this one came out wrong often enough that the take
- * Joaquin approved is the one everybody hears (4/dic). Keyed by the words:
- * a line that is reworded goes back to being made.
+ * Every fixed line of the word cards plays a chosen take. The voice does not
+ * say a sentence the same way twice, and the left line came out wrong often
+ * enough that the take Joaquin approved by ear became the one everybody hears
+ * (4/dic); since 8/dic every line of the list does the same, so nobody hears
+ * a bad take of a line that is the same for everybody. The left one is his
+ * pick; the others were kept from three takes each, transcribed back: the one
+ * heard with the right words, else any, then the middle length. The check
+ * ignores accents, so it cannot tell "conocés" from "conoces", and on
+ * "explain" every take was heard as "Puedes" (the transcriber may be the one
+ * saying it); those are for an ear, not for the check. A take is swapped by
+ * replacing its file. Keyed by the words: a line that is reworded goes back to
+ * being made until it gets a take of its own.
  */
+const take = (file: string) => ({ file, sampleRate: 24_000 });
 const TAKES: Record<string, { file: string; sampleRate: number }> = {
-  "Y a la izquierda si no la conocés.": { file: "measure-left.pcm", sampleRate: 24_000 },
+  "Y a la izquierda si no la conocés.": take("measure-left.pcm"),
+  "¡Perfecto! Ahora midamos tu nivel.": take("measure-intro.pcm"),
+  "Deslizá a la derecha si conocés la palabra.": take("measure-right.pcm"),
+  "Si dudás, tocá el del medio.": take("measure-doubt.pcm"),
+  "Ante la duda, el del medio.": take("measure-sounds.pcm"),
+  "No hay apuro.": take("measure-time.pcm"),
+  "Ahora contame qué significa. Podés hablar o escribir.": take("measure-explain.pcm"),
+  "Decilo de otra forma.": take("measure-again.pcm"),
+  "Si preferís, escribilo.": take("measure-type.pcm"),
+  "Seguimos cuando quieras.": take("measure-here.pcm"),
+  "Acá estoy.": take("measure-waiting.pcm"),
+  "No pasa nada si no las conocés.": take("measure-unknown.pcm"),
+  "Todavía no pudimos sostener ningún nivel: conociste pocas de las palabras más comunes. Es un punto de partida, no un techo.":
+    take("measure-level_A0.pcm"),
+  "Tu vocabulario está en A1. Conocés las palabras más básicas; las de todos los días todavía se te escapan.":
+    take("measure-level_A1.pcm"),
+  "Tu vocabulario está en A2. Las palabras de todos los días las tenés; las del trabajo y las de temas más amplios, todavía no.":
+    take("measure-level_A2.pcm"),
+  "Tu vocabulario está en B1. Te alcanza para casi todo lo cotidiano; en los temas más variados te faltan palabras.":
+    take("measure-level_B1.pcm"),
+  "Tu vocabulario está en B2. Las palabras de todos los días y del trabajo las tenés; en las menos frecuentes te empezás a perder.":
+    take("measure-level_B2.pcm"),
+  "Tu vocabulario está en C1. Tenés palabras para casi todo; te faltan algunas muy específicas o poco comunes.":
+    take("measure-level_C1.pcm"),
+  "Tu vocabulario está en C2. Conocés hasta palabras que mucha gente que habla inglés no usa. Lo que falta es muy poco.":
+    take("measure-level_C2.pcm"),
+  "Lo que vi está un poco más arriba de lo que dijiste.": take("measure-above.pcm"),
+  "Lo que vi coincide con lo que dijiste.": take("measure-same.pcm"),
+  "Lo que vi está un poco más abajo de lo que dijiste.": take("measure-below.pcm"),
+  "Esto es vocabulario. Cómo hablás y cómo entendés lo vemos en la charla y en las clases.":
+    take("measure-scope.pcm"),
+  "Si querés, comprobalo.": take("measure-check.pcm"),
+  "Vas por la mitad.": take("measure-half.pcm"),
+  "Ya casi terminamos.": take("measure-almost.pcm"),
+  "Listo, ya tengo tu nivel.": take("measure-done.pcm"),
 };
 
 /**

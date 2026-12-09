@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * The word cards that follow the questions, in a browser. No voice here, as in
- * the questions: the cards must not wait on a line that is never heard.
+ * The word cards that follow the questions, in a browser. With no voice service
+ * the cards' lines still play, from their recorded takes in `public/voice`;
+ * nothing here waits on a line, so the deck runs the same either way.
  */
 
 // The questions' screen stays mounted under this one, inert, so the heading is
