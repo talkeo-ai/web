@@ -52,6 +52,7 @@ import {
   SaveIcon,
   SearchIcon,
   Trash2Icon,
+  UserIcon,
   XIcon,
 } from "lucide-react";
 
@@ -68,6 +69,9 @@ const NAME = /^[a-z0-9-_]{1,40}$/;
 export function ProfilesButton({ onChanged }: { onChanged: () => void }) {
   const [available, setAvailable] = useState(false);
   const [open, setOpen] = useState(false);
+  // Which profile the screen is on, said on the button itself. Read again
+  // every time the dialog closes, which is when it can have changed.
+  const [inUse, setInUse] = useState<{ name: string | null } | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -76,6 +80,18 @@ export function ProfilesButton({ onChanged }: { onChanged: () => void }) {
       current = false;
     };
   }, []);
+  useEffect(() => {
+    if (!available || open) return;
+    let current = true;
+    void listProfiles().then((found) => {
+      if (!current || !found) return;
+      const active = found.profiles.find((each) => each.active);
+      setInUse(active ? { name: active.name } : found.unnamed ? { name: null } : null);
+    });
+    return () => {
+      current = false;
+    };
+  }, [available, open]);
 
   if (!available) return null;
   return (
@@ -84,9 +100,15 @@ export function ProfilesButton({ onChanged }: { onChanged: () => void }) {
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="cursor-pointer rounded-full border border-dashed border-black/25 bg-white/80 px-2.5 py-1.5 text-[11px] leading-4 font-medium text-black/60 backdrop-blur-sm transition-colors duration-150 hover:bg-black/[0.06]"
+        className={cn(
+          "flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] leading-4 font-medium backdrop-blur-sm transition-colors duration-150",
+          inUse?.name
+            ? "border-sky-500 bg-sky-500 text-white hover:bg-sky-600"
+            : "border-dashed border-black/25 bg-white/80 text-black/60 hover:bg-black/[0.06]",
+        )}
       >
-        Perfiles
+        <UserIcon className="size-3.5" />
+        {inUse === null ? "Sin perfil" : (inUse.name ?? "Sin nombre")}
       </button>
       <ProfilesDialog
         open={open}
