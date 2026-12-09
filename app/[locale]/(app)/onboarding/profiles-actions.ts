@@ -3,15 +3,18 @@
 import { core } from "@/core";
 import { isCoreError } from "@/core/contracts";
 import { routing } from "@/lib/i18n/routing";
-import { answersFromPairs } from "@/lib/onboarding/pairs";
-import { QUESTIONS, type Answers } from "@/lib/onboarding/questions";
+import { standInAnswers } from "@/lib/onboarding/dev-jump";
+import { answersFromPairs, pairsFromAnswers } from "@/lib/onboarding/pairs";
+import { QUESTIONS, answered, type Answers } from "@/lib/onboarding/questions";
 
 import { readProfiles, writeProfiles } from "./profiles-store";
 import {
   forgetSession,
   knownSession,
   newSession,
+  previewing,
   rememberSession,
+  setPreviewing,
 } from "./session";
 
 /**
@@ -93,6 +96,7 @@ export async function newProfile(
   const stored = await readProfiles();
   if (stored.some((each) => each.name === name)) return false;
   const { session_id } = await newSession(asked);
+  await setPreviewing(false);
   await writeProfiles([
     ...stored,
     { name, run: session_id, created: new Date().toISOString() },
@@ -125,6 +129,7 @@ export async function switchProfile(name: string): Promise<boolean> {
   const found = (await readProfiles()).find((each) => each.name === name);
   if (!found) return false;
   await rememberSession(found.run);
+  await setPreviewing(false);
   return true;
 }
 
@@ -147,7 +152,110 @@ export async function deleteProfile(name: string): Promise<boolean> {
 export async function leaveRun(): Promise<boolean> {
   if (!development()) return false;
   await forgetSession();
+  await setPreviewing(false);
   return true;
+}
+
+/**
+ * What the development bar draws: which of its two modes the screen is in,
+ * and in the real one, whose run it is and how far it got.
+ *
+ * The preview draws any screen from sample data and keeps nothing. The real
+ * mode is the onboarding as a visitor has it, kept in the service under the
+ * run in use. With no service configured there is only the preview.
+ */
+export type DevStatus = {
+  /** Whether there is a service to be real against. */
+  service: boolean;
+  preview: boolean;
+  /** The profile in use; null for a run with no name, or no run yet. */
+  profile: string | null;
+  hasRun: boolean;
+  progress: RunProgress;
+};
+
+export async function devStatus(): Promise<DevStatus | null> {
+  if (process.env.NODE_ENV !== "development") return null;
+  if (!process.env.CORE_URL) {
+    return {
+      service: false,
+      preview: true,
+      profile: null,
+      hasRun: false,
+      progress: null,
+    };
+  }
+  const run = await knownSession();
+  const profile = run
+    ? ((await readProfiles()).find((each) => each.run === run)?.name ?? null)
+    : null;
+  return {
+    service: true,
+    preview: await previewing(),
+    profile,
+    hasRun: run !== null,
+    progress: run ? await progressOf(run) : null,
+  };
+}
+
+export async function setPreview(on: boolean): Promise<boolean> {
+  if (!development()) return false;
+  await setPreviewing(on === true);
+  return true;
+}
+
+/** More cards than any run has: the loop that answers them stops here whatever the service says. */
+const MOST_CARDS = 120;
+
+/**
+ * The run in use taken forward without anybody playing it, so a stage that
+ * comes later can be tried for real. The questions still unanswered get
+ * stand-ins; with `upTo` "measure" the cards are answered too, against the
+ * service: two words claimed for each one not, and every meaning passed as
+ * not known, which costs no judging. The level that comes out is whatever
+ * the service makes of those answers.
+ */
+export async function completeRun(
+  upTo: "questions" | "measure",
+  locale: string,
+): Promise<boolean> {
+  const asked = routing.locales.find((each) => each === locale);
+  if (!development() || !asked || (await previewing())) return false;
+  try {
+    const run = (await knownSession()) ?? (await newSession(asked)).session_id;
+    const state = await core()
+      .getOnboardingState({ session_id: run })
+      .catch(() => null);
+    if (state?.measure === "done") return true;
+    const held = answersFromPairs(state?.answers ?? []);
+    if (QUESTIONS.some((question) => !answered(question, held))) {
+      await core().submitOnboardingAnswers({
+        session_id: run,
+        answers: pairsFromAnswers(standInAnswers(held)),
+      });
+    }
+    if (upTo === "questions") return true;
+
+    for (let played = 0; played < MOST_CARDS; played += 1) {
+      const { item } = await core().getNextItem({ session_id: run });
+      if (!item) return true;
+      await core().submitResponse({
+        session_id: run,
+        item_id: item.item_id,
+        response:
+          item.instrument === "lexical_yesno"
+            ? { answer: played % 3 === 2 ? "no" : "yes", latency_ms: 900 }
+            : { explanation: null, via: "typed", latency_ms: 900 },
+      });
+    }
+    return false;
+  } catch (error) {
+    console.error(
+      "the run was not completed:",
+      error instanceof Error ? error.message : error,
+    );
+    return false;
+  }
 }
 
 export type ProfileDetails = {

@@ -62,3 +62,28 @@ export async function rememberSession(sessionId: string) {
 export async function forgetSession() {
   (await cookies()).delete(SESSION_COOKIE);
 }
+
+/**
+ * Development only: the preview, where every screen is drawn from sample
+ * data and nothing reaches the service. A mark on this browser, so the
+ * server's own calls know to answer from the stand-in. A build made for
+ * production never reads it.
+ */
+const PREVIEW_COOKIE = "talkeo_dev_preview";
+
+export async function previewing(): Promise<boolean> {
+  if (process.env.NODE_ENV !== "development") return false;
+  return (await cookies()).get(PREVIEW_COOKIE)?.value === "1";
+}
+
+export async function setPreviewing(on: boolean) {
+  if (process.env.NODE_ENV !== "development") return;
+  const jar = await cookies();
+  if (on)
+    jar.set(PREVIEW_COOKIE, "1", {
+      sameSite: "lax",
+      path: "/",
+      maxAge: KEEPS_FOR,
+    });
+  else jar.delete(PREVIEW_COOKIE);
+}

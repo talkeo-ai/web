@@ -1,4 +1,11 @@
-import { DECK_SIZE, bandShown, nextWord, type Answer, type Band, type Pos } from "./deck";
+import {
+  DECK_SIZE,
+  bandShown,
+  nextWord,
+  type Answer,
+  type Band,
+  type Pos,
+} from "./deck";
 
 /**
  * Where the cards come from, apart from the screen that plays them.
@@ -57,15 +64,40 @@ export interface MeasureSource {
 }
 
 /**
+ * A card of meanings to open the page's list on, for looking at that card:
+ * as it first comes, asked a second time, or offering to type.
+ */
+export type ExplainSample = "explain" | "again" | "typing";
+
+/**
  * The list in the page. Nothing leaves the browser and nothing is kept: the
  * deck for trying the screen, and what a deployment with no service shows.
- * It has no card of meanings, and takes "unsure" as a word not known.
+ * It has no card of meanings of its own, and takes "unsure" as a word not
+ * known. `sample` puts one card of meanings first, which is answered by
+ * nobody: whatever is said to it, the list goes on.
  */
-export function localSource(from: Answer[] = []): MeasureSource {
+export function localSource(
+  from: Answer[] = [],
+  sample?: ExplainSample,
+): MeasureSource {
   let answers = from;
+  let sampling = sample !== undefined;
 
   const step = (): Step => {
     const word = nextWord(answers);
+    if (word && sampling) {
+      return {
+        card: {
+          kind: "explain",
+          id: `sample:${word.word}`,
+          word: word.word,
+          askAgain: sample === "again",
+          offerTyping: sample === "typing",
+        },
+        answered: answers.length,
+        expected: DECK_SIZE,
+      };
+    }
     return {
       card: word
         ? {
@@ -85,6 +117,10 @@ export function localSource(from: Answer[] = []): MeasureSource {
   return {
     open: async () => step(),
     answer: async (card, reply, latencyMs) => {
+      if (card.kind === "explain") {
+        sampling = false;
+        return step();
+      }
       const word = nextWord(answers);
       if (word && word.word === card.id) {
         const known = reply.kind === "word" && reply.answer === "yes";
@@ -116,7 +152,10 @@ export class MeasureUnreachable extends Error {
 }
 
 /** The first trip to bring a step, or null when every one failed or the wait ran out. */
-function firstStep(trips: Promise<Step | null>[], waitMs: number): Promise<Step | null> {
+function firstStep(
+  trips: Promise<Step | null>[],
+  waitMs: number,
+): Promise<Step | null> {
   return new Promise((resolve) => {
     let open = trips.length;
     const timer = setTimeout(() => resolve(null), waitMs);
@@ -159,7 +198,8 @@ export function coreSource(first: Step, remote: Remote): MeasureSource {
           last = step;
           return step;
         }
-        if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
+        if (attempt === 0)
+          await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
       }
       throw new MeasureUnreachable();
     },

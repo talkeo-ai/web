@@ -15,7 +15,6 @@ import {
   listProfiles,
   nameCurrent,
   newProfile,
-  profilesAvailable,
   switchProfile,
   profileDetails,
   type ProfileDetails,
@@ -62,7 +61,6 @@ import {
   SaveIcon,
   SearchIcon,
   Trash2Icon,
-  UserIcon,
   XIcon,
 } from "lucide-react";
 
@@ -76,65 +74,7 @@ import {
 
 const NAME = /^[a-z0-9-_]{1,40}$/;
 
-export function ProfilesButton({ onChanged }: { onChanged: () => void }) {
-  const [available, setAvailable] = useState(false);
-  const [open, setOpen] = useState(false);
-  // Which profile the screen is on, said on the button itself. Read again
-  // every time the dialog closes, which is when it can have changed.
-  const [inUse, setInUse] = useState<{ name: string | null } | null>(null);
-
-  useEffect(() => {
-    let current = true;
-    void profilesAvailable().then((yes) => current && setAvailable(yes));
-    return () => {
-      current = false;
-    };
-  }, []);
-  useEffect(() => {
-    if (!available || open) return;
-    let current = true;
-    void listProfiles().then((found) => {
-      if (!current || !found) return;
-      const active = found.profiles.find((each) => each.active);
-      setInUse(
-        active ? { name: active.name } : found.unnamed ? { name: null } : null,
-      );
-    });
-    return () => {
-      current = false;
-    };
-  }, [available, open]);
-
-  if (!available) return null;
-  return (
-    <>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-        className={cn(
-          "flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] leading-4 font-medium backdrop-blur-sm transition-colors duration-150",
-          inUse?.name
-            ? "border-sky-500 bg-sky-500 text-white hover:bg-sky-600"
-            : "border-dashed border-black/25 bg-white/80 text-black/60 hover:bg-black/[0.06]",
-        )}
-      >
-        <UserIcon className="size-3.5" />
-        {inUse === null ? "Sin perfil" : (inUse.name ?? "Sin nombre")}
-      </button>
-      <ProfilesDialog
-        open={open}
-        onOpenChange={setOpen}
-        onChanged={() => {
-          setOpen(false);
-          onChanged();
-        }}
-      />
-    </>
-  );
-}
-
-function ProfilesDialog({
+export function ProfilesDialog({
   open,
   onOpenChange,
   onChanged,
@@ -880,7 +820,7 @@ function NameField({
   );
 }
 
-function Confirm({
+export function Confirm({
   open,
   onOpenChange,
   title,
@@ -908,30 +848,5 @@ function Confirm({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  );
-}
-
-/** Asks before a jump that writes over what the run in use already holds. */
-export function OverwriteDialog({
-  ask,
-  onCancel,
-  onConfirm,
-}: {
-  ask: string | null;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  // The words stay through the way out, so the closing dialog is not empty.
-  const [shown, setShown] = useState(ask);
-  if (ask && ask !== shown) setShown(ask);
-  return (
-    <Confirm
-      open={ask !== null}
-      onOpenChange={(next) => !next && onCancel()}
-      title="¿Sobrescribir?"
-      description={shown}
-      action="Sobrescribir"
-      onConfirm={onConfirm}
-    />
   );
 }

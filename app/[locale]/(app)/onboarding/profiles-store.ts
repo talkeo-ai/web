@@ -20,7 +20,9 @@ export async function readProfiles(): Promise<StoredProfile[]> {
     if (!Array.isArray(raw)) return [];
     return raw.flatMap((each: unknown) => {
       const { name, run, created } = (each ?? {}) as Record<string, unknown>;
-      return typeof name === "string" && typeof run === "string" && RUN.test(run)
+      return typeof name === "string" &&
+        typeof run === "string" &&
+        RUN.test(run)
         ? [{ name, run, created: typeof created === "string" ? created : "" }]
         : [];
     });
@@ -44,6 +46,7 @@ export async function moveProfileRun(from: string, to: string): Promise<void> {
   if (process.env.NODE_ENV !== "development" || !RUN.test(to)) return;
   const stored = await readProfiles();
   if (!stored.some((each) => each.run === from)) return;
-  await writeProfiles(stored.map((each) => (each.run === from ? { ...each, run: to } : each)));
+  await writeProfiles(
+    stored.map((each) => (each.run === from ? { ...each, run: to } : each)),
+  );
 }
-

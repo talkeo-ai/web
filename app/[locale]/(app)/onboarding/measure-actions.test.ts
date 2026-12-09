@@ -6,9 +6,11 @@ vi.mock("@/core", () => ({
   core: () => ({ submitOnboardingAnswers }),
 }));
 vi.mock("./profiles-store", () => ({ moveProfileRun: vi.fn() }));
+vi.mock("./sample", () => ({ sampleCore: vi.fn() }));
 vi.mock("./session", () => ({
   PAGE_RUN: "page",
   knownSession: async () => null,
+  previewing: async () => false,
   newSession: async () => ({ session_id: "s1" }),
 }));
 
@@ -21,12 +23,18 @@ describe("what the questions got, said to the service", () => {
   });
 
   it("sends the name cleaned, under the place of its question", async () => {
-    await openMeasure("es", false, { name: "  Ana   María<script> ", level: "simple" });
+    await openMeasure("es", false, {
+      name: "  Ana   María<script> ",
+      level: "simple",
+    });
 
     const [{ answers }] = submitOnboardingAnswers.mock.calls[0] as unknown as [
       { answers: { question_id: string; answer_id: string }[] },
     ];
-    expect(answers).toContainEqual({ question_id: "q1", answer_id: "Ana Maríascript" });
+    expect(answers).toContainEqual({
+      question_id: "q1",
+      answer_id: "Ana Maríascript",
+    });
   });
 
   it("sends no name when what was typed has nothing a name can carry", async () => {

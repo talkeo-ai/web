@@ -24,7 +24,7 @@ import { hush } from "@/lib/audio/say";
 import { voice } from "@/lib/audio/voice";
 import { followKeyboard } from "@/lib/keyboard";
 import { composerAction } from "@/lib/onboarding/outbox";
-import { cardsNearEnd, questionsNearEnd } from "@/lib/onboarding/dev-jump";
+import { cardsNearEnd, questionsAt } from "@/lib/onboarding/dev-jump";
 import type { Progress as Asked } from "@/lib/onboarding/progress";
 import { setSoundsMuted, soundsMuted, subscribeSoundsMuted } from "@/lib/sound";
 
@@ -32,7 +32,8 @@ import {
   keptRun,
   type KeptRun,
 } from "@/app/[locale]/(app)/onboarding/measure-actions";
-import { OverwriteDialog, ProfilesButton } from "./dev-profiles";
+import { devStatus } from "@/app/[locale]/(app)/onboarding/profiles-actions";
+import { DevBar, type Jump, type Stage } from "./dev-bar";
 import { Measure, type MeasureFrom } from "./measure/measure";
 import { Questions } from "./questions";
 import { Result } from "./result/result";
@@ -147,72 +148,82 @@ export function ShellMock() {
     setReady(true);
   }, []);
   const resume = useCallback(() => void readKept().then(drawFrom), [drawFrom]);
-  useEffect(() => {
-    let current = true;
-    void readKept().then((kept) => current && drawFrom(kept));
-    return () => {
-      current = false;
-    };
-  }, [drawFrom]);
 
-  // A development jump that would write over what the run in use holds asks
-  // first, saying what goes.
-  const [overwrite, setOverwrite] = useState<{
-    ask: string;
-    go: () => void;
-  } | null>(null);
-  const askJump = async (next: Stage, where: Where = "run") => {
-    const reads =
-      next === "questions" ||
-      (next === "measure" && where !== "end" && where !== "unkept");
-    const kept = reads ? await keptRun().catch(() => null) : null;
-    const ask =
-      kept && where !== "run" ? overwriteAsk(next, where, kept) : null;
-    if (!ask) return jumpTo(next, where, kept);
-    setOverwrite({ ask, go: () => jumpTo(next, where, kept) });
-  };
+  // Development only: the preview, where the screens are drawn from sample
+  // data and nothing is kept. A production build never turns it on.
+  const [preview, setPreview] = useState(false);
 
-  const jumpTo = (
-    next: Stage,
-    where: Where = "run",
-    kept: KeptRun | null = null,
-  ) => {
-    const nearEnd = where === "end";
+  /** A jump made from the development bar, which has already asked what it had to. */
+  const jump = useCallback(async (to: Jump) => {
+    // Only the real places read the run: where it left the stage, and what
+    // the cards that start over are given.
+    const real = to.at === "run" || to.at === "start";
+    const kept = real && to.stage !== "call" ? await readKept() : null;
     hush();
-    // Going on opens the questions where the run left them; starting over
-    // opens them on nothing; the end opens on stand-ins, which go to the run
-    // as soon as they are drawn.
-    if (next === "questions" && where === "run") {
-      setQuestionsFrom(kept ? resumeAt(kept.answers) : undefined);
-      setQuestionsKept(kept !== null);
-    } else {
-      setQuestionsFrom(
-        next === "questions" && nearEnd ? questionsNearEnd() : null,
-      );
-      setQuestionsKept(!(next === "questions" && nearEnd));
+    if (to.stage === "questions") {
+      if (to.at === "run") {
+        setQuestionsFrom(kept ? resumeAt(kept.answers) : undefined);
+        setQuestionsKept(kept !== null);
+      } else {
+        // Over again opens on nothing, and what is answered from there on
+        // replaces what the run held. The preview's places open on stand-ins.
+        setQuestionsFrom(
+          to.at === "start" ? null : questionsAt(SAMPLE_STEP[to.at]),
+        );
+        setQuestionsKept(true);
+      }
     }
     if (kept) setQuestions(kept.answers);
-    // A jump to the cards starts them over: a new run where there is a
-    // service, or the page's own list, which keeps nothing.
     setCardsFrom(
-      next !== "measure"
+      to.stage !== "measure"
         ? undefined
-        : nearEnd
-          ? { answers: cardsNearEnd() }
-          : where === "unkept"
-            ? { local: true }
-            : where === "run"
-              ? {}
-              : { fresh: true },
+        : to.at === "run"
+          ? {}
+          : to.at === "start"
+            ? { fresh: true }
+            : to.at === "end"
+              ? { answers: cardsNearEnd() }
+              : to.at === "word"
+                ? { local: true }
+                : { sample: to.at },
     );
     setVisit((value) => value + 1);
-    setStage(next);
+    setStage(to.stage);
     setMode("voice");
     setMuted(false);
     setEnded(false);
-    setInCall(next === "call");
-    if (next === "call") setCall((value) => value + 1);
-  };
+    setInCall(to.stage === "call");
+    if (to.stage === "call") setCall((value) => value + 1);
+    setReady(true);
+  }, []);
+
+  const changePreview = useCallback(
+    (on: boolean) => {
+      setPreview(on);
+      if (on) void jump({ stage: "questions", at: "name" });
+      else resume();
+    },
+    [jump, resume],
+  );
+
+  useEffect(() => {
+    let current = true;
+    void Promise.all([
+      DEVELOPMENT ? devStatus().catch(() => null) : null,
+      readKept(),
+    ]).then(([status, kept]) => {
+      if (!current) return;
+      // With a service and the preview on, the screen opens on the preview;
+      // with no service the page already keeps nothing, as it always did.
+      if (status?.service && status.preview) {
+        setPreview(true);
+        void jump({ stage: "questions", at: "name" });
+      } else drawFrom(kept);
+    });
+    return () => {
+      current = false;
+    };
+  }, [drawFrom, jump]);
 
   const shell = useRef<HTMLDivElement>(null);
   useEffect(() => followKeyboard(shell.current!), []);
@@ -315,12 +326,15 @@ export function ShellMock() {
               <ModeSwitch mode={mode} onChange={changeMode} />
             </div>
             {DEVELOPMENT ? (
-              <div className="absolute bottom-3 left-3 z-30 flex items-end gap-1.5">
-                <StageJump
+              // Clear of the framework's own badge, which sits in this corner.
+              <div className="absolute bottom-3 left-16 z-30">
+                <DevBar
                   stage={stage}
-                  onJump={(next, where) => void askJump(next, where)}
+                  preview={preview}
+                  onPreview={changePreview}
+                  onJump={(to) => void jump(to)}
+                  onResume={resume}
                 />
-                <ProfilesButton onChanged={resume} />
               </div>
             ) : null}
           </div>
@@ -381,6 +395,7 @@ export function ShellMock() {
                     key={visit}
                     from={questionsFrom}
                     kept={questionsKept}
+                    preview={preview}
                     active={asking && mode === "voice"}
                     onStep={setStep}
                     onDone={(answers) => {
@@ -522,16 +537,6 @@ export function ShellMock() {
           </div>
         </main>
       </ViewTransition>
-      {DEVELOPMENT ? (
-        <OverwriteDialog
-          ask={overwrite?.ask ?? null}
-          onCancel={() => setOverwrite(null)}
-          onConfirm={() => {
-            overwrite?.go();
-            setOverwrite(null);
-          }}
-        />
-      ) : null}
     </div>
   );
 }
@@ -546,34 +551,18 @@ function readKept(): Promise<KeptRun | null> {
   ]);
 }
 
-/** What a jump would write over in the run in use, in words, or null when nothing. */
-function overwriteAsk(next: Stage, where: Where, kept: KeptRun): string | null {
-  const given = QUESTIONS.filter((question) =>
-    answered(question, kept.answers),
-  ).length;
-  if (next === "questions") {
-    if (given === 0) return null;
-    return where === "end"
-      ? `Este perfil tiene ${given} de ${QUESTIONS.length} preguntas respondidas. Se reemplazan por respuestas de prueba.`
-      : `Este perfil tiene ${given} de ${QUESTIONS.length} preguntas respondidas. Lo que respondas ahora las reemplaza.`;
-  }
-  if (kept.measure === "not_started") return null;
-  return kept.measure === "done"
-    ? "Este perfil ya terminó las tarjetas y tiene resultado. Empezarlas de nuevo abre una corrida nueva con las mismas respuestas; el perfil pasa a esa y la anterior queda guardada en el Core."
-    : "Este perfil tiene tarjetas a medias. Empezarlas de nuevo abre una corrida nueva con las mismas respuestas; el perfil pasa a esa y la anterior queda guardada en el Core.";
-}
-
 type Mode = "voice" | "chat";
-type Stage = "questions" | "measure" | "result" | "call";
 
 /** A build made for production drops what hangs from this, code and all. */
 const DEVELOPMENT = process.env.NODE_ENV === "development";
 
-/**
- * Where in a stage a jump lands: where the run left it (what a press on the
- * stage does), its start over, its last step, or the cards with nothing kept.
- */
-type Where = "run" | "start" | "end" | "unkept";
+/** The question each of the preview's places opens on. */
+const SAMPLE_STEP = {
+  name: 0,
+  one: 1,
+  many: 2,
+  end: QUESTIONS.length - 1,
+} as const;
 
 /** The questions opened on what the run holds, at the first one still unanswered. */
 function resumeAt(answers: Answers): Asked {
@@ -581,101 +570,6 @@ function resumeAt(answers: Answers): Asked {
     (question) => !answered(question, answers),
   );
   return { step: reached === -1 ? QUESTIONS.length - 1 : reached, answers };
-}
-
-/**
- * In order, and the places worth landing on where a stage has more than its
- * start. A stage added to the onboarding gets a line here.
- */
-const STAGES: readonly (readonly [
-  Stage,
-  string,
-  (readonly [string, Where])[]?,
-])[] = [
-  [
-    "questions",
-    "Preguntas",
-    [
-      ["Continuar", "run"],
-      ["Desde cero", "start"],
-      ["Última pregunta", "end"],
-    ],
-  ],
-  [
-    "measure",
-    "Tarjetas",
-    [
-      ["Continuar", "run"],
-      ["Desde cero", "start"],
-      ["Sin guardar", "unkept"],
-      ["Última tarjeta", "end"],
-    ],
-  ],
-  ["result", "Resultado"],
-  ["call", "Llamada"],
-];
-
-/**
- * Development only: goes straight to a stage of the onboarding, so the one
- * being worked on does not cost seven questions and thirty cards each time.
- * A press goes to the stage's start; under the pointer a stage offers the
- * places worth landing on: its start, its last step, and for the cards a run
- * that is not kept, for trying the screen without leaving a measurement. The
- * stage jumped to starts over. Dashed and small so it is never taken for
- * part of the screen.
- */
-function StageJump({
-  stage,
-  onJump,
-}: {
-  stage: Stage;
-  onJump: (stage: Stage, where?: Where) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label="Etapas (desarrollo)"
-      className="flex gap-0.5 rounded-full border border-dashed border-black/25 bg-white/80 p-0.5 text-[11px] leading-4 backdrop-blur-sm"
-    >
-      {STAGES.map(([id, label, places], index) => (
-        <div key={id} className="group/stage relative">
-          <button
-            type="button"
-            aria-pressed={stage === id}
-            onClick={() => onJump(id)}
-            className={cn(
-              "cursor-pointer rounded-full px-2 py-1 font-medium transition-colors duration-150",
-              stage === id
-                ? "bg-black/80 text-white"
-                : "text-black/60 hover:bg-black/[0.06]",
-            )}
-          >
-            {index + 1}
-            <span className="max-sm:hidden"> {label}</span>
-          </button>
-          {places ? (
-            // Always there and brought in by the pointer, so it has a way in
-            // and a way out. The padding under it joins it to its stage: the
-            // pointer crosses no gap on the way up.
-            <div className="pointer-events-none absolute bottom-full left-0 origin-bottom-left scale-95 pb-1.5 opacity-0 transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.2,0.8,0,1)] group-hover/stage:pointer-events-auto group-hover/stage:scale-100 group-hover/stage:opacity-100">
-              <div className="flex flex-col rounded-xl border border-dashed border-black/25 bg-white/95 p-0.5 whitespace-nowrap shadow-[0_6px_16px_-8px_rgb(0_0_0/0.25)]">
-                {places.map(([name, where]) => (
-                  <button
-                    key={name}
-                    type="button"
-                    onClick={() => onJump(id, where)}
-                    className="cursor-pointer rounded-[10px] px-2 py-1 text-left font-medium text-black/70 transition-colors duration-150 hover:bg-black/[0.06]"
-                  >
-                    {name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </div>
-      ))}
-    </div>
-  );
 }
 
 /**
