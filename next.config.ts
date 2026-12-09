@@ -13,6 +13,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   reactCompiler: true,
   typedRoutes: true,
+  // The framework's development badge sits opposite the onboarding's own
+  // development pill, which has the bottom left corner.
+  devIndicators: { position: "bottom-right" },
 };
 
 const withNextIntl = createNextIntlPlugin("./lib/i18n/request.ts");

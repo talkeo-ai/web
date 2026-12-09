@@ -326,8 +326,9 @@ export function ShellMock() {
               <ModeSwitch mode={mode} onChange={changeMode} />
             </div>
             {DEVELOPMENT ? (
-              // Clear of the framework's own badge, which sits in this corner.
-              <div className="absolute bottom-3 left-16 z-30">
+              // In line with the progress pill above it. The framework's own
+              // badge is sent to the other corner in `next.config.ts`.
+              <div className="absolute bottom-4 left-4 z-30">
                 <DevBar
                   stage={stage}
                   preview={preview}
