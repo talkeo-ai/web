@@ -476,6 +476,7 @@ describe("the port", () => {
    */
   const CATALOG = [
     "getMeasureResult",
+    "getOnboardingState",
     "getCheckWords",
     "submitOnboardingAnswers",
     "submitCheckTaps",

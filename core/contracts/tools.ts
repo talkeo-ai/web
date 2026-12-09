@@ -287,6 +287,16 @@ export const submitOnboardingAnswersRequestSchema = z.object({
   answers: z.array(z.object({ question_id: z.string(), answer_id: z.string() })),
 });
 
+export const getOnboardingStateRequestSchema = z.object({ session_id: z.string() });
+
+/** Where a run stands, for coming back to it: the run is the source of truth. */
+export const onboardingStateSchema = z.object({
+  ...versioned,
+  /** Each pick of a several-pick question is its own pair; a typed answer is its text. */
+  answers: z.array(z.object({ question_id: z.string(), answer_id: z.string() })),
+  measure: z.enum(["not_started", "in_progress", "done"]),
+});
+
 export const getMeasureResultRequestSchema = z.object({ session_id: z.string() });
 
 export const bandKnownSchema = z.object({
@@ -571,6 +581,7 @@ export const TOOLS = {
   edit_plan_card: planCardResultSchema,
   start_call: startCallResultSchema,
   submit_onboarding_answers: okResultSchema,
+  get_onboarding_state: onboardingStateSchema,
   get_measure_result: measureResultSchema,
   get_check_words: checkWordsResultSchema,
   submit_check_taps: checkTapsResultSchema,
@@ -665,6 +676,8 @@ export type NextStep = z.infer<typeof nextStepSchema>;
 export type SubmitOnboardingAnswersRequest = z.infer<
   typeof submitOnboardingAnswersRequestSchema
 >;
+export type GetOnboardingStateRequest = z.infer<typeof getOnboardingStateRequestSchema>;
+export type OnboardingState = z.infer<typeof onboardingStateSchema>;
 export type GetMeasureResultRequest = z.infer<typeof getMeasureResultRequestSchema>;
 export type MeasureResult = z.infer<typeof measureResultSchema>;
 export type GetCheckWordsRequest = z.infer<typeof getCheckWordsRequestSchema>;

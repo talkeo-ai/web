@@ -24,14 +24,21 @@ import { hush } from "@/lib/audio/say";
 import { voice } from "@/lib/audio/voice";
 import { followKeyboard } from "@/lib/keyboard";
 import { composerAction } from "@/lib/onboarding/outbox";
-import { cardsNearEnd, questionsNearEnd } from "@/lib/onboarding/dev-jump";
-import { clearProgress, saveProgress } from "@/lib/onboarding/progress";
+import { cardsNearEnd, questionsAt } from "@/lib/onboarding/dev-jump";
+import type { Progress as Asked } from "@/lib/onboarding/progress";
 import { setSoundsMuted, soundsMuted, subscribeSoundsMuted } from "@/lib/sound";
 
+import {
+  keptRun,
+  type KeptRun,
+} from "@/app/[locale]/(app)/onboarding/measure-actions";
+import { devStatus } from "@/app/[locale]/(app)/onboarding/profiles-actions";
+import type { DevMode } from "@/app/[locale]/(app)/onboarding/session";
+import { DevBar, type Jump, type Stage } from "./dev-bar";
 import { Measure, type MeasureFrom } from "./measure/measure";
 import { Questions } from "./questions";
 import { Result } from "./result/result";
-import type { Answers } from "@/lib/onboarding/questions";
+import { QUESTIONS, answered, type Answers } from "@/lib/onboarding/questions";
 
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
 import { BubbleThreeIcon } from "./icons/generated/bubble-three-icon";
@@ -101,33 +108,124 @@ export function ShellMock() {
   // What the questions got, held for the run the cards open: the service has
   // it once the run exists.
   const [questions, setQuestions] = useState<Answers>();
-  const measureFrom = useMemo(() => ({ ...cardsFrom, questions }), [cardsFrom, questions]);
-  const jumpTo = (next: Stage, where: Where = "start") => {
-    const nearEnd = where === "end";
+  const measureFrom = useMemo(
+    () => ({ ...cardsFrom, questions }),
+    [cardsFrom, questions],
+  );
+  // Where the questions open, and whether that is already what the run holds.
+  // Left undefined, they open on what the device remembers.
+  const [questionsFrom, setQuestionsFrom] = useState<Asked | null>();
+  const [questionsKept, setQuestionsKept] = useState(false);
+  // Nothing under the orb is drawn until the run has said where it was left,
+  // so a person coming back is never shown the first question on the way to
+  // their result.
+  const [ready, setReady] = useState(false);
+
+  const drawFrom = useCallback((kept: KeptRun | null) => {
     hush();
-    // Where they left off in the questions is remembered on the device, and
-    // the questions open from it: so that is where a jump is written.
-    if (next === "questions" && nearEnd) saveProgress(questionsNearEnd());
-    else clearProgress();
-    // A jump to the cards starts them over: a new run where there is a
-    // service, or the page's own list, which keeps nothing.
-    setCardsFrom(
-      next !== "measure"
-        ? undefined
-        : nearEnd
-          ? { answers: cardsNearEnd() }
-          : where === "unkept"
-            ? { local: true }
-            : { fresh: true },
-    );
     setVisit((value) => value + 1);
-    setStage(next);
     setMode("voice");
     setMuted(false);
     setEnded(false);
-    setInCall(next === "call");
-    if (next === "call") setCall((value) => value + 1);
-  };
+    setInCall(false);
+    setCardsFrom(undefined);
+    if (!kept) {
+      setQuestionsFrom(undefined);
+      setQuestionsKept(false);
+      setQuestions(undefined);
+      setStage("questions");
+    } else {
+      setQuestions(kept.answers);
+      // Whatever the stage, the questions under it hold what the run holds,
+      // so they have nothing of their own to save over it.
+      setQuestionsFrom(resumeAt(kept.answers));
+      setQuestionsKept(true);
+      if (kept.measure === "done") setStage("result");
+      else if (kept.measure === "in_progress") {
+        setCardsFrom({});
+        setStage("measure");
+      } else setStage("questions");
+    }
+    setReady(true);
+  }, []);
+  const resume = useCallback(() => void readKept().then(drawFrom), [drawFrom]);
+
+  // Development only: the preview, where the screens are drawn from sample
+  // data, and the held run, drawn from the service and never written. Nothing
+  // is kept in either. A production build never leaves "real".
+  const [devMode, setDevMode] = useState<DevMode>("real");
+
+  /** A jump made from the development bar, which has already asked what it had to. */
+  const jump = useCallback(async (to: Jump) => {
+    // Only the real places read the run: where it left the stage, and what
+    // the cards that start over are given.
+    const real = to.at === "run" || to.at === "start";
+    const kept = real && to.stage !== "call" ? await readKept() : null;
+    hush();
+    if (to.stage === "questions") {
+      if (to.at === "run") {
+        setQuestionsFrom(kept ? resumeAt(kept.answers) : undefined);
+        setQuestionsKept(kept !== null);
+      } else {
+        // Over again opens on nothing, and what is answered from there on
+        // replaces what the run held. The preview's places open on stand-ins.
+        setQuestionsFrom(
+          to.at === "start" ? null : questionsAt(SAMPLE_STEP[to.at]),
+        );
+        setQuestionsKept(true);
+      }
+    }
+    if (kept) setQuestions(kept.answers);
+    setCardsFrom(
+      to.stage !== "measure"
+        ? undefined
+        : to.at === "run"
+          ? {}
+          : to.at === "start"
+            ? { fresh: true }
+            : to.at === "end"
+              ? { answers: cardsNearEnd() }
+              : to.at === "word"
+                ? { local: true }
+                : { sample: to.at },
+    );
+    setVisit((value) => value + 1);
+    setStage(to.stage);
+    setMode("voice");
+    setMuted(false);
+    setEnded(false);
+    setInCall(to.stage === "call");
+    if (to.stage === "call") setCall((value) => value + 1);
+    setReady(true);
+  }, []);
+
+  const changeDevMode = useCallback(
+    (to: DevMode) => {
+      setDevMode(to);
+      if (to === "preview") void jump({ stage: "questions", at: "name" });
+      else resume();
+    },
+    [jump, resume],
+  );
+
+  useEffect(() => {
+    let current = true;
+    void Promise.all([
+      DEVELOPMENT ? devStatus().catch(() => null) : null,
+      readKept(),
+    ]).then(([status, kept]) => {
+      if (!current) return;
+      // With a service and the preview on, the screen opens on the preview;
+      // with no service the page already keeps nothing, as it always did.
+      if (status?.service) setDevMode(status.mode);
+      if (status?.service && status.mode === "preview") {
+        void jump({ stage: "questions", at: "name" });
+      } else drawFrom(kept);
+    });
+    return () => {
+      current = false;
+    };
+  }, [drawFrom, jump]);
 
   const shell = useRef<HTMLDivElement>(null);
   useEffect(() => followKeyboard(shell.current!), []);
@@ -182,7 +280,9 @@ export function ShellMock() {
             {/* It never opens on zero: the first question already counts as
                 being on the way, and every answer moves it. */}
             <Progress
-              done={asking ? (step === 0 ? 1 : 2) : measuring || resulting ? 3 : 4}
+              done={
+                asking ? (step === 0 ? 1 : 2) : measuring || resulting ? 3 : 4
+              }
               part={
                 asking
                   ? step === 0
@@ -227,7 +327,19 @@ export function ShellMock() {
             >
               <ModeSwitch mode={mode} onChange={changeMode} />
             </div>
-            {DEVELOPMENT ? <StageJump stage={stage} onJump={jumpTo} /> : null}
+            {DEVELOPMENT ? (
+              // In line with the progress pill above it. The framework's own
+              // badge is sent to the other corner in `next.config.ts`.
+              <div className="absolute bottom-4 left-4 z-30">
+                <DevBar
+                  stage={stage}
+                  mode={devMode}
+                  onMode={changeDevMode}
+                  onJump={(to) => void jump(to)}
+                  onResume={resume}
+                />
+              </div>
+            ) : null}
           </div>
 
           {/* Voice and chat are two layers of the same panel, both mounted:
@@ -241,155 +353,171 @@ export function ShellMock() {
               mode !== "voice" && "pointer-events-none scale-[0.98] opacity-0",
             )}
           >
-          {/* Lower on a tall window and higher on a short one, so the longest
+            {/* Lower on a tall window and higher on a short one, so the longest
               question still fits under it without the panel scrolling. */}
-          {/* The cards need more of the height than a question does, so the orb
+            {/* The cards need more of the height than a question does, so the orb
               and what is under it rise for them, and come back down after. */}
-          <div
-            className={cn(
-              "relative shrink-0 transition-[margin-top] duration-500",
-              EASE,
-              // On a phone the progress pill reaches under the orb's place,
-              // so the orb never rises past the pill's foot there.
-              measuring || resulting
-                ? "mt-[clamp(20px,6.5dvh,72px)] max-sm:mt-[clamp(66px,9dvh,84px)]"
-                : "mt-[clamp(40px,14dvh,128px)] max-sm:mt-[clamp(66px,calc(22dvh_-_76px),128px)]",
-            )}
-          >
-            <ViewTransition name="talkeo-orb" share="shell-orb" default="none">
-              <div className="bg-surface-secondary border-border shadow-raised relative size-14 overflow-hidden rounded-full border">
-                <div className="relative h-full w-full">
-                  <OrbWidget />
-                </div>
-              </div>
-            </ViewTransition>
-          </div>
-
-          {/* What is under the orb: the questions first, then the call. Two
-              layers of the same space, both mounted, so one gives way to the
-              other without the orb noticing. */}
-          <div className="relative min-h-0 w-full flex-1">
-          <div
-            inert={!asking}
-            className={cn(
-              "absolute inset-0 flex animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_220ms_backwards] flex-col items-center transition-[opacity,scale] duration-300",
-              EASE,
-              !asking && "pointer-events-none scale-[0.98] opacity-0",
-            )}
-          >
-            <Questions
-              key={visit}
-              active={asking && mode === "voice"}
-              onStep={setStep}
-              onDone={(answers) => {
-                setQuestions(answers);
-                setStage("measure");
-              }}
-            />
-          </div>
-
-          {/* The cards exist from the moment the questions hand over, so the
-              first word is timed from when it is seen, and they stay through
-              their own way out. */}
-          <div
-            inert={!measuring}
-            className={cn(
-              "absolute inset-0 flex flex-col items-center transition-[opacity,scale] duration-300",
-              EASE,
-              measuring ? "delay-150" : "pointer-events-none scale-[0.98] opacity-0",
-            )}
-          >
-            {asking ? null : (
-              <Measure
-                key={visit}
-                from={measureFrom}
-                active={measuring && mode === "voice"}
-                onProgress={onCards}
-                onDone={() => setStage("result")}
-              />
-            )}
-          </div>
-
-          {/* What the cards found. It exists from the moment they end and
-              stays through its own way out. */}
-          <div
-            inert={!resulting}
-            className={cn(
-              "absolute inset-0 flex flex-col items-center transition-[opacity,scale] duration-300",
-              EASE,
-              resulting ? "delay-150" : "pointer-events-none scale-[0.98] opacity-0",
-            )}
-          >
-            {resulting || stage === "call" ? (
-              <Result
-                key={visit}
-                active={resulting && mode === "voice"}
-                onDone={() => {
-                  setStage("call");
-                  setInCall(true);
-                  setCall((value) => value + 1);
-                }}
-              />
-            ) : null}
-          </div>
-
-          <div
-            inert={before}
-            className={cn(
-              "absolute inset-0 flex flex-col items-center transition-[opacity,scale] delay-150 duration-400",
-              EASE,
-              before && "pointer-events-none scale-[0.98] opacity-0 delay-0",
-            )}
-          >
-          <div>
-            <Status key={call} />
-          </div>
-
-          {/* The call's two controls, at the foot of the panel. Round, 48px,
-              with the same soft drop the reference uses. */}
-          <div className="mt-auto flex items-center gap-11 pb-6">
-            <button
-              type="button"
-              aria-label={muted ? "Activar micrófono" : "Silenciar micrófono"}
-              aria-pressed={muted}
-              onClick={() => setMuted((value) => !value)}
+            <div
               className={cn(
-                "flex size-12 cursor-pointer items-center justify-center rounded-full shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)] transition-[background-color,color,scale] duration-200 active:scale-95",
-                muted
-                  ? "bg-[#ff8a3e] text-white"
-                  : "bg-[#e3e3e3] text-[#5c5c5c] hover:bg-[#d8d8d8] dark:bg-white/10 dark:text-[#dcdcdc] dark:hover:bg-white/15",
+                "relative shrink-0 transition-[margin-top] duration-500",
+                EASE,
+                // On a phone the progress pill reaches under the orb's place,
+                // so the orb never rises past the pill's foot there.
+                measuring || resulting
+                  ? "mt-[clamp(20px,6.5dvh,72px)] max-sm:mt-[clamp(66px,9dvh,84px)]"
+                  : "mt-[clamp(40px,14dvh,128px)] max-sm:mt-[clamp(66px,calc(22dvh_-_76px),128px)]",
               )}
             >
-              {/* Both glyphs stay mounted and cross-fade, so the change is
+              <ViewTransition
+                name="talkeo-orb"
+                share="shell-orb"
+                default="none"
+              >
+                <div className="bg-surface-secondary border-border shadow-raised relative size-14 overflow-hidden rounded-full border">
+                  <div className="relative h-full w-full">
+                    <OrbWidget />
+                  </div>
+                </div>
+              </ViewTransition>
+            </div>
+
+            {/* What is under the orb: the questions first, then the call. Two
+              layers of the same space, both mounted, so one gives way to the
+              other without the orb noticing. */}
+            <div className="relative min-h-0 w-full flex-1">
+              <div
+                inert={!asking}
+                className={cn(
+                  "absolute inset-0 flex animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_220ms_backwards] flex-col items-center transition-[opacity,scale] duration-300",
+                  EASE,
+                  !asking && "pointer-events-none scale-[0.98] opacity-0",
+                )}
+              >
+                {ready ? (
+                  <Questions
+                    key={visit}
+                    from={questionsFrom}
+                    kept={questionsKept}
+                    preview={devMode !== "real"}
+                    active={asking && mode === "voice"}
+                    onStep={setStep}
+                    onDone={(answers) => {
+                      setQuestions(answers);
+                      setStage("measure");
+                    }}
+                  />
+                ) : null}
+              </div>
+
+              {/* The cards exist from the moment the questions hand over, so the
+              first word is timed from when it is seen, and they stay through
+              their own way out. */}
+              <div
+                inert={!measuring}
+                className={cn(
+                  "absolute inset-0 flex flex-col items-center transition-[opacity,scale] duration-300",
+                  EASE,
+                  measuring
+                    ? "delay-150"
+                    : "pointer-events-none scale-[0.98] opacity-0",
+                )}
+              >
+                {asking || !ready ? null : (
+                  <Measure
+                    key={visit}
+                    from={measureFrom}
+                    active={measuring && mode === "voice"}
+                    onProgress={onCards}
+                    onDone={() => setStage("result")}
+                  />
+                )}
+              </div>
+
+              {/* What the cards found. It exists from the moment they end and
+              stays through its own way out. */}
+              <div
+                inert={!resulting}
+                className={cn(
+                  "absolute inset-0 flex flex-col items-center transition-[opacity,scale] duration-300",
+                  EASE,
+                  resulting
+                    ? "delay-150"
+                    : "pointer-events-none scale-[0.98] opacity-0",
+                )}
+              >
+                {resulting || stage === "call" ? (
+                  <Result
+                    key={visit}
+                    active={resulting && mode === "voice"}
+                    onDone={() => {
+                      setStage("call");
+                      setInCall(true);
+                      setCall((value) => value + 1);
+                    }}
+                  />
+                ) : null}
+              </div>
+
+              <div
+                inert={before}
+                className={cn(
+                  "absolute inset-0 flex flex-col items-center transition-[opacity,scale] delay-150 duration-400",
+                  EASE,
+                  before &&
+                    "pointer-events-none scale-[0.98] opacity-0 delay-0",
+                )}
+              >
+                <div>
+                  <Status key={call} />
+                </div>
+
+                {/* The call's two controls, at the foot of the panel. Round, 48px,
+              with the same soft drop the reference uses. */}
+                <div className="mt-auto flex items-center gap-11 pb-6">
+                  <button
+                    type="button"
+                    aria-label={
+                      muted ? "Activar micrófono" : "Silenciar micrófono"
+                    }
+                    aria-pressed={muted}
+                    onClick={() => setMuted((value) => !value)}
+                    className={cn(
+                      "flex size-12 cursor-pointer items-center justify-center rounded-full shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)] transition-[background-color,color,scale] duration-200 active:scale-95",
+                      muted
+                        ? "bg-[#ff8a3e] text-white"
+                        : "bg-[#e3e3e3] text-[#5c5c5c] hover:bg-[#d8d8d8] dark:bg-white/10 dark:text-[#dcdcdc] dark:hover:bg-white/15",
+                    )}
+                  >
+                    {/* Both glyphs stay mounted and cross-fade, so the change is
                   never a swap. */}
-              <span className="relative size-5">
-                <MicIcon
-                  size={20}
-                  className={cn(
-                    "absolute inset-0 transition-opacity duration-200",
-                    muted && "opacity-0",
-                  )}
-                />
-                <MicrophoneOffIcon
-                  size={20}
-                  className={cn(
-                    "absolute inset-0 transition-opacity duration-200",
-                    !muted && "opacity-0",
-                  )}
-                />
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-label="Cortar"
-              onClick={hangUp}
-              className="flex size-12 cursor-pointer items-center justify-center rounded-full bg-[#e0241b] text-white shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)] transition-[background-color,scale] duration-200 hover:bg-[#c81e16] active:scale-95"
-            >
-              <PhoneIcon size={20} className="rotate-[135deg]" />
-            </button>
-          </div>
-          </div>
-          </div>
+                    <span className="relative size-5">
+                      <MicIcon
+                        size={20}
+                        className={cn(
+                          "absolute inset-0 transition-opacity duration-200",
+                          muted && "opacity-0",
+                        )}
+                      />
+                      <MicrophoneOffIcon
+                        size={20}
+                        className={cn(
+                          "absolute inset-0 transition-opacity duration-200",
+                          !muted && "opacity-0",
+                        )}
+                      />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Cortar"
+                    onClick={hangUp}
+                    className="flex size-12 cursor-pointer items-center justify-center rounded-full bg-[#e0241b] text-white shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)] transition-[background-color,scale] duration-200 hover:bg-[#c81e16] active:scale-95"
+                  >
+                    <PhoneIcon size={20} className="rotate-[135deg]" />
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div
@@ -416,100 +544,35 @@ export function ShellMock() {
   );
 }
 
+/** How long a reload waits on the run before drawing what the device remembers. */
+const RESUME_MS = 1500;
+
+function readKept(): Promise<KeptRun | null> {
+  return Promise.race([
+    keptRun().catch(() => null),
+    new Promise<null>((wait) => setTimeout(() => wait(null), RESUME_MS)),
+  ]);
+}
+
 type Mode = "voice" | "chat";
-type Stage = "questions" | "measure" | "result" | "call";
 
 /** A build made for production drops what hangs from this, code and all. */
 const DEVELOPMENT = process.env.NODE_ENV === "development";
 
-/** Where in a stage a jump lands: its start, its last step, or its start with nothing kept. */
-type Where = "start" | "end" | "unkept";
+/** The question each of the preview's places opens on. */
+const SAMPLE_STEP = {
+  name: 0,
+  one: 1,
+  many: 2,
+  end: QUESTIONS.length - 1,
+} as const;
 
-/**
- * In order, and the places worth landing on where a stage has more than its
- * start. A stage added to the onboarding gets a line here.
- */
-const STAGES: readonly (readonly [Stage, string, (readonly [string, Where])[]?])[] = [
-  [
-    "questions",
-    "Preguntas",
-    [
-      ["Inicio", "start"],
-      ["Última pregunta", "end"],
-    ],
-  ],
-  [
-    "measure",
-    "Tarjetas",
-    [
-      ["Inicio", "start"],
-      ["Sin guardar", "unkept"],
-      ["Última tarjeta", "end"],
-    ],
-  ],
-  ["result", "Resultado"],
-  ["call", "Llamada"],
-];
-
-/**
- * Development only: goes straight to a stage of the onboarding, so the one
- * being worked on does not cost seven questions and thirty cards each time.
- * A press goes to the stage's start; under the pointer a stage offers the
- * places worth landing on: its start, its last step, and for the cards a run
- * that is not kept, for trying the screen without leaving a measurement. The
- * stage jumped to starts over. Dashed and small so it is never taken for
- * part of the screen.
- */
-function StageJump({
-  stage,
-  onJump,
-}: {
-  stage: Stage;
-  onJump: (stage: Stage, where?: Where) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label="Etapas (desarrollo)"
-      className="absolute bottom-3 left-3 z-30 flex gap-0.5 rounded-full border border-dashed border-black/25 bg-white/80 p-0.5 text-[11px] leading-4 backdrop-blur-sm"
-    >
-      {STAGES.map(([id, label, places], index) => (
-        <div key={id} className="group/stage relative">
-          <button
-            type="button"
-            aria-pressed={stage === id}
-            onClick={() => onJump(id)}
-            className={cn(
-              "cursor-pointer rounded-full px-2 py-1 font-medium transition-colors duration-150",
-              stage === id ? "bg-black/80 text-white" : "text-black/60 hover:bg-black/[0.06]",
-            )}
-          >
-            {index + 1}
-            <span className="max-sm:hidden"> {label}</span>
-          </button>
-          {places ? (
-            // Always there and brought in by the pointer, so it has a way in
-            // and a way out. The padding under it joins it to its stage: the
-            // pointer crosses no gap on the way up.
-            <div className="pointer-events-none absolute bottom-full left-0 origin-bottom-left scale-95 pb-1.5 opacity-0 transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.2,0.8,0,1)] group-hover/stage:pointer-events-auto group-hover/stage:scale-100 group-hover/stage:opacity-100">
-              <div className="flex flex-col rounded-xl border border-dashed border-black/25 bg-white/95 p-0.5 whitespace-nowrap shadow-[0_6px_16px_-8px_rgb(0_0_0/0.25)]">
-                {places.map(([name, where]) => (
-                  <button
-                    key={name}
-                    type="button"
-                    onClick={() => onJump(id, where)}
-                    className="cursor-pointer rounded-[10px] px-2 py-1 text-left font-medium text-black/70 transition-colors duration-150 hover:bg-black/[0.06]"
-                  >
-                    {name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </div>
-      ))}
-    </div>
+/** The questions opened on what the run holds, at the first one still unanswered. */
+function resumeAt(answers: Answers): Asked {
+  const reached = QUESTIONS.findIndex(
+    (question) => !answered(question, answers),
   );
+  return { step: reached === -1 ? QUESTIONS.length - 1 : reached, answers };
 }
 
 /**
@@ -702,8 +765,8 @@ function ChatMock({
               <span className="text-text-secondary">3:27</span>
             </p>
             <p className="text-foreground text-[14px] leading-[1.55] select-text">
-              Hablamos de tu trabajo y de las reuniones en inglés que tenés
-              cada semana. Tu primera clase va a empezar por ahí.
+              Hablamos de tu trabajo y de las reuniones en inglés que tenés cada
+              semana. Tu primera clase va a empezar por ahí.
             </p>
           </div>
         </div>
@@ -734,128 +797,130 @@ function ChatMock({
           talkeoMeter={micAsVoice}
           talkeoColor={dark ? undefined : GLOW_ON_WHITE}
         />
-      <div className="border-border bg-background focus-within:border-border-strong relative z-10 flex flex-col gap-2 rounded-2xl border p-2 pt-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
-        <textarea
-          rows={2}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") return event.currentTarget.blur();
-            if (event.key !== "Enter" || event.shiftKey) return;
-            event.preventDefault();
-            send();
-          }}
-          placeholder="Escribile a Talkeo"
-          className="text-foreground placeholder:text-text-secondary field-sizing-content max-h-40 min-h-[42px] w-full resize-none bg-transparent px-2 text-[14px] leading-[1.5] outline-none select-text max-sm:text-[16px]"
-        />
-        {/* One row of 36px circles on an 8px inset: the logo, attach, and the
+        <div className="border-border bg-background focus-within:border-border-strong relative z-10 flex flex-col gap-2 rounded-2xl border p-2 pt-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
+          <textarea
+            rows={2}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") return event.currentTarget.blur();
+              if (event.key !== "Enter" || event.shiftKey) return;
+              event.preventDefault();
+              send();
+            }}
+            placeholder="Escribile a Talkeo"
+            className="text-foreground placeholder:text-text-secondary field-sizing-content max-h-40 min-h-[42px] w-full resize-none bg-transparent px-2 text-[14px] leading-[1.5] outline-none select-text max-sm:text-[16px]"
+          />
+          {/* One row of 36px circles on an 8px inset: the logo, attach, and the
             call's two controls at the size of everything else in the row. */}
-        <div className="flex items-center justify-between">
-          <span className="flex size-9 items-center justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="" className="size-7 rounded-full" />
-          </span>
-          <div className="text-text-secondary flex items-center gap-1">
-            <ComposerButton label="Adjuntar">
-              <PlusIcon />
-            </ComposerButton>
-            {/* The row's last two places hold the call's controls while there
+          <div className="flex items-center justify-between">
+            <span className="flex size-9 items-center justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo.png" alt="" className="size-7 rounded-full" />
+            </span>
+            <div className="text-text-secondary flex items-center gap-1">
+              <ComposerButton label="Adjuntar">
+                <PlusIcon />
+              </ComposerButton>
+              {/* The row's last two places hold the call's controls while there
                 is a call and the way to start one when there is not. Both
                 pairs are mounted in the same cell and cross-fade. */}
-            <div className="ml-1 grid">
-            <div
-              inert={!inCall}
-              className={cn(
-                "col-start-1 row-start-1 flex items-center gap-1 transition-[opacity,scale] duration-250",
-                !inCall && "scale-90 opacity-0",
-              )}
-            >
-            <button
-              type="button"
-              aria-label={muted ? "Activar micrófono" : "Silenciar micrófono"}
-              aria-pressed={muted}
-              onClick={onMute}
-              className={cn(
-                "flex size-9 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,scale] duration-200 active:scale-95",
-                muted
-                  ? "bg-[#ff8a3e] text-white"
-                  : "bg-black/[0.06] text-[#5c5c5c] hover:bg-black/10 dark:bg-white/10 dark:text-[#dcdcdc] dark:hover:bg-white/15",
-              )}
-            >
-              <span className="relative size-[18px]">
-                <MicIcon
+              <div className="ml-1 grid">
+                <div
+                  inert={!inCall}
                   className={cn(
-                    "absolute inset-0 transition-opacity duration-200",
-                    muted && "opacity-0",
+                    "col-start-1 row-start-1 flex items-center gap-1 transition-[opacity,scale] duration-250",
+                    !inCall && "scale-90 opacity-0",
                   )}
-                />
-                <MicrophoneOffIcon
+                >
+                  <button
+                    type="button"
+                    aria-label={
+                      muted ? "Activar micrófono" : "Silenciar micrófono"
+                    }
+                    aria-pressed={muted}
+                    onClick={onMute}
+                    className={cn(
+                      "flex size-9 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,scale] duration-200 active:scale-95",
+                      muted
+                        ? "bg-[#ff8a3e] text-white"
+                        : "bg-black/[0.06] text-[#5c5c5c] hover:bg-black/10 dark:bg-white/10 dark:text-[#dcdcdc] dark:hover:bg-white/15",
+                    )}
+                  >
+                    <span className="relative size-[18px]">
+                      <MicIcon
+                        className={cn(
+                          "absolute inset-0 transition-opacity duration-200",
+                          muted && "opacity-0",
+                        )}
+                      />
+                      <MicrophoneOffIcon
+                        className={cn(
+                          "absolute inset-0 transition-opacity duration-200",
+                          !muted && "opacity-0",
+                        )}
+                      />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Cortar"
+                    onClick={onHangUp}
+                    inert={action === "send"}
+                    className={cn(
+                      "flex size-9 cursor-pointer items-center justify-center rounded-full bg-[#e0241b] text-white transition-[background-color,scale,opacity] duration-200 hover:bg-[#c81e16] active:scale-95",
+                      action === "send" && "scale-75 opacity-0",
+                    )}
+                  >
+                    <PhoneIcon className="rotate-[135deg]" />
+                  </button>
+                </div>
+                <div
+                  inert={inCall}
                   className={cn(
-                    "absolute inset-0 transition-opacity duration-200",
-                    !muted && "opacity-0",
+                    "col-start-1 row-start-1 flex items-center gap-1 transition-[opacity,scale] duration-250",
+                    inCall && "scale-90 opacity-0",
                   )}
-                />
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-label="Cortar"
-              onClick={onHangUp}
-              inert={action === "send"}
-              className={cn(
-                "flex size-9 cursor-pointer items-center justify-center rounded-full bg-[#e0241b] text-white transition-[background-color,scale,opacity] duration-200 hover:bg-[#c81e16] active:scale-95",
-                action === "send" && "scale-75 opacity-0",
-              )}
-            >
-              <PhoneIcon className="rotate-[135deg]" />
-            </button>
-            </div>
-            <div
-              inert={inCall}
-              className={cn(
-                "col-start-1 row-start-1 flex items-center gap-1 transition-[opacity,scale] duration-250",
-                inCall && "scale-90 opacity-0",
-              )}
-            >
-              <ComposerButton label="Dictar">
-                <MicIcon />
-              </ComposerButton>
-              <button
-                type="button"
-                aria-label="Llamar"
-                title="Llamar"
-                onClick={onCall}
-                inert={action === "send"}
-                className={cn(
-                  "bg-foreground text-background flex size-9 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95",
-                  action === "send" && "scale-75 opacity-0",
-                )}
-              >
-                <VoiceMidIcon />
-              </button>
-            </div>
-            {/* The same rule the onboarding's field had (`composerAction`): the
+                >
+                  <ComposerButton label="Dictar">
+                    <MicIcon />
+                  </ComposerButton>
+                  <button
+                    type="button"
+                    aria-label="Llamar"
+                    title="Llamar"
+                    onClick={onCall}
+                    inert={action === "send"}
+                    className={cn(
+                      "bg-foreground text-background flex size-9 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95",
+                      action === "send" && "scale-75 opacity-0",
+                    )}
+                  >
+                    <VoiceMidIcon />
+                  </button>
+                </div>
+                {/* The same rule the onboarding's field had (`composerAction`): the
                 last place is one slot. With words in the field it is send,
                 whatever the call is doing; empty, it is hang up in a call and
                 call out of one. Send sits over that place and the other two
                 give way to it. */}
-            <button
-              type="button"
-              aria-label="Enviar"
-              title="Enviar"
-              onClick={send}
-              inert={action !== "send"}
-              className={cn(
-                "bg-foreground text-background col-start-1 row-start-1 flex size-9 cursor-pointer items-center justify-center justify-self-end rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95",
-                action !== "send" && "scale-75 opacity-0",
-              )}
-            >
-              <ArrowUpIcon />
-            </button>
+                <button
+                  type="button"
+                  aria-label="Enviar"
+                  title="Enviar"
+                  onClick={send}
+                  inert={action !== "send"}
+                  className={cn(
+                    "bg-foreground text-background col-start-1 row-start-1 flex size-9 cursor-pointer items-center justify-center justify-self-end rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95",
+                    action !== "send" && "scale-75 opacity-0",
+                  )}
+                >
+                  <ArrowUpIcon />
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
       </div>
     </div>
   );
@@ -958,68 +1023,71 @@ function Progress({
           : "shadow-[0_0_0_0_rgb(0_0_0/0),0_0_0_0_rgb(0_0_0/0),0_0_0_0_rgb(0_0_0/0)]",
       )}
     >
-    <button
-      type="button"
-      aria-expanded={open}
-      aria-label={`Progreso: ${percent}%`}
-      onClick={() => setOpen((value) => !value)}
-      // As wide as the card, so the whole header answers once it is open; the
-      // words inside are what the closed width is measured from.
-      className="peer relative z-10 block h-[42px] w-full cursor-pointer text-left outline-none"
-    >
-      <span
-        ref={head}
-        className="flex h-full w-max items-center gap-2.5 pr-4 pl-3"
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={`Progreso: ${percent}%`}
+        onClick={() => setOpen((value) => !value)}
+        // As wide as the card, so the whole header answers once it is open; the
+        // words inside are what the closed width is measured from.
+        className="peer relative z-10 block h-[42px] w-full cursor-pointer text-left outline-none"
       >
-      <svg viewBox="0 0 20 20" className="size-5 -rotate-90" aria-hidden>
-        <defs>
-          <linearGradient id="shell-ring-ink" x1="0" y1="0" x2="1" y2="1">
-            {/* Deeper at both ends than the orb's own pair: at this size the
+        <span
+          ref={head}
+          className="flex h-full w-max items-center gap-2.5 pr-4 pl-3"
+        >
+          <svg viewBox="0 0 20 20" className="size-5 -rotate-90" aria-hidden>
+            <defs>
+              <linearGradient id="shell-ring-ink" x1="0" y1="0" x2="1" y2="1">
+                {/* Deeper at both ends than the orb's own pair: at this size the
                 light end washed out against the grey and the ring read as
                 see-through (Joaquin, 20/nov). */}
-            <stop offset="0" stopColor="#0f7fb8" />
-            <stop offset="1" stopColor="#22a6d6" />
-          </linearGradient>
-        </defs>
-        <circle
-          cx="10"
-          cy="10"
-          r={RING_R}
-          fill="none"
-          strokeWidth="3"
-          className="stroke-black/[0.14] dark:stroke-white/20"
-        />
-        <circle
-          cx="10"
-          cy="10"
-          r={RING_R}
-          fill="none"
-          strokeWidth="3"
-          strokeLinecap="round"
-          stroke="url(#shell-ring-ink)"
-          strokeDasharray={RING_LENGTH}
-          // Drawn in from empty when the shell arrives. After that the
-          // animation rests on its last frame, which reads `--ring-to`; the
-          // property is registered as a number (`globals.css`), so a new
-          // value is travelled to rather than jumped to.
-          style={
-            {
-              "--ring-from": RING_LENGTH,
-              "--ring-to": RING_LENGTH * (1 - percent / 100),
-            } as CSSProperties
-          }
-          className="animate-[shell-ring_900ms_cubic-bezier(0.2,0.8,0,1)_500ms_both] transition-[--ring-to] duration-500 ease-[cubic-bezier(0.2,0.8,0,1)]"
-        />
-      </svg>
-      <span className="text-foreground text-[13px] font-[500] tracking-[-0.005em]">
-        {STEPS[done - 1]![0]}
-      </span>
-      <span className="bg-text-secondary/40 size-[3px] rounded-full" aria-hidden />
-      <span className="text-text-secondary text-[13px] tabular-nums">
-        {percent}%
-      </span>
-      </span>
-    </button>
+                <stop offset="0" stopColor="#0f7fb8" />
+                <stop offset="1" stopColor="#22a6d6" />
+              </linearGradient>
+            </defs>
+            <circle
+              cx="10"
+              cy="10"
+              r={RING_R}
+              fill="none"
+              strokeWidth="3"
+              className="stroke-black/[0.14] dark:stroke-white/20"
+            />
+            <circle
+              cx="10"
+              cy="10"
+              r={RING_R}
+              fill="none"
+              strokeWidth="3"
+              strokeLinecap="round"
+              stroke="url(#shell-ring-ink)"
+              strokeDasharray={RING_LENGTH}
+              // Drawn in from empty when the shell arrives. After that the
+              // animation rests on its last frame, which reads `--ring-to`; the
+              // property is registered as a number (`globals.css`), so a new
+              // value is travelled to rather than jumped to.
+              style={
+                {
+                  "--ring-from": RING_LENGTH,
+                  "--ring-to": RING_LENGTH * (1 - percent / 100),
+                } as CSSProperties
+              }
+              className="animate-[shell-ring_900ms_cubic-bezier(0.2,0.8,0,1)_500ms_both] transition-[--ring-to] duration-500 ease-[cubic-bezier(0.2,0.8,0,1)]"
+            />
+          </svg>
+          <span className="text-foreground text-[13px] font-[500] tracking-[-0.005em]">
+            {STEPS[done - 1]![0]}
+          </span>
+          <span
+            className="bg-text-secondary/40 size-[3px] rounded-full"
+            aria-hidden
+          />
+          <span className="text-text-secondary text-[13px] tabular-nums">
+            {percent}%
+          </span>
+        </span>
+      </button>
       {/* The header is the one part that answers to the pointer: it darkens
           under it, closed and open, and that is what sets it apart from the
           steps. They share the card's one grey; a lighter surface for the
@@ -1119,7 +1187,11 @@ function Progress({
  * sounds read, so one press quiets the voice and the taps together.
  */
 function SoundToggle() {
-  const off = useSyncExternalStore(subscribeSoundsMuted, soundsMuted, () => false);
+  const off = useSyncExternalStore(
+    subscribeSoundsMuted,
+    soundsMuted,
+    () => false,
+  );
 
   return (
     <button
@@ -1235,7 +1307,13 @@ const MARK_TOP = 4;
  * this says how much of the step is behind them (Joaquin, 4/dic). The one in
  * progress is the header ring's blue; the rest are grey.
  */
-function StepMark({ state, part }: { state: "done" | "now" | "next"; part: number }) {
+function StepMark({
+  state,
+  part,
+}: {
+  state: "done" | "now" | "next";
+  part: number;
+}) {
   const round = 2 * Math.PI * 7.25;
   return (
     <svg
@@ -1254,7 +1332,12 @@ function StepMark({ state, part }: { state: "done" | "now" | "next"; part: numbe
         </g>
       ) : state === "now" ? (
         <>
-          <circle cx="10" cy="10" r="7.25" className="stroke-black/[0.1] dark:stroke-white/[0.16]" />
+          <circle
+            cx="10"
+            cy="10"
+            r="7.25"
+            className="stroke-black/[0.1] dark:stroke-white/[0.16]"
+          />
           <circle
             cx="10"
             cy="10"

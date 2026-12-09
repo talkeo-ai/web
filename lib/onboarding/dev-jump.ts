@@ -1,6 +1,6 @@
 import { DECK_SIZE, nextWord, type Answer } from "@/lib/measure/deck";
 
-import { QUESTIONS, optionsOf, type Answers } from "./questions";
+import { QUESTIONS, answered, optionsOf, type Answers } from "./questions";
 import type { Progress } from "./progress";
 
 /**
@@ -10,11 +10,17 @@ import type { Progress } from "./progress";
  * them like any others.
  */
 
-/** On the last question, with every one before it answered. */
-export function questionsNearEnd(): Progress {
-  const last = QUESTIONS.length - 1;
-  const answers: Answers = {};
-  for (const question of QUESTIONS.slice(0, last)) {
+/**
+ * Every question up to `count` answered: what `given` already holds is kept,
+ * and the rest get a stand-in.
+ */
+export function standInAnswers(
+  given: Answers = {},
+  count = QUESTIONS.length,
+): Answers {
+  const answers: Answers = { ...given };
+  for (const question of QUESTIONS.slice(0, count)) {
+    if (answered(question, answers)) continue;
     if (question.kind === "text") {
       answers[question.id] = "Dev";
       continue;
@@ -23,7 +29,18 @@ export function questionsNearEnd(): Progress {
     const pick = (options.find((option) => !option.alone) ?? options[0])!.id;
     answers[question.id] = question.kind === "many" ? [pick] : pick;
   }
-  return { step: last, answers };
+  return answers;
+}
+
+/** On the question at `step`, with every one before it answered. */
+export function questionsAt(step: number): Progress {
+  const at = Math.min(Math.max(step, 0), QUESTIONS.length - 1);
+  return { step: at, answers: standInAnswers({}, at) };
+}
+
+/** On the last question, with every one before it answered. */
+export function questionsNearEnd(): Progress {
+  return questionsAt(QUESTIONS.length - 1);
 }
 
 /** On the last card, the rest answered: two known for each one not. */

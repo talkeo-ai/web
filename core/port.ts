@@ -21,6 +21,8 @@ import type {
   GetCheckWordsRequest,
   GetDoseRequest,
   GetMeasureResultRequest,
+  GetOnboardingStateRequest,
+  OnboardingState,
   GetFlowStateRequest,
   GetGoalRequest,
   GetGoalV2Request,
@@ -146,6 +148,9 @@ export interface CorePort {
 
   /** The level in bands, for the result screen. Never a map, never a prediction. */
   getMeasureResult(request: GetMeasureResultRequest): Promise<MeasureResult>;
+
+  /** What a run holds, for coming back to it: the answers and how far the cards got. */
+  getOnboardingState(request: GetOnboardingStateRequest): Promise<OnboardingState>;
 
   /** Six real words and one invented per band, to tap the ones they know. */
   getCheckWords(request: GetCheckWordsRequest): Promise<CheckWordsResult>;

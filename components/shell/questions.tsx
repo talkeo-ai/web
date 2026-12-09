@@ -1,6 +1,9 @@
 "use client";
 
+import { useLocale } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+
+import { saveAnswers } from "@/app/[locale]/(app)/onboarding/measure-actions";
 
 import { Button } from "@/components/ui/button";
 import { hush, sayQuestion } from "@/lib/audio/say";
@@ -14,7 +17,12 @@ import {
   type Option,
   type Question,
 } from "@/lib/onboarding/questions";
-import { clearProgress, readProgress, saveProgress } from "@/lib/onboarding/progress";
+import {
+  clearProgress,
+  readProgress,
+  saveProgress,
+  type Progress,
+} from "@/lib/onboarding/progress";
 import { playSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +47,24 @@ type Props = {
   /** Which question is on screen, so whoever shows progress can follow. */
   onStep: (step: number) => void;
   onDone: (answers: Answers) => void;
+  /**
+   * Where to open: what the run kept, or a place a development jump chose.
+   * Left out, it is what this device remembers.
+   */
+  from?: Progress | null;
+  /** `from` is already what the run holds, so opening on it gives the run nothing. */
+  kept?: boolean;
+  /**
+   * A development preview: the questions are only looked at. Nothing is
+   * given to the run and nothing is written to the device.
+   */
+  preview?: boolean;
 };
+
+/** Taps closer than this go to the run as one save. */
+const SAVE_AFTER_MS = 400;
+/** The longest the last question waits on its save before handing over. */
+const LAST_SAVE_MS = 1500;
 
 const onBrowser = () => true;
 const onServer = () => false;
@@ -55,8 +80,15 @@ export function Questions(props: Props) {
   return here ? <Asked {...props} /> : null;
 }
 
-function Asked({ active, onStep, onDone }: Props) {
-  const [from] = useState(readProgress);
+function Asked({
+  active,
+  onStep,
+  onDone,
+  from: given,
+  kept = false,
+  preview = false,
+}: Props) {
+  const [from] = useState(() => (given === undefined ? readProgress() : given));
   const [step, setStep] = useState(from?.step ?? 0);
   const [answers, setAnswers] = useState<Answers>(from?.answers ?? {});
   const [leaving, setLeaving] = useState(false);
@@ -64,7 +96,47 @@ function Asked({ active, onStep, onDone }: Props) {
   const ready = answered(question, answers);
 
   useEffect(() => onStep(step), [onStep, step]);
-  useEffect(() => saveProgress({ step, answers }), [step, answers]);
+  useEffect(() => {
+    if (!preview) saveProgress({ step, answers });
+  }, [preview, step, answers]);
+
+  // Every change goes to the run, whole, a moment after the last tap, and
+  // one save after the other: the first one is what makes the run, and two
+  // at once would make two. The page never waits on it.
+  const locale = useLocale();
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const pending = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Compared with what the run was last given, and not with "the first
+  // render": development mounts every effect twice, and a second first run
+  // sent a save nobody had made.
+  // Opening on no answers is never a save either: the run may hold some this
+  // page was not handed (it is past the questions), and "none" would empty
+  // them. None is only said once somebody has taken theirs back.
+  const opened = from?.answers ?? {};
+  const settled = kept || Object.keys(opened).length === 0;
+  const lastSaved = useRef<string | null>(
+    settled ? JSON.stringify(opened) : null,
+  );
+  const unsaved = useRef(!settled);
+  const save = (now: Answers) => {
+    clearTimeout(pending.current);
+    unsaved.current = false;
+    lastSaved.current = JSON.stringify(now);
+    if (preview) return saving.current;
+    saving.current = saving.current
+      .then(() => saveAnswers(locale, now))
+      .catch(() => {});
+    return saving.current;
+  };
+  useEffect(() => {
+    if (JSON.stringify(answers) === lastSaved.current) return;
+    unsaved.current = true;
+    clearTimeout(pending.current);
+    pending.current = setTimeout(() => void save(answers), SAVE_AFTER_MS);
+    // `save` reads only refs and the locale, which does not change here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answers]);
+  useEffect(() => () => clearTimeout(pending.current), []);
 
   // The line is asked for when the question changes, with the answers as they
   // stand then. Read through a ref so picking an option does not ask again.
@@ -117,8 +189,16 @@ function Asked({ active, onStep, onDone }: Props) {
     if (step < QUESTIONS.length - 1) return goTo(step + 1);
     // The last one hands over without a word of its own: what comes after
     // takes the answer and says what is next in one breath.
-    clearProgress();
-    onDone(answers);
+    if (!preview) clearProgress();
+    // What comes next opens on the run, so the last answers reach it first.
+    const done = answers;
+    // A run that does not answer does not hold the page: the cards send the
+    // answers again when they open.
+    const landed = unsaved.current ? save(done) : saving.current;
+    void Promise.race([
+      landed,
+      new Promise((wait) => setTimeout(wait, LAST_SAVE_MS)),
+    ]).then(() => onDone(done));
   };
 
   const back = () => {
@@ -146,7 +226,10 @@ function Asked({ active, onStep, onDone }: Props) {
     const on = had.includes(option.id);
     playSound(on ? "option.uncheck" : "option.check");
     if (on) {
-      setAnswers({ ...answers, [question.id]: had.filter((id) => id !== option.id) });
+      setAnswers({
+        ...answers,
+        [question.id]: had.filter((id) => id !== option.id),
+      });
       return;
     }
     // An option that stands alone ("all of it", "nothing yet") and the rest
@@ -167,45 +250,53 @@ function Asked({ active, onStep, onDone }: Props) {
           on screen: a button below the fold of a page that cannot be
           scrolled is a question that cannot be answered. */}
       <div className="scroll-quiet flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain px-6">
-      <div
-        className={cn(
-          "flex w-full max-w-[400px] flex-col items-center transition-[opacity,translate,filter] ease-[cubic-bezier(0.2,0.8,0,1)]",
-          leaving
-            ? "translate-y-1 opacity-0 blur-[3px] duration-150"
-            : "duration-300",
-        )}
-      >
-        <h1
-          key={question.id}
-          className="font-heading text-foreground mt-6 animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_backwards] text-center text-[22px] leading-7 font-semibold tracking-[-0.01em] short:mt-4"
-        >
-          {question.title}
-        </h1>
-
-        <div key={`${question.id}-answer`} className="mt-7 w-full pb-1 short:mt-5">
-          {question.kind === "text" ? (
-            <NameField
-              active={active && !leaving}
-              value={typeof answers.name === "string" ? answers.name : ""}
-              onChange={(name) => setAnswers((before) => ({ ...before, name }))}
-              onEnter={next}
-            />
-          ) : (
-            <Options
-              question={question}
-              options={optionsOf(question.id, answers)}
-              answer={answers[question.id]}
-              onPick={pick}
-            />
+        <div
+          className={cn(
+            "flex w-full max-w-[400px] flex-col items-center transition-[opacity,translate,filter] ease-[cubic-bezier(0.2,0.8,0,1)]",
+            leaving
+              ? "translate-y-1 opacity-0 blur-[3px] duration-150"
+              : "duration-300",
           )}
+        >
+          <h1
+            key={question.id}
+            className="font-heading text-foreground mt-6 animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_backwards] text-center text-[22px] leading-7 font-semibold tracking-[-0.01em] short:mt-4"
+          >
+            {question.title}
+          </h1>
+
+          <div
+            key={`${question.id}-answer`}
+            className="mt-7 w-full pb-1 short:mt-5"
+          >
+            {question.kind === "text" ? (
+              <NameField
+                active={active && !leaving}
+                value={typeof answers.name === "string" ? answers.name : ""}
+                onChange={(name) =>
+                  setAnswers((before) => ({ ...before, name }))
+                }
+                onEnter={next}
+              />
+            ) : (
+              <Options
+                question={question}
+                options={optionsOf(question.id, answers)}
+                answer={answers[question.id]}
+                onPick={pick}
+              />
+            )}
+          </div>
         </div>
-      </div>
       </div>
 
       {/* Over the keyboard the row sits close to the keys, the way a native
           bar does: the room it keeps from the screen's edge is not needed
           there, and the keyboard has taken half the screen already. */}
-      <div data-rides-keyboard className="flex w-full max-w-[448px] shrink-0 items-center px-6 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:pt-4 short:pb-[max(1rem,env(safe-area-inset-bottom))] in-data-keyboard:pt-3! in-data-keyboard:pb-3!">
+      <div
+        data-rides-keyboard
+        className="flex w-full max-w-[448px] shrink-0 items-center px-6 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:pt-4 short:pb-[max(1rem,env(safe-area-inset-bottom))] in-data-keyboard:pt-3! in-data-keyboard:pb-3!"
+      >
         {/* The way back takes no room on the first question, where there is
             nowhere to go back to: its column opens from nothing, so the way
             on gives it the room instead of jumping aside. */}
@@ -266,7 +357,10 @@ function NameField({
   // field that is still fading in reads as a glitch.
   useEffect(() => {
     if (!active) return;
-    const wait = setTimeout(() => field.current?.focus({ preventScroll: true }), 420);
+    const wait = setTimeout(
+      () => field.current?.focus({ preventScroll: true }),
+      420,
+    );
     return () => clearTimeout(wait);
   }, [active]);
 
@@ -303,7 +397,8 @@ function Options({
   onPick: (option: Option) => void;
 }) {
   const many = question.kind === "many";
-  const on = (id: string) => (Array.isArray(answer) ? answer.includes(id) : answer === id);
+  const on = (id: string) =>
+    Array.isArray(answer) ? answer.includes(id) : answer === id;
 
   return (
     <div

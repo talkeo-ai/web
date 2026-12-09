@@ -13,6 +13,7 @@ import type { MeasureLine } from "@/lib/measure/lines";
 import {
   coreSource,
   localSource,
+  type ExplainSample,
   type MeasureCard,
   type MeasureSource,
   type Reply,
@@ -36,6 +37,8 @@ export type MeasureFrom = {
   answers?: Answer[];
   /** The page's own list even where a service is configured. Nothing is kept. */
   local?: boolean;
+  /** The page's own list opened on a card of meanings, for looking at that card. */
+  sample?: ExplainSample;
   /** A new run on the service instead of the one this browser was in. */
   fresh?: boolean;
   /** What the questions got, for the service to have. Sent once, with the run. */
@@ -249,8 +252,8 @@ export function Measure({
   const open = useCallback(async () => {
     setTable((last) => ({ ...last, card: null, state: "opening" }));
     let cards: MeasureSource | null = null;
-    if (from?.answers || from?.local) {
-      cards = localSource(from.answers);
+    if (from?.answers || from?.local || from?.sample) {
+      cards = localSource(from.answers, from.sample);
     } else {
       const opened = await openMeasure(locale, from?.fresh === true, from?.questions ?? null).catch(
         () => ({ from: "nowhere" }) as const,

@@ -4,6 +4,15 @@
     "ok": true,
     "flow": { "step": "items", "mode": "standard", "mic_granted": true, "display_name": "Caro" }
   },
+  "get_onboarding_state": {
+    "schema_version": 1,
+    "answers": [
+      { "question_id": "q1", "answer_id": "Caro" },
+      { "question_id": "q3", "answer_id": "meetings" },
+      { "question_id": "q3", "answer_id": "emails" }
+    ],
+    "measure": "in_progress"
+  },
   "get_measure_result": {
     "schema_version": 1,
     "estimate": "B1",

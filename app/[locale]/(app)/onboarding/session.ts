@@ -42,13 +42,63 @@ export async function newSession(locale: Locale) {
     },
   });
 
-  (await cookies()).set(SESSION_COOKIE, created.session_id, {
+  await rememberSession(created.session_id);
+
+  return created;
+}
+
+/** Points this browser at a run: a new one, or one a development profile brought back. */
+export async function rememberSession(sessionId: string) {
+  (await cookies()).set(SESSION_COOKIE, sessionId, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: KEEPS_FOR,
   });
+}
 
-  return created;
+/** This browser on no run: the next answer opens a new one, as for somebody who cleared the site's data. */
+export async function forgetSession() {
+  (await cookies()).delete(SESSION_COOKIE);
+}
+
+/**
+ * Development only: how this browser is being used, as a mark on it, so the
+ * server's own calls know what to answer from. A build made for production
+ * never reads it.
+ *
+ * "preview" draws every screen from sample data and nothing reaches the
+ * service. "held" opens the run in use as the service has it and keeps
+ * nothing that is done from there on: the run is read, never written.
+ */
+export type DevMode = "real" | "held" | "preview";
+
+const MODE_COOKIE = "talkeo_dev_preview";
+const MARKS: Record<string, DevMode> = { "1": "preview", "2": "held" };
+
+export async function devMode(): Promise<DevMode> {
+  if (process.env.NODE_ENV !== "development") return "real";
+  return MARKS[(await cookies()).get(MODE_COOKIE)?.value ?? ""] ?? "real";
+}
+
+export async function previewing(): Promise<boolean> {
+  return (await devMode()) === "preview";
+}
+
+export async function holding(): Promise<boolean> {
+  return (await devMode()) === "held";
+}
+
+export async function setDevMode(mode: DevMode) {
+  if (process.env.NODE_ENV !== "development") return;
+  const jar = await cookies();
+  const mark = Object.keys(MARKS).find((each) => MARKS[each] === mode);
+  if (mark)
+    jar.set(MODE_COOKIE, mark, {
+      sameSite: "lax",
+      path: "/",
+      maxAge: KEEPS_FOR,
+    });
+  else jar.delete(MODE_COOKIE);
 }
