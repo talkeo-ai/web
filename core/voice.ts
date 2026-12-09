@@ -6,7 +6,8 @@ import "server-only";
  * Beside the port and not in it: the port is the catalog of what is known
  * about a learner, and this is neither a read nor a write of that. It follows
  * the same switch, though. With no `CORE_URL`, or no secret to present there,
- * there is no voice, and the screens that ask for a line run silent.
+ * there is no voice, and a line with no recorded take in `public/voice` runs
+ * silent (the word cards' lines all have one, so they still sound).
  *
  * Null means "no voice here", for any reason: not configured, the service has
  * none, or it failed. A line that is not heard is never an error for whoever

@@ -103,8 +103,11 @@ type Kept = { audio: ArrayBuffer; sampleRate: number };
  * enough that the take Joaquin approved by ear became the one everybody hears
  * (4/dic); since 8/dic every line of the list does the same, so nobody hears
  * a bad take of a line that is the same for everybody. The left one is his
- * pick; the others were kept from three takes each, the one whose words were
- * heard back right and whose length was in the middle. A take is swapped by
+ * pick; the others were kept from three takes each, transcribed back: the one
+ * heard with the right words, else any, then the middle length. The check
+ * ignores accents, so it cannot tell "conocés" from "conoces", and on
+ * "explain" every take was heard as "Puedes" (the transcriber may be the one
+ * saying it); those are for an ear, not for the check. A take is swapped by
  * replacing its file. Keyed by the words: a line that is reworded goes back to
  * being made until it gets a take of its own.
  */

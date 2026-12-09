@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MEASURE_LINES } from "@/lib/measure/lines";
 
@@ -27,6 +27,10 @@ function ask(body: unknown): Request {
     body: JSON.stringify(body),
   });
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 beforeEach(() => {
   sayLine.mockReset();
@@ -106,7 +110,7 @@ describe("the voice line of a tapped question", () => {
 
   it("makes a word-card line whose take cannot be read, once for everybody", async () => {
     // A server whose files are elsewhere: no take can be read.
-    const cwd = vi.spyOn(process, "cwd").mockReturnValue(tmpdir());
+    vi.spyOn(process, "cwd").mockReturnValue(tmpdir());
     sayLine.mockImplementation(async () => spoken([1, 2]));
     const { POST } = await loadRoute();
 
@@ -117,7 +121,6 @@ describe("the voice line of a tapped question", () => {
     expect(second.status).toBe(200);
     expect(sayLine).toHaveBeenCalledTimes(1);
     expect(sayLine.mock.calls[0]![0]).toBe("Vas por la mitad.");
-    cwd.mockRestore();
   });
 
   it("plays a chosen take for every line of the word cards, never asking the voice", async () => {
