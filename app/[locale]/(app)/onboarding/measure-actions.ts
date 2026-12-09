@@ -5,7 +5,7 @@ import { z } from "zod";
 import { core } from "@/core";
 import { isCoreError, type ItemResponse, type NextStep } from "@/core/contracts";
 import { routing, type Locale } from "@/lib/i18n/routing";
-import { QUESTIONS } from "@/lib/onboarding/questions";
+import { QUESTIONS, cleanName } from "@/lib/onboarding/questions";
 import type { Reply, Step } from "@/lib/measure/source";
 
 import { PAGE_RUN, knownSession, newSession } from "./session";
@@ -165,7 +165,7 @@ const answersSchema = z.record(z.string(), z.union([z.string().max(60), z.array(
  * What the questions got, said to the service so it has it. The question
  * about their own level goes as "q4", which is the id the service reads it
  * under; the others follow in the order they are asked. The name is typed
- * text and stays on the device: it is not an answer to choose.
+ * text: it goes cleaned, as the one free-text answer, under its own place.
  *
  * Best effort: a service that did not take them leaves the measurement the
  * same, and the person is not made to wait on it or told about it.
@@ -175,7 +175,11 @@ async function giveAnswers(sessionId: string, raw: unknown): Promise<void> {
   if (!given.success) return;
   const answers = QUESTIONS.flatMap((question, index) => {
     const value = given.data[question.id];
-    if (question.kind === "text" || value === undefined) return [];
+    if (question.kind === "text") {
+      const name = cleanName(value);
+      return name ? [{ question_id: `q${index + 1}`, answer_id: name }] : [];
+    }
+    if (value === undefined) return [];
     return [value].flat().map((answer_id) => ({ question_id: `q${index + 1}`, answer_id }));
   });
   if (answers.length === 0) return;

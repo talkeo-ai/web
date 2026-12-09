@@ -42,13 +42,18 @@ export async function newSession(locale: Locale) {
     },
   });
 
-  (await cookies()).set(SESSION_COOKIE, created.session_id, {
+  await rememberSession(created.session_id);
+
+  return created;
+}
+
+/** Points this browser at a run: a new one, or one a development profile brought back. */
+export async function rememberSession(sessionId: string) {
+  (await cookies()).set(SESSION_COOKIE, sessionId, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: KEEPS_FOR,
   });
-
-  return created;
 }

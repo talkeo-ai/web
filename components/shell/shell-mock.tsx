@@ -28,6 +28,13 @@ import { cardsNearEnd, questionsNearEnd } from "@/lib/onboarding/dev-jump";
 import { clearProgress, saveProgress } from "@/lib/onboarding/progress";
 import { setSoundsMuted, soundsMuted, subscribeSoundsMuted } from "@/lib/sound";
 
+import {
+  listProfiles,
+  loadProfile,
+  profilesAvailable,
+  saveProfile,
+  type Profile,
+} from "@/app/[locale]/(app)/onboarding/profiles-actions";
 import { Measure, type MeasureFrom } from "./measure/measure";
 import { Questions } from "./questions";
 import { Result } from "./result/result";
@@ -118,7 +125,9 @@ export function ShellMock() {
           ? { answers: cardsNearEnd() }
           : where === "unkept"
             ? { local: true }
-            : { fresh: true },
+            : where === "run"
+              ? {}
+              : { fresh: true },
     );
     setVisit((value) => value + 1);
     setStage(next);
@@ -227,7 +236,14 @@ export function ShellMock() {
             >
               <ModeSwitch mode={mode} onChange={changeMode} />
             </div>
-            {DEVELOPMENT ? <StageJump stage={stage} onJump={jumpTo} /> : null}
+            {DEVELOPMENT ? (
+              <div className="absolute bottom-3 left-3 z-30 flex items-end gap-1.5">
+                <StageJump stage={stage} onJump={jumpTo} />
+                <ProfilesJump
+                  onLoaded={(next) => jumpTo(next, next === "measure" ? "run" : "start")}
+                />
+              </div>
+            ) : null}
           </div>
 
           {/* Voice and chat are two layers of the same panel, both mounted:
@@ -422,8 +438,11 @@ type Stage = "questions" | "measure" | "result" | "call";
 /** A build made for production drops what hangs from this, code and all. */
 const DEVELOPMENT = process.env.NODE_ENV === "development";
 
-/** Where in a stage a jump lands: its start, its last step, or its start with nothing kept. */
-type Where = "start" | "end" | "unkept";
+/**
+ * Where in a stage a jump lands: its start, its last step, its start with
+ * nothing kept, or the cards going on with the run the browser is already in.
+ */
+type Where = "start" | "end" | "unkept" | "run";
 
 /**
  * In order, and the places worth landing on where a stage has more than its
@@ -471,7 +490,7 @@ function StageJump({
     <div
       role="group"
       aria-label="Etapas (desarrollo)"
-      className="absolute bottom-3 left-3 z-30 flex gap-0.5 rounded-full border border-dashed border-black/25 bg-white/80 p-0.5 text-[11px] leading-4 backdrop-blur-sm"
+      className="flex gap-0.5 rounded-full border border-dashed border-black/25 bg-white/80 p-0.5 text-[11px] leading-4 backdrop-blur-sm"
     >
       {STAGES.map(([id, label, places], index) => (
         <div key={id} className="group/stage relative">
@@ -508,6 +527,166 @@ function StageJump({
           ) : null}
         </div>
       ))}
+    </div>
+  );
+}
+
+const PROFILE_NAME = /^[a-z0-9-_]{1,40}$/;
+
+/**
+ * Development only, next to the stage switch: named copies of the service's
+ * database, to come back to a point of the onboarding as many times as wanted.
+ * It exists only where the server says it can run them, so without the script
+ * configured it is not drawn at all. The panel and the name field are always
+ * mounted and brought in with opacity and scale, so each has a way in and a
+ * way out.
+ */
+function ProfilesJump({ onLoaded }: { onLoaded: (stage: "result" | "measure") => void }) {
+  const [available, setAvailable] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const [profiles, setProfiles] = useState<Profile[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    void profilesAvailable().then((yes) => current && setAvailable(yes));
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  const refresh = useCallback(async () => setProfiles(await listProfiles()), []);
+
+  if (!available) return null;
+
+  const valid = PROFILE_NAME.test(name);
+  const guard = async (work: () => Promise<boolean>) => {
+    setBusy(true);
+    setFailed(false);
+    const ok = await work().catch(() => false);
+    setFailed(!ok);
+    setBusy(false);
+  };
+  const save = () =>
+    guard(async () => {
+      const saved = await saveProfile(name);
+      if (!saved.ok) return false;
+      setName("");
+      setNaming(false);
+      await refresh();
+      return true;
+    });
+  const load = (profile: string) =>
+    guard(async () => {
+      const loaded = await loadProfile(profile);
+      if (!loaded.ok) return false;
+      setOpen(false);
+      onLoaded(loaded.stage);
+      return true;
+    });
+
+  const layer = "col-start-1 row-start-1 transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.2,0.8,0,1)]";
+  return (
+    <div className="relative">
+      <div
+        inert={!open}
+        className={cn(
+          "absolute bottom-full left-0 origin-bottom-left pb-1.5 transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.2,0.8,0,1)]",
+          open ? "scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0",
+        )}
+      >
+        <div className="flex w-52 flex-col gap-0.5 rounded-xl border border-dashed border-black/25 bg-white/95 p-0.5 text-[11px] leading-4 shadow-[0_6px_16px_-8px_rgb(0_0_0/0.25)]">
+          <div className="grid">
+            <button
+              type="button"
+              inert={naming}
+              onClick={() => setNaming(true)}
+              className={cn(
+                layer,
+                "cursor-pointer rounded-[10px] px-2 py-1 text-left font-medium text-black/70 hover:bg-black/[0.06]",
+                naming && "pointer-events-none scale-95 opacity-0",
+              )}
+            >
+              Guardar perfil
+            </button>
+            <form
+              inert={!naming}
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (valid && !busy) void save();
+              }}
+              className={cn(
+                layer,
+                "flex origin-left items-center gap-1 px-0.5",
+                !naming && "pointer-events-none scale-95 opacity-0",
+              )}
+            >
+              <input
+                value={name}
+                onChange={(event) => setName(event.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, ""))}
+                maxLength={40}
+                placeholder="nombre"
+                aria-label="Nombre del perfil"
+                className="min-w-0 flex-1 rounded-[10px] border border-black/15 bg-white px-2 py-1 text-black/80 outline-none select-text focus:border-black/40"
+              />
+              <button
+                type="submit"
+                disabled={!valid || busy}
+                className="cursor-pointer rounded-[10px] bg-black/80 px-2 py-1 font-medium text-white disabled:opacity-40"
+              >
+                Ok
+              </button>
+            </form>
+          </div>
+          <div
+            className={cn(
+              "flex max-h-48 flex-col overflow-y-auto transition-opacity duration-150",
+              profiles ? "opacity-100" : "opacity-0",
+            )}
+          >
+            {profiles?.length === 0 ? (
+              <span className="px-2 py-1 text-black/45">Sin perfiles</span>
+            ) : null}
+            {profiles?.map((profile) => (
+              <button
+                key={profile.name}
+                type="button"
+                disabled={busy}
+                onClick={() => void load(profile.name)}
+                className="flex cursor-pointer items-baseline justify-between gap-2 rounded-[10px] px-2 py-1 text-left font-medium text-black/70 hover:bg-black/[0.06] disabled:opacity-50"
+              >
+                <span className="truncate">{profile.name}</span>
+                <span className="shrink-0 text-[10px] font-normal text-black/40">{profile.when}</span>
+              </button>
+            ))}
+          </div>
+          <span
+            className={cn(
+              "px-2 text-black/50 transition-opacity duration-150",
+              failed ? "py-1 opacity-100" : "h-0 overflow-hidden opacity-0",
+            )}
+          >
+            No se pudo
+          </span>
+        </div>
+      </div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => {
+          if (!open) void refresh();
+          setOpen((value) => !value);
+        }}
+        className={cn(
+          "cursor-pointer rounded-full border border-dashed border-black/25 bg-white/80 px-2.5 py-1.5 text-[11px] leading-4 font-medium backdrop-blur-sm transition-colors duration-150",
+          open ? "bg-black/80 text-white" : "text-black/60 hover:bg-black/[0.06]",
+        )}
+      >
+        Perfiles
+      </button>
     </div>
   );
 }
