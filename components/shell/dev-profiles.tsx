@@ -175,7 +175,7 @@ function ProfilesDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="flex max-h-[85dvh] flex-col gap-0 p-0 sm:max-w-[920px]">
+        <DialogContent className="flex h-[min(85dvh,720px)] flex-col gap-0 p-0 sm:max-w-[920px]">
           <DialogHeader className="border-b px-6 pt-6 pb-4">
             <DialogTitle className="text-lg">Perfiles</DialogTitle>
             <DialogDescription>
