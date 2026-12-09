@@ -3,7 +3,8 @@
 import { core } from "@/core";
 import { isCoreError } from "@/core/contracts";
 import { routing } from "@/lib/i18n/routing";
-import { QUESTIONS } from "@/lib/onboarding/questions";
+import { answersFromPairs } from "@/lib/onboarding/pairs";
+import { QUESTIONS, type Answers } from "@/lib/onboarding/questions";
 
 import { readProfiles, writeProfiles } from "./profiles-store";
 import { forgetSession, knownSession, newSession, rememberSession } from "./session";
@@ -118,6 +119,54 @@ export async function leaveRun(): Promise<boolean> {
   if (!development()) return false;
   await forgetSession();
   return true;
+}
+
+export type ProfileDetails = {
+  run: string;
+  answers: Answers;
+  measure: "not_started" | "in_progress" | "done";
+  /** Only once the cards are over. */
+  result: {
+    estimate: string | null;
+    floor: string | null;
+    ceiling: string | null;
+    cards: number;
+    selfRating: string | null;
+  } | null;
+};
+
+/**
+ * Everything a run holds, for the profile's own page in the dialog: each
+ * answer, and the level once there is one. `name` null is the run in use
+ * that no profile names.
+ */
+export async function profileDetails(name: string | null): Promise<ProfileDetails | null> {
+  if (!development()) return null;
+  const run =
+    name === null
+      ? await knownSession()
+      : (await readProfiles()).find((each) => each.name === name)?.run;
+  if (!run) return null;
+  try {
+    const state = await core().getOnboardingState({ session_id: run });
+    const result =
+      state.measure === "done"
+        ? await core()
+            .getMeasureResult({ session_id: run })
+            .then((found) => ({
+              estimate: found.estimate ?? null,
+              floor: found.floor ?? null,
+              ceiling: found.ceiling ?? null,
+              cards: found.cards,
+              selfRating: found.self_rating ?? null,
+            }))
+            .catch(() => null)
+        : null;
+    return { run, answers: answersFromPairs(state.answers), measure: state.measure, result };
+  } catch (error) {
+    console.error("a profile could not be read:", error instanceof Error ? error.message : error);
+    return null;
+  }
 }
 
 async function progressOf(run: string): Promise<ProfileProgress | null> {

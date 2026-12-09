@@ -5,6 +5,7 @@ import { z } from "zod";
 import { core } from "@/core";
 import { isCoreError, type ItemResponse, type NextStep } from "@/core/contracts";
 import { routing, type Locale } from "@/lib/i18n/routing";
+import { answersFromPairs } from "@/lib/onboarding/pairs";
 import { QUESTIONS, cleanName, type Answers } from "@/lib/onboarding/questions";
 import type { Reply, Step } from "@/lib/measure/source";
 
@@ -206,25 +207,12 @@ export async function keptRun(): Promise<KeptRun | null> {
   if (!sessionId) return nothing;
   try {
     const state = await core().getOnboardingState({ session_id: sessionId });
-    return { answers: answersFrom(state.answers), measure: state.measure };
+    return { answers: answersFromPairs(state.answers), measure: state.measure };
   } catch (error) {
     if (isCoreError(error) && error.code === "BAD_ID") return nothing;
     console.error("the run could not be read:", error instanceof Error ? error.message : error);
     return null;
   }
-}
-
-/** The service's pairs back into the questions' own shape. */
-function answersFrom(pairs: { question_id: string; answer_id: string }[]): Answers {
-  const answers: Answers = {};
-  QUESTIONS.forEach((question, index) => {
-    const given = pairs
-      .filter((pair) => pair.question_id === `q${index + 1}`)
-      .map((pair) => pair.answer_id);
-    if (given.length === 0) return;
-    answers[question.id] = question.kind === "many" ? given : given[0];
-  });
-  return answers;
 }
 
 /** The one door for the questions' answers, which a run has once it exists. */
