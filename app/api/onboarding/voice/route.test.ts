@@ -1,7 +1,10 @@
 import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { MEASURE_LINES } from "@/lib/measure/lines";
 
 const sayLine = vi.fn();
 vi.mock("@/core/voice", () => ({ sayLine }));
@@ -101,7 +104,9 @@ describe("the voice line of a tapped question", () => {
     );
   });
 
-  it("says a line of the word cards, made once for everybody", async () => {
+  it("makes a word-card line whose take cannot be read, once for everybody", async () => {
+    // A server whose files are elsewhere: no take can be read.
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(tmpdir());
     sayLine.mockImplementation(async () => spoken([1, 2]));
     const { POST } = await loadRoute();
 
@@ -112,6 +117,22 @@ describe("the voice line of a tapped question", () => {
     expect(second.status).toBe(200);
     expect(sayLine).toHaveBeenCalledTimes(1);
     expect(sayLine.mock.calls[0]![0]).toBe("Vas por la mitad.");
+    cwd.mockRestore();
+  });
+
+  it("plays a chosen take for every line of the word cards, never asking the voice", async () => {
+    const { POST } = await loadRoute();
+
+    for (const key of Object.keys(MEASURE_LINES)) {
+      const response = await POST(ask({ measure: key }));
+      const take = await readFile(join(process.cwd(), "public", "voice", `measure-${key}.pcm`));
+
+      expect(response.status, key).toBe(200);
+      expect(response.headers.get("x-sample-rate"), key).toBe("24000");
+      expect(take.byteLength % 2, key).toBe(0);
+      expect(Buffer.from(await response.arrayBuffer()).equals(take), key).toBe(true);
+    }
+    expect(sayLine).not.toHaveBeenCalled();
   });
 
   it("plays the take picked by ear for the line that has one, without asking the voice", async () => {
