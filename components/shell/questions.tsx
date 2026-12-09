@@ -109,10 +109,15 @@ function Asked({
   // Compared with what the run was last given, and not with "the first
   // render": development mounts every effect twice, and a second first run
   // sent a save nobody had made.
+  // Opening on no answers is never a save either: the run may hold some this
+  // page was not handed (it is past the questions), and "none" would empty
+  // them. None is only said once somebody has taken theirs back.
+  const opened = from?.answers ?? {};
+  const settled = kept || Object.keys(opened).length === 0;
   const lastSaved = useRef<string | null>(
-    kept ? JSON.stringify(from?.answers ?? {}) : null,
+    settled ? JSON.stringify(opened) : null,
   );
-  const unsaved = useRef(!kept);
+  const unsaved = useRef(!settled);
   const save = (now: Answers) => {
     clearTimeout(pending.current);
     unsaved.current = false;

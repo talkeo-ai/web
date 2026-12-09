@@ -136,15 +136,15 @@ export function ShellMock() {
       setStage("questions");
     } else {
       setQuestions(kept.answers);
+      // Whatever the stage, the questions under it hold what the run holds,
+      // so they have nothing of their own to save over it.
+      setQuestionsFrom(resumeAt(kept.answers));
+      setQuestionsKept(true);
       if (kept.measure === "done") setStage("result");
       else if (kept.measure === "in_progress") {
         setCardsFrom({});
         setStage("measure");
-      } else {
-        setQuestionsFrom(resumeAt(kept.answers));
-        setQuestionsKept(true);
-        setStage("questions");
-      }
+      } else setStage("questions");
     }
     setReady(true);
   }, []);
