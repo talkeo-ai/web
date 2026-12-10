@@ -79,10 +79,14 @@ export async function listProfiles(): Promise<Profiles | null> {
       progress: await progressOf(each.run),
     })),
   );
-  const unnamed =
+  const progress =
     current && !stored.some((each) => each.run === current)
-      ? { run: current, progress: await progressOf(current) }
+      ? await progressOf(current)
       : null;
+  // A run this service does not know is another service's, left in the
+  // browser: here it is no run, so there is nothing to name.
+  const unnamed =
+    current && progress !== null ? { run: current, progress } : null;
   return { profiles, unnamed };
 }
 
