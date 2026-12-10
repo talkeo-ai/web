@@ -174,6 +174,11 @@ export function ShellMock() {
         );
         setQuestionsKept(true);
       }
+    } else if (kept) {
+      // The questions stay mounted under every stage: they hold what the run
+      // holds, so they have nothing of their own to save over it.
+      setQuestionsFrom(resumeAt(kept.answers));
+      setQuestionsKept(true);
     }
     if (kept) setQuestions(kept.answers);
     setCardsFrom(
