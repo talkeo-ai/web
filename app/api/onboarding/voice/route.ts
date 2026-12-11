@@ -120,9 +120,9 @@ const TAKES: Record<string, { file: string; sampleRate: number }> = {
   "Ante la duda, el del medio.": take("measure-sounds.pcm"),
   "No hay apuro.": take("measure-time.pcm"),
   // One take each, kept as first made (10/dic), for an ear to approve or replace.
-  "Ahora explicá qué significa cada palabra.": take("measure-explain.pcm"),
-  "¿Qué significa?": take("measure-tell.pcm"),
-  "Explicá qué significa.": take("measure-tell_2.pcm"),
+  "Ahora escribí qué significa cada palabra.": take("measure-explain.pcm"),
+  "¿Qué significa? Escribilo abajo.": take("measure-tell.pcm"),
+  "Escribí qué significa.": take("measure-tell_2.pcm"),
   "¿Qué quiere decir esta palabra?": take("measure-tell_3.pcm"),
   "Decilo de otra forma.": take("measure-again.pcm"),
   "Si preferís, escribilo.": take("measure-type.pcm"),

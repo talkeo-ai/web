@@ -31,7 +31,7 @@ const ASK_AGAIN = "Decilo de otra forma.";
 const NOT_KNOWN = "No sé";
 const PLACEHOLDER = "Explicala en español…";
 /** The field's own words after the card is pulled right. */
-const PLACEHOLDER_ASKED = "Explicá qué significa…";
+const PLACEHOLDER_ASKED = "Escribí qué significa…";
 const ASKED_MS = 3200;
 
 /** The card above asks the bar to show where its meaning goes. */
