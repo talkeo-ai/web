@@ -411,6 +411,9 @@ export function ExplainComposer({
                   // screen that colour already says no.
                   "w-[62px] text-[#dc2b21] bg-[#e0241b]/[0.12] hover:bg-[#e0241b]/[0.18] dark:text-[#ff7a70] dark:bg-[#e0241b]/[0.22] dark:hover:bg-[#e0241b]/[0.3]",
             )}
+            // As the card is dragged left the button grows and fills, the way
+            // "No la conozco" does under a bare word (`--no` comes from the row).
+            style={has ? undefined : { scale: "calc(1 + var(--no, 0) * 0.12)" }}
           >
             <span
               aria-hidden
@@ -421,6 +424,15 @@ export function ExplainComposer({
             >
               {NOT_KNOWN}
             </span>
+            {!has && (
+              <span
+                aria-hidden
+                className="absolute inset-0 flex items-center justify-center rounded-full bg-[#e0241b] text-[13px] font-medium whitespace-nowrap text-white transition-opacity duration-[var(--answers-ease,150ms)]"
+                style={{ opacity: "var(--no, 0)" }}
+              >
+                {NOT_KNOWN}
+              </span>
+            )}
             <ArrowUp
               aria-hidden
               className={cn(

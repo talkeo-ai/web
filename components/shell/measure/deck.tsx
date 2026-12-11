@@ -634,7 +634,11 @@ function Card({
         ) : card.kind === "word" ? (
           <Face card={card} />
         ) : (
-          <Explain card={card} />
+          // Swiped left it is stamped like a no, on the same corner.
+          <div className="relative h-full">
+            <Explain card={card} />
+            <Stamp tone="no" />
+          </div>
         )}
       </div>
     </div>
