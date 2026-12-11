@@ -1,7 +1,14 @@
 "use client";
 
 import { ArrowUp, Mic, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 
 import {
   loudness,
@@ -19,7 +26,7 @@ import { BLUE_TEXT, FACE_IN_MS, SURFACE } from "./look";
 const LONGEST = 600;
 
 const ASK_AGAIN = "Decilo de otra forma.";
-const NOT_KNOWN = "No la sé";
+const NOT_KNOWN = "No sé";
 const COULD_NOT: Record<DictationFailure, string> = {
   refused: "No tengo permiso para el micrófono. Podés escribirlo.",
   "no microphone": "No encontré un micrófono. Podés escribirlo.",
@@ -37,6 +44,11 @@ const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 const FOCUS_RING = "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]";
 /** How many bars the voice is drawn with while listening. */
 const BARS = 36;
+/** The field's type, shared with the copy that measures it. */
+const FIELD_TEXT = "resize-none bg-transparent p-0 text-[16px] leading-6";
+/** One line and two. The padding is around the field, so a scrolled line is cut at the edge of the text, never inside the bar. */
+const FIELD_MIN = 24;
+const FIELD_MAX = 48;
 
 /**
  * The face of a card that asks what a word means: laid out like the card of
@@ -93,7 +105,7 @@ export function Explain({ card }: { card: ExplainCard }) {
 /**
  * Where the meaning of the card on top is typed or said, under the card, in
  * the place the round answers of a bare word have. One bar, and its right
- * end is what can be done now: "No la sé" while it is empty, send once there
+ * end is what can be done now: "No sé" while it is empty, send once there
  * is something to send. Pressing the microphone turns the whole bar into the
  * recording: close, the time, the voice as it comes, and send. Closing keeps
  * what was heard in the field.
@@ -121,7 +133,7 @@ export function ExplainComposer({
   /** Where a dictation is sent, or null where there is nowhere: typing only. */
   dictation: string | null;
   onSend: (text: string, via: "typed" | "spoken") => void;
-  /** "No la sé". */
+  /** "No sé". */
   onSkip: () => void;
   /** The person is doing something with the card, whether or not it ends up sent. */
   onTouch: () => void;
@@ -141,7 +153,16 @@ export function ExplainComposer({
   /** Send was pressed while still listening: it goes as soon as the last words land. */
   const sendWhenHeard = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const mirror = useRef<HTMLTextAreaElement>(null);
   const wave = useRef<HTMLDivElement>(null);
+  const [fieldHeight, setFieldHeight] = useState(FIELD_MIN);
+
+  // One line to two, and past two it scrolls inside: the bar never grows
+  // more than a line, so nothing above it moves.
+  useLayoutEffect(() => {
+    const needed = mirror.current?.scrollHeight ?? FIELD_MIN;
+    setFieldHeight(Math.min(FIELD_MAX, Math.max(FIELD_MIN, needed)));
+  }, [text]);
 
   const send = useCallback(
     (what: string) => {
@@ -279,13 +300,17 @@ export function ExplainComposer({
   const off = sent || !live;
 
   return (
-    <div className="flex w-full max-w-[340px] flex-col items-center">
+    // The room of the bar at two lines and the line under it, taken from the
+    // start: the bar grows into it and the card above never changes size.
+    <div className="flex h-[102px] w-full max-w-[340px] flex-col items-center">
       <div
         data-slot="explain-field"
         data-listening={listening ? "true" : "false"}
         onKeyDown={(event) => listening && event.key === "Escape" && stopListening()}
         className={cn(
-          "bg-card border-border relative w-full rounded-[26px] border",
+          // The card's own corners: a bar that grows to two lines stays the
+          // same shape instead of turning from a pill into a lozenge.
+          "bg-card border-border relative w-full rounded-[20px] border",
           "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_20px_-12px_rgb(0_0_0/0.14)]",
           "dark:shadow-[0_1px_3px_rgb(0_0_0/0.35),0_10px_24px_-12px_rgb(0_0_0/0.6)]",
           "transition-[border-color,box-shadow] duration-200",
@@ -296,33 +321,53 @@ export function ExplainComposer({
         <div
           inert={listening}
           className={cn(
-            "flex items-end gap-1.5 py-[7px] pr-[7px] pl-4 transition-[opacity,scale] duration-200",
+            "flex items-end gap-1.5 py-[6px] pr-[6px] pl-4 transition-[opacity,scale] duration-200",
             EASE,
             listening && "scale-[0.98] opacity-0",
           )}
         >
-          <textarea
-            ref={field}
-            rows={1}
-            value={text}
-            maxLength={LONGEST}
-            disabled={off}
-            onChange={(event) => {
-              spoken.current = false;
-              setText(event.target.value);
-              onTouch();
-            }}
-            onKeyDown={onKeyDown}
-            aria-label={card ? `Qué significa ${card.word}` : "Qué significa"}
-            placeholder="Escribí o decilo…"
-            enterKeyHint="send"
-            autoCapitalize="sentences"
-            autoComplete="off"
-            className={cn(
-              "text-foreground placeholder:text-text-tertiary min-w-0 flex-1 resize-none bg-transparent",
-              "field-sizing-content max-h-[120px] min-h-[38px] py-[7px] text-[16px] leading-6 outline-none select-text",
-            )}
-          />
+          <div className="relative min-w-0 flex-1 py-[7px]">
+            {/* The same text, out of sight, to know the height it takes: the
+                field is given that height, so it can ease into it. */}
+            <textarea
+              ref={mirror}
+              aria-hidden
+              tabIndex={-1}
+              readOnly
+              rows={1}
+              value={text}
+              className={cn(
+                FIELD_TEXT,
+                "pointer-events-none invisible absolute inset-x-0 top-0 h-0 overflow-hidden",
+              )}
+            />
+            <textarea
+              ref={field}
+              rows={1}
+              value={text}
+              maxLength={LONGEST}
+              disabled={off}
+              onChange={(event) => {
+                spoken.current = false;
+                setText(event.target.value);
+                onTouch();
+              }}
+              onKeyDown={onKeyDown}
+              aria-label={card ? `Qué significa ${card.word}` : "Qué significa"}
+              placeholder="Escribí o decilo…"
+              enterKeyHint="send"
+              autoCapitalize="sentences"
+              autoComplete="off"
+              style={{ height: fieldHeight }}
+              className={cn(
+                FIELD_TEXT,
+                "text-foreground placeholder:text-text-tertiary block w-full outline-none select-text",
+                "overflow-y-auto overscroll-contain [scrollbar-width:thin]",
+                "transition-[height] duration-200",
+                EASE,
+              )}
+            />
+          </div>
           {dictation && (
             <IconButton
               label="Decirlo"
@@ -349,7 +394,7 @@ export function ExplainComposer({
               FOCUS_RING,
               has
                 ? "bg-foreground text-background w-[38px] hover:opacity-90"
-                : "text-text-secondary hover:text-foreground w-[84px] bg-black/[0.05] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
+                : "text-text-secondary hover:text-foreground w-[62px] bg-black/[0.05] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
             )}
           >
             <span
