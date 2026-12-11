@@ -365,11 +365,18 @@ export function ExplainComposer({
         className={cn(
           // The card's own corners: a bar that grows to two lines stays the
           // same shape instead of turning from a pill into a lozenge.
-          "bg-card border-border relative w-full rounded-[20px] border",
-          "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_20px_-12px_rgb(0_0_0/0.14)]",
-          "dark:shadow-[0_1px_3px_rgb(0_0_0/0.35),0_10px_24px_-12px_rgb(0_0_0/0.6)]",
+          // White on white, the way a form field in Notion is: told apart by a
+          // clean edge a step firmer than the card's hairline, and only the
+          // faintest shadow under it. No wide soft shadow, which reads as grime.
+          "bg-card relative w-full rounded-[20px] border border-[oklch(0.895_0_0)] dark:border-border",
+          "shadow-[0_1px_2px_rgb(0_0_0/0.04)]",
+          "dark:shadow-[0_1px_3px_rgb(0_0_0/0.4),0_6px_18px_-6px_rgb(0_0_0/0.6)]",
           "transition-[border-color,box-shadow] duration-200",
-          !listening && "focus-within:border-border-strong",
+          // In use, as a focused field in Notion: the screen's blue on the
+          // edge and a soft ring of it around, so where the typing goes is
+          // plain at a glance.
+          !listening &&
+            "hover:border-border-strong focus-within:border-[#22a6d6]/70 focus-within:shadow-[0_0_0_3px_rgb(34_166_214/0.16)] dark:focus-within:shadow-[0_0_0_3px_rgb(34_166_214/0.24)]",
         )}
       >
         {/* Typing: the field, the microphone, and the end of the bar. */}

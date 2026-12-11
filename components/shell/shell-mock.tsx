@@ -802,7 +802,7 @@ function ChatMock({
           talkeoMeter={micAsVoice}
           talkeoColor={dark ? undefined : GLOW_ON_WHITE}
         />
-        <div className="border-border bg-background focus-within:border-border-strong relative z-10 flex flex-col gap-2 rounded-2xl border p-2 pt-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-colors duration-200">
+        <div className="border-border bg-background hover:border-border-strong focus-within:border-[#22a6d6]/70 relative z-10 flex flex-col gap-2 rounded-2xl border p-2 pt-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-[border-color,box-shadow] duration-200 focus-within:shadow-[0_0_0_3px_rgb(34_166_214/0.16)] dark:focus-within:shadow-[0_0_0_3px_rgb(34_166_214/0.24)]">
           <textarea
             rows={2}
             value={text}
@@ -849,7 +849,7 @@ function ChatMock({
                       "flex size-9 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,scale] duration-200 active:scale-95",
                       muted
                         ? "bg-[#ff8a3e] text-white"
-                        : "bg-black/[0.06] text-[#5c5c5c] hover:bg-black/10 dark:bg-white/10 dark:text-[#dcdcdc] dark:hover:bg-white/15",
+                        : "bg-black/[0.05] text-[#5c5c5c] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:text-[#dcdcdc] dark:hover:bg-white/[0.12]",
                     )}
                   >
                     <span className="relative size-[18px]">
@@ -897,7 +897,7 @@ function ChatMock({
                     onClick={onCall}
                     inert={action === "send"}
                     className={cn(
-                      "bg-foreground text-background flex size-9 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95",
+                      "bg-foreground text-background flex size-9 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-200 hover:opacity-90 active:scale-95",
                       action === "send" && "scale-75 opacity-0",
                     )}
                   >
@@ -916,7 +916,7 @@ function ChatMock({
                   onClick={send}
                   inert={action !== "send"}
                   className={cn(
-                    "bg-foreground text-background col-start-1 row-start-1 flex size-9 cursor-pointer items-center justify-center justify-self-end rounded-full transition-[opacity,scale] duration-200 hover:opacity-85 active:scale-95",
+                    "bg-foreground text-background col-start-1 row-start-1 flex size-9 cursor-pointer items-center justify-center justify-self-end rounded-full transition-[opacity,scale] duration-200 hover:opacity-90 active:scale-95",
                     action !== "send" && "scale-75 opacity-0",
                   )}
                 >
@@ -1208,7 +1208,7 @@ function SoundToggle() {
         if (!off) hush();
         setSoundsMuted(!off);
       }}
-      className="text-text-secondary hover:text-foreground flex size-[42px] cursor-pointer items-center justify-center rounded-full bg-black/[0.05] transition-[color,scale] duration-200 active:scale-95 dark:bg-white/[0.08]"
+      className="text-text-secondary hover:text-foreground flex size-[42px] cursor-pointer items-center justify-center rounded-full bg-black/[0.05] transition-[color,background-color,scale] duration-200 hover:bg-black/[0.08] active:scale-95 dark:bg-white/[0.08] dark:hover:bg-white/[0.12]"
     >
       <svg viewBox="0 0 18 18" className="size-[18px]" fill="none" aria-hidden>
         <path
