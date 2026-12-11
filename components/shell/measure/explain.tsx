@@ -59,6 +59,12 @@ const FIELD_MAX = 48;
 export function Explain({ card }: { card: ExplainCard }) {
   return (
     <div className={cn(SURFACE, "@container relative flex h-full flex-col overflow-hidden")}>
+      {/* Swiped left for "No sé": the faint red of a no, as strong as the hand is sure. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-[#e0241b]/[0.07] will-change-[opacity]"
+        style={{ opacity: "var(--to-no, 0)" }}
+      />
       <div
         className="relative flex flex-1 flex-col p-[22px]"
         style={{ animation: `card-focus ${FACE_IN_MS}ms var(--ease-entrance) 40ms backwards` }}
@@ -124,6 +130,7 @@ export function ExplainComposer({
   dictation,
   onSend,
   onSkip,
+  onDraft,
   onTouch,
   onListen,
 }: {
@@ -135,6 +142,8 @@ export function ExplainComposer({
   onSend: (text: string, via: "typed" | "spoken") => void;
   /** "No sé". */
   onSkip: () => void;
+  /** Whether the field is empty, or being listened into: the card may be swiped away only then. */
+  onDraft?: (empty: boolean) => void;
   /** The person is doing something with the card, whether or not it ends up sent. */
   onTouch: () => void;
   /** The microphone is about to open: whatever is being said aloud stops. */
@@ -297,6 +306,8 @@ export function ExplainComposer({
   };
 
   const has = text.trim() !== "";
+  const empty = !has && !listening;
+  useEffect(() => onDraft?.(empty), [empty, onDraft]);
   const off = sent || !live;
 
   return (

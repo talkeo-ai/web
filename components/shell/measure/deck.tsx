@@ -229,16 +229,26 @@ export function Deck({
   // One answer to a card, however many hands reach it in the same moment: the
   // state that takes the card away has not been drawn yet.
   const answeredIndex = useRef(-1);
-  const answer = (reply: Reply, speed?: number) => {
+  const answer = (reply: Reply, speed?: number, thrown?: Way) => {
     if (!card || reply.kind !== card.kind || answeredIndex.current === index) return;
     answeredIndex.current = index;
-    const way = wayOf(reply);
+    const way = thrown ?? wayOf(reply);
     live.current?.leave(way, speed);
     setGone((all) => [...all, { key: index, card }]);
     onAnswer(reply, way, speed);
   };
   const claim = (side: Side, speed?: number) =>
     answer({ kind: "word", answer: side === "right" ? "yes" : "no" }, speed);
+  const pass = (speed?: number, thrown?: Way) =>
+    answer({ kind: "explain", text: null, via: "typed" }, speed, thrown);
+
+  // Whether the card of meanings on top may be swiped away: a touch screen,
+  // and nothing written for it yet.
+  const [draftEmpty, setDraftEmpty] = useState(true);
+  // Read once: the cards only come after the page is in the browser.
+  const [touch] = useState(
+    () => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true,
+  );
   useImperativeHandle(ref, () => ({ answer: (reply) => answer(reply) }));
 
   // Which answers are under the deck. They follow the card on top, and while
@@ -312,6 +322,8 @@ export function Deck({
                 onRetry={onRetry}
                 shown={top && each.card?.kind === "word" ? shown : null}
                 onThrow={claim}
+                canPass={top && touch && draftEmpty}
+                onPass={(speed) => pass(speed, "left")}
                 onGone={landed}
                 onTouch={onTouch}
                 onSay={say}
@@ -366,7 +378,8 @@ export function Deck({
             live={card?.kind === "explain"}
             dictation={dictation}
             onSend={(text, via) => answer({ kind: "explain", text, via })}
-            onSkip={() => answer({ kind: "explain", text: null, via: "typed" })}
+            onSkip={() => pass()}
+            onDraft={setDraftEmpty}
             onTouch={onTouch}
             onListen={onListen ?? (() => {})}
           />
@@ -383,6 +396,8 @@ function Card({
   live,
   shown,
   onThrow,
+  canPass,
+  onPass,
   pending,
   onRetry,
   onGone,
@@ -391,6 +406,10 @@ function Card({
   press,
   ref,
 }: {
+  /** A card of meanings may be swiped left for "No sé". */
+  canPass: boolean;
+  /** It was, and how fast (px/ms). */
+  onPass: (speed: number) => void;
   id: number;
   /** What is on it, or null while the word is on its way. */
   card: DeckCard | null;
@@ -445,14 +464,17 @@ function Card({
   );
 
   const stopShown = useRef<() => void>(() => {});
-  // A card of meanings has no sides to answer with, and one that is still
-  // being waited for takes no answer at all.
+  // A card of meanings goes left for "No sé", on a touch screen and while
+  // nothing is written for it: a mouse does not drag a card to say it, and a
+  // half-written answer is not thrown away by a slip of the thumb. One that
+  // is still being waited for takes no answer at all.
   const swipes = card?.kind === "word";
+  const passes = card?.kind === "explain" && canPass;
   const { held, holding, handleProps } = useCardDrag({
-    allow: { left: swipes, right: swipes },
+    allow: { left: swipes || passes, right: swipes },
     origin: () => at.current,
     onMove: (dx, still) => place(dx, { eased: !still }),
-    onCommit: (side, _dx, speed) => onThrow(side, speed),
+    onCommit: (side, _dx, speed) => (swipes ? onThrow(side, speed) : onPass(speed)),
   });
 
   // The throw. It starts from where the card is drawn right now, which is
@@ -592,7 +614,7 @@ function Card({
         // own is running on once it is waiting.
         "transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
         pending === "leaving" && "pointer-events-none scale-[0.96] opacity-0",
-        swipes ? (held ? "cursor-grabbing" : "cursor-grab") : "cursor-default",
+        swipes || passes ? (held ? "cursor-grabbing" : "cursor-grab") : "cursor-default",
       )}
       style={{ transformOrigin: HINGE }}
     >
