@@ -354,7 +354,7 @@ export function ExplainComposer({
               }}
               onKeyDown={onKeyDown}
               aria-label={card ? `Qué significa ${card.word}` : "Qué significa"}
-              placeholder="Escribí o decilo…"
+              placeholder="Explicala en español…"
               enterKeyHint="send"
               autoCapitalize="sentences"
               autoComplete="off"

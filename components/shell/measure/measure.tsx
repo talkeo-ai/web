@@ -426,8 +426,7 @@ export function Measure({
         />
         <Heading
           shown={asks === "explain"}
-          title="Contame qué significa"
-          sub="Con tus palabras, en español"
+          title="Explicá cada palabra"
         />
       </div>
       <div className="relative mt-5 flex min-h-0 w-full flex-1 flex-col short:mt-3">
@@ -491,7 +490,7 @@ function replyOf(key: string, card: MeasureCard): Reply | null {
   return null;
 }
 
-function Heading({ shown, title, sub }: { shown: boolean; title: string; sub: string }) {
+function Heading({ shown, title, sub }: { shown: boolean; title: string; sub?: string }) {
   return (
     <div
       aria-hidden={!shown}
@@ -511,7 +510,7 @@ function Heading({ shown, title, sub }: { shown: boolean; title: string; sub: st
       )}
       {/* On a short window the card needs these lines' room more than the
           person needs the sentence: each answer is named under its button. */}
-      <p className="text-text-secondary mt-1 text-[14px] leading-5 short:hidden">{sub}</p>
+      {sub && <p className="text-text-secondary mt-1 text-[14px] leading-5 short:hidden">{sub}</p>}
     </div>
   );
 }
