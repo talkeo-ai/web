@@ -355,7 +355,7 @@ export function ExplainComposer({
     // start: the bar grows into it and the card above never changes size.
     // Set off from the card by more than the round answers are, so it reads as
     // its own piece, and as wide as the card, so the two edges line up.
-    <div className="flex h-[134px] w-full max-w-[420px] flex-col items-center pt-8">
+    <div className="flex h-[134px] w-full max-w-[400px] flex-col items-center pt-8">
       <div
         ref={bar}
         data-slot="explain-field"
