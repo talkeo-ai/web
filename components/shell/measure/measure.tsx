@@ -450,6 +450,7 @@ export function Measure({
             onAnswer={answer}
             onTouch={touched}
             onListen={listening}
+            onWantsMeaning={() => speak("tell")}
           />
         </div>
         {/* The cards could not be had. Said plainly, with the one thing there

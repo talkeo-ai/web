@@ -36,11 +36,17 @@ export type Side = "left" | "right";
  */
 export function useCardDrag({
   allow = { left: true, right: true },
+  free,
   origin,
   onMove,
   onCommit,
 }: {
   allow?: Record<Side, boolean>;
+  /**
+   * Sides that follow the hand all the way, like an answer, but never answer:
+   * let go, the card always comes back.
+   */
+  free?: Partial<Record<Side, boolean>>;
   /**
    * Where the card is when the hand arrives, if something else had moved it:
    * the drag goes on from there instead of snapping the card back under the
@@ -88,7 +94,7 @@ export function useCardDrag({
 
   const clamp = (raw: number) => {
     const side: Side = raw < 0 ? "left" : "right";
-    if (allow[side]) return raw;
+    if (allow[side] || free?.[side]) return raw;
     const over = Math.abs(raw);
     return Math.sign(raw) * CARD_RESIST_PX * (1 - 1 / (1 + over / 120));
   };

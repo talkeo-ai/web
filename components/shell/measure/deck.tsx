@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, X } from "lucide-react";
+import { Check, PenLine, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { Explain, ExplainComposer, type ComposerHandle } from "./explain";
 
 /** How far right a card of meanings is pulled before the bar is pointed at. */
-const ASK_AT_PX = 24;
+const ASK_AT_PX = 60;
 import { BLUE_SOFT, BLUE_TEXT, QUIET_TEXT, SURFACE, reducedMotion } from "./look";
 import { Bar, useSlow } from "./shimmer";
 
@@ -197,12 +197,15 @@ export function Deck({
   onAnswer,
   onTouch,
   onListen,
+  onWantsMeaning,
   ref,
 }: {
   /** Where a spoken answer is sent, or null where there is nowhere to send one. */
   dictation?: string | null;
   /** A microphone is about to open on a card. */
   onListen?: () => void;
+  /** A card of meanings was pulled right, the way a known word goes. */
+  onWantsMeaning?: () => void;
   /** The card on top, or null while the next one is on its way and once the deck is played. */
   card: DeckCard | null;
   /** How many were answered before it. */
@@ -324,7 +327,10 @@ export function Deck({
                 onThrow={claim}
                 canPass={top && draftEmpty}
                 onPass={(speed) => pass(speed, "left")}
-                onWantsMeaning={() => composer.current?.ask()}
+                onWantsMeaning={() => {
+                  composer.current?.ask();
+                  onWantsMeaning?.();
+                }}
                 onGone={landed}
                 onTouch={onTouch}
                 onSay={say}
@@ -477,6 +483,10 @@ function Card({
   const farthest = useRef(0);
   const { held, holding, handleProps } = useCardDrag({
     allow: { left: swipes || passes, right: swipes },
+    // Right is where a known word goes. A card of meanings follows the hand
+    // there too, so it does not feel stuck, and comes back: the meaning is
+    // what answers it.
+    free: { right: card?.kind === "explain" },
     origin: () => at.current,
     onMove: (dx, still) => {
       // A card of meanings pulled right, as a known word is, is let go and
@@ -657,6 +667,7 @@ function Card({
           <div className="relative h-full">
             <Explain card={card} />
             <Stamp tone="no" />
+            <Stamp tone="write" />
           </div>
         )}
       </div>
@@ -856,24 +867,29 @@ function Unsure({ onClick }: { onClick: () => void }) {
  * words for it are under the deck, where they read better than squeezed in
  * beside it (Joaquin, 4/dic).
  */
-function Stamp({ tone }: { tone: "yes" | "no" }) {
-  const Icon = tone === "yes" ? Check : X;
-  const shown = handover(tone === "yes" ? TO_YES : TO_NO);
+function Stamp({ tone }: { tone: "yes" | "no" | "write" }) {
+  // "write" is a card of meanings pulled right: what a known word answers
+  // with there is its meaning, so the mark is a pen and not a check.
+  const Icon = tone === "yes" ? Check : tone === "write" ? PenLine : X;
+  const right = tone !== "no";
+  const shown = handover(right ? TO_YES : TO_NO);
   return (
     <span
       aria-hidden
       data-slot="card-stamp"
       className={cn(
         "pointer-events-none absolute top-[14px] z-10 will-change-[opacity,scale]",
-        tone === "yes" ? cn(GREEN_TEXT, "left-[16px]") : cn(RED_TEXT, "right-[16px]"),
+        tone === "yes" && cn(GREEN_TEXT, "left-[16px]"),
+        tone === "write" && cn(BLUE_TEXT, "left-[16px]"),
+        tone === "no" && cn(RED_TEXT, "right-[16px]"),
       )}
       style={{
         opacity: shown,
-        rotate: `${tone === "yes" ? -10 : 10}deg`,
+        rotate: `${right ? -10 : 10}deg`,
         scale: `calc(0.8 + 0.2 * ${shown})`,
       }}
     >
-      <Icon className="size-[60px]" strokeWidth={3.5} />
+      <Icon className={tone === "write" ? "size-[52px]" : "size-[60px]"} strokeWidth={tone === "write" ? 3 : 3.5} />
     </span>
   );
 }

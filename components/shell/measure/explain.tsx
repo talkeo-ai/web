@@ -22,16 +22,13 @@ import {
 import type { ExplainCard } from "@/lib/measure/source";
 import { cn } from "@/lib/utils";
 
-import { BLUE_TEXT, FACE_IN_MS, SURFACE } from "./look";
+import { BLUE_TEXT, FACE_IN_MS, SURFACE, reducedMotion } from "./look";
 
 /** As long as an explanation of one word gets. The service takes no more. */
 const LONGEST = 600;
 
 const ASK_AGAIN = "Decilo de otra forma.";
 const NOT_KNOWN = "No sé";
-/** Said under the bar when the card is swiped right, as a known word would be. */
-const ASKED = "Si la sabés, contá qué significa acá.";
-const ASKED_MS = 2600;
 
 /** The card above asks the bar to show where its meaning goes. */
 export type ComposerHandle = { ask: () => void };
@@ -67,11 +64,17 @@ const FIELD_MAX = 48;
 export function Explain({ card }: { card: ExplainCard }) {
   return (
     <div className={cn(SURFACE, "@container relative flex h-full flex-col overflow-hidden")}>
-      {/* Swiped left for "No sé": the faint red of a no, as strong as the hand is sure. */}
+      {/* Swiped left for "No sé": the faint red of a no; pulled right, the
+          screen's blue. As strong as the hand is sure. */}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[#e0241b]/[0.07] will-change-[opacity]"
         style={{ opacity: "var(--to-no, 0)" }}
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-[#22a6d6]/[0.08] will-change-[opacity]"
+        style={{ opacity: "var(--to-yes, 0)" }}
       />
       <div
         className="relative flex flex-1 flex-col p-[22px]"
@@ -166,19 +169,20 @@ export function ExplainComposer({
   const [failure, setFailure] = useState<DictationFailure | null>(null);
   const [sent, setSent] = useState(false);
   const [seconds, setSeconds] = useState(0);
-  /** The card was swiped right, as if it were known: the bar shows where the meaning goes. */
-  const [asked, setAsked] = useState(false);
-  const askedFor = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(askedFor.current), []);
+  const bar = useRef<HTMLDivElement>(null);
+  // The card was pulled right, as if it were known: the bar shakes once, the
+  // way a field that wants something does on a phone, and takes the keyboard.
   useImperativeHandle(ref, () => ({
     ask: () => {
       if (sent || !live || listening) return;
       // Called from the hand letting go of the card: a phone raises its
       // keyboard only for a focus given in a gesture.
       field.current?.focus({ preventScroll: true });
-      setAsked(true);
-      clearTimeout(askedFor.current);
-      askedFor.current = setTimeout(() => setAsked(false), ASKED_MS);
+      if (reducedMotion()) return;
+      bar.current?.animate(
+        { translate: ["0", "-7px", "6px", "-4px", "3px", "-1px", "0"] },
+        { duration: 420, easing: "ease-out" },
+      );
     },
   }));
   /** Whether what is in the field is as it was heard, or was typed or touched since. */
@@ -342,6 +346,7 @@ export function ExplainComposer({
     // its own piece, and as wide as the card, so the two edges line up.
     <div className="flex h-[118px] w-full max-w-[320px] flex-col items-center pt-4">
       <div
+        ref={bar}
         data-slot="explain-field"
         data-listening={listening ? "true" : "false"}
         onKeyDown={(event) => listening && event.key === "Escape" && stopListening()}
@@ -349,16 +354,10 @@ export function ExplainComposer({
           // The card's own corners: a bar that grows to two lines stays the
           // same shape instead of turning from a pill into a lozenge.
           "bg-card border-border relative w-full rounded-[20px] border",
-          "transition-[border-color,box-shadow,scale] duration-300",
-          EASE,
-          asked
-            ? // Pointed at: the screen's blue around it, and a small lift.
-              "scale-[1.02] border-[#22a6d6]/70 shadow-[0_0_0_4px_rgb(34_166_214/0.16),0_8px_20px_-12px_rgb(0_0_0/0.14)]"
-            : cn(
-                "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_20px_-12px_rgb(0_0_0/0.14)]",
-                "dark:shadow-[0_1px_3px_rgb(0_0_0/0.35),0_10px_24px_-12px_rgb(0_0_0/0.6)]",
-                !listening && "focus-within:border-border-strong",
-              ),
+          "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_20px_-12px_rgb(0_0_0/0.14)]",
+          "dark:shadow-[0_1px_3px_rgb(0_0_0/0.35),0_10px_24px_-12px_rgb(0_0_0/0.6)]",
+          "transition-[border-color,box-shadow] duration-200",
+          !listening && "focus-within:border-border-strong",
         )}
       >
         {/* Typing: the field, the microphone, and the end of the bar. */}
@@ -527,18 +526,18 @@ export function ExplainComposer({
         </div>
       </div>
 
-      {/* Under the bar only what could not be done, or where the meaning
-          goes after a swipe right. Always here, so it has a way in and a way out. */}
-      <div className="mt-2.5 grid min-h-4 text-center text-[13px] leading-4">
+      {/* Under the bar only what could not be done. Always here, so it has a
+          way in and a way out. */}
+      <div className="mt-2.5 grid min-h-4 text-center text-[12px] leading-4">
         <p
           role="status"
           className={cn(
             BLUE_TEXT,
             "col-start-1 row-start-1 transition-[opacity,scale] duration-200",
-            failure === null && !asked && "scale-[0.98] opacity-0",
+            failure === null && "scale-[0.98] opacity-0",
           )}
         >
-          {failure ? COULD_NOT[failure] : ASKED}
+          {failure ? COULD_NOT[failure] : ""}
         </p>
       </div>
     </div>

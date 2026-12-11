@@ -31,6 +31,11 @@ export const MEASURE_LINES = {
   explain: "Ahora contame qué significa. Podés hablar o escribir.",
   /** The same word again, because the first answer showed nothing either way. */
   again: "Decilo de otra forma.",
+  /**
+   * A card of meanings pulled right, as a known word is: what answers it is
+   * the meaning. No take of its own yet, so it is made when first asked.
+   */
+  tell: "Si la sabés, contame qué significa.",
   /** Several answers in a row that could not be read: typing may go better. */
   type: "Si preferís, escribilo.",
 
