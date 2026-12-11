@@ -4,6 +4,7 @@ import { ArrowUp, Mic, Square, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import {
+  loudness,
   startDictation,
   type Dictation,
   type DictationEvents,
@@ -505,13 +506,40 @@ function IconButton({
 
 /** A made-up voice for the preview: a level that moves like speech, and a sentence. */
 function sampleDictation(events: DictationEvents): Dictation {
-  const started = performance.now();
   let over = false;
-  const end = (text: string) => {
+  let stream: MediaStream | null = null;
+  let context: AudioContext | null = null;
+  let analyser: AnalyserNode | null = null;
+  const samples = new Float32Array(1024);
+  const release = () => {
+    stream?.getTracks().forEach((track) => track.stop());
+    void context?.close().catch(() => {});
+    stream = null;
+    context = null;
+    analyser = null;
+  };
+  const end = (text: string, failure?: DictationFailure) => {
     if (over) return;
     over = true;
-    setTimeout(() => events.onEnd(text), 350);
+    release();
+    setTimeout(() => events.onEnd(text, failure), 350);
   };
+  // The real microphone, so the voice drawn is the person's own: only the
+  // words are made up, because hearing them takes the service.
+  void navigator.mediaDevices
+    .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+    .then((open) => {
+      if (over) return open.getTracks().forEach((track) => track.stop());
+      stream = open;
+      context = new AudioContext();
+      analyser = context.createAnalyser();
+      analyser.fftSize = samples.length;
+      context.createMediaStreamSource(open).connect(analyser);
+    })
+    .catch((error: unknown) => {
+      const name = error instanceof Error ? error.name : "";
+      end("", name === "NotAllowedError" || name === "SecurityError" ? "refused" : "no microphone");
+    });
   const tick = setInterval(() => !over && events.onHeard({ settled: "", guess: "" }), 500);
   return {
     stop: () => {
@@ -521,12 +549,12 @@ function sampleDictation(events: DictationEvents): Dictation {
     cancel: () => {
       clearInterval(tick);
       over = true;
+      release();
     },
     level: () => {
-      const t = (performance.now() - started) / 1000;
-      const syllables = Math.abs(Math.sin(t * 7.3) * Math.sin(t * 2.1 + 1));
-      const breath = Math.sin(t * 0.9) > -0.6 ? 1 : 0.1;
-      return Math.min(1, (0.15 + syllables * 0.7 + Math.random() * 0.15) * breath);
+      if (!analyser) return 0;
+      analyser.getFloatTimeDomainData(samples);
+      return loudness(samples);
     },
   };
 }
