@@ -427,7 +427,7 @@ export function Measure({
         <Heading
           shown={asks === "explain"}
           title="Contame qué significa"
-          sub="Hablando o escribiendo, con tus palabras"
+          sub="Con tus palabras, en español"
         />
       </div>
       <div className="relative mt-5 flex min-h-0 w-full flex-1 flex-col short:mt-3">

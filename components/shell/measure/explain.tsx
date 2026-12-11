@@ -13,13 +13,11 @@ import {
 import type { ExplainCard } from "@/lib/measure/source";
 import { cn } from "@/lib/utils";
 
-import { BLUE_TEXT, FACE_IN_MS, QUIET_TEXT, SURFACE } from "./look";
+import { BLUE_TEXT, FACE_IN_MS, SURFACE } from "./look";
 
 /** As long as an explanation of one word gets. The service takes no more. */
 const LONGEST = 600;
 
-const HINT = "En español está bien.";
-const HINT_TYPING = "Si preferís, escribilo. En español está bien.";
 const ASK_AGAIN = "Decilo de otra forma.";
 const NOT_KNOWN = "No la sé";
 const COULD_NOT: Record<DictationFailure, string> = {
@@ -426,19 +424,9 @@ export function ExplainComposer({
         </div>
       </div>
 
-      {/* One line under the bar: what can be done, or what could not.
-          Both are always here and cross-fade, so neither pops. */}
-      <div className="mt-2.5 grid text-center text-[12px] leading-4">
-        <p
-          aria-hidden={failure !== null}
-          className={cn(
-            QUIET_TEXT,
-            "col-start-1 row-start-1 transition-[opacity,scale] duration-200",
-            failure !== null && "scale-[0.98] opacity-0",
-          )}
-        >
-          {typingFirst ? HINT_TYPING : HINT}
-        </p>
+      {/* Under the bar only what could not be done. The language is said in
+          the heading. Always here, so it has a way in and a way out. */}
+      <div className="mt-2.5 grid min-h-4 text-center text-[12px] leading-4">
         <p
           role="status"
           className={cn(
