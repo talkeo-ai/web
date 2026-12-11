@@ -354,8 +354,9 @@ export function ExplainComposer({
     // The room of the bar at two lines and the line under it, taken from the
     // start: the bar grows into it and the card above never changes size.
     // Set off from the card by more than the round answers are, so it reads as
-    // its own piece, and as wide as the card, so the two edges line up.
-    <div className="flex h-[134px] w-full max-w-[400px] flex-col items-center pt-8">
+    // its own piece, and wider than the card by 32px a side (Joaquin, 10/dic):
+    // the field has room, and the step is clear enough to read as meant.
+    <div className="flex h-[134px] w-full max-w-[384px] flex-col items-center pt-8">
       <div
         ref={bar}
         data-slot="explain-field"
