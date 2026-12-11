@@ -124,6 +124,8 @@ export function Measure({
   const onCard = useRef(new Set<MeasureLine>());
   const hearing = useRef<MeasureLine | null>(null);
   const top = useRef(0);
+  /** The card the voice last asked for a meaning on. */
+  const toldFor = useRef(-1);
   useEffect(() => {
     top.current = played;
   }, [played]);
@@ -450,7 +452,13 @@ export function Measure({
             onAnswer={answer}
             onTouch={touched}
             onListen={listening}
-            onWantsMeaning={() => speak("tell")}
+            onWantsMeaning={() => {
+              // Said once per card: pulled again, the bar shakes again but the
+              // voice is not cut and started over.
+              if (toldFor.current === top.current) return;
+              toldFor.current = top.current;
+              speak("tell");
+            }}
           />
         </div>
         {/* The cards could not be had. Said plainly, with the one thing there

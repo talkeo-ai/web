@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, PenLine, X } from "lucide-react";
+import { Check, MessageCircleMore, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { Explain, ExplainComposer, type ComposerHandle } from "./explain";
 
 /** How far right a card of meanings is pulled before the bar is pointed at. */
-const ASK_AT_PX = 60;
+const ASK_AT_PX = 40;
 import { BLUE_SOFT, BLUE_TEXT, QUIET_TEXT, SURFACE, reducedMotion } from "./look";
 import { Bar, useSlow } from "./shimmer";
 
@@ -869,8 +869,8 @@ function Unsure({ onClick }: { onClick: () => void }) {
  */
 function Stamp({ tone }: { tone: "yes" | "no" | "write" }) {
   // "write" is a card of meanings pulled right: what a known word answers
-  // with there is its meaning, so the mark is a pen and not a check.
-  const Icon = tone === "yes" ? Check : tone === "write" ? PenLine : X;
+  // with there is its meaning, so the mark is a speech bubble, not a check.
+  const Icon = tone === "yes" ? Check : tone === "write" ? MessageCircleMore : X;
   const right = tone !== "no";
   const shown = handover(right ? TO_YES : TO_NO);
   return (

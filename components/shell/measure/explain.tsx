@@ -29,6 +29,10 @@ const LONGEST = 600;
 
 const ASK_AGAIN = "Decilo de otra forma.";
 const NOT_KNOWN = "No sé";
+const PLACEHOLDER = "Explicala en español…";
+/** The field's own words after the card is pulled right. */
+const PLACEHOLDER_ASKED = "Escribí qué significa…";
+const ASKED_MS = 3200;
 
 /** The card above asks the bar to show where its meaning goes. */
 export type ComposerHandle = { ask: () => void };
@@ -170,6 +174,10 @@ export function ExplainComposer({
   const [sent, setSent] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const bar = useRef<HTMLDivElement>(null);
+  /** Pointed at: the empty field says, in the screen's blue, what goes in it. */
+  const [asked, setAsked] = useState(false);
+  const askedFor = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(askedFor.current), []);
   // The card was pulled right, as if it were known: the bar shakes once, the
   // way a field that wants something does on a phone, and takes the keyboard.
   useImperativeHandle(ref, () => ({
@@ -178,6 +186,9 @@ export function ExplainComposer({
       // Called from the hand letting go of the card: a phone raises its
       // keyboard only for a focus given in a gesture.
       field.current?.focus({ preventScroll: true });
+      setAsked(true);
+      clearTimeout(askedFor.current);
+      askedFor.current = setTimeout(() => setAsked(false), ASKED_MS);
       if (reducedMotion()) return;
       bar.current?.animate(
         { translate: ["0", "-7px", "6px", "-4px", "3px", "-1px", "0"] },
@@ -397,14 +408,15 @@ export function ExplainComposer({
               }}
               onKeyDown={onKeyDown}
               aria-label={card ? `Qué significa ${card.word}` : "Qué significa"}
-              placeholder="Explicala en español…"
+              placeholder={asked ? PLACEHOLDER_ASKED : PLACEHOLDER}
               enterKeyHint="send"
               autoCapitalize="sentences"
               autoComplete="off"
               style={{ height: fieldHeight }}
               className={cn(
                 FIELD_TEXT,
-                "text-foreground placeholder:text-text-tertiary block w-full outline-none select-text",
+                "text-foreground block w-full outline-none select-text placeholder:transition-colors placeholder:duration-300",
+                asked ? "placeholder:text-[#0f6f96] dark:placeholder:text-[#7fd3f0]" : "placeholder:text-text-tertiary",
                 "overflow-y-auto overscroll-contain [scrollbar-width:thin]",
                 "transition-[height] duration-200",
                 EASE,

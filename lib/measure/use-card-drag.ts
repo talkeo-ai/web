@@ -15,6 +15,8 @@ const FLICK_MIN_PX = 36;
 const FLICK_WINDOW_MS = 100;
 /** How far a side that does not answer still gives before it stops. */
 const CARD_RESIST_PX = 56;
+/** How far a side that follows the hand but never answers can go. */
+const FREE_PX = 120;
 
 /** What a press belongs to rather than to the card under it. */
 const INTERACTIVE = "button, input, textarea, select, a, [data-no-drag]";
@@ -43,7 +45,7 @@ export function useCardDrag({
 }: {
   allow?: Record<Side, boolean>;
   /**
-   * Sides that follow the hand all the way, like an answer, but never answer:
+   * Sides that follow the hand further than a refused one, but never answer:
    * let go, the card always comes back.
    */
   free?: Partial<Record<Side, boolean>>;
@@ -94,8 +96,11 @@ export function useCardDrag({
 
   const clamp = (raw: number) => {
     const side: Side = raw < 0 ? "left" : "right";
-    if (allow[side] || free?.[side]) return raw;
+    if (allow[side]) return raw;
     const over = Math.abs(raw);
+    // Gives more than a refused side, so it does not feel stuck, and less
+    // than an answer, so it is plainly not going anywhere.
+    if (free?.[side]) return Math.sign(raw) * FREE_PX * (1 - 1 / (1 + over / 140));
     return Math.sign(raw) * CARD_RESIST_PX * (1 - 1 / (1 + over / 120));
   };
 
