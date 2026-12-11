@@ -39,6 +39,8 @@ export type ExplainCard = {
   word: string;
   askAgain?: boolean;
   offerTyping?: boolean;
+  /** A word the person said they know, asked again to check the yes. */
+  verify?: boolean;
 };
 
 export type MeasureCard = WordCard | ExplainCard;

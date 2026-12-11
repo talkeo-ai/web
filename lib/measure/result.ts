@@ -66,6 +66,25 @@ export const SCOPE_SENTENCE = MEASURE_LINES.scope;
 export const NO_MEANINGS_SENTENCE =
   "Tus explicaciones no alcanzaron para definir el nivel: sale de las tarjetas de palabras.";
 
+/**
+ * What did not hang together in the answers, said as what the person did and
+ * what the level did about it. Unknown codes say nothing: a new doubt in the
+ * service is not a sentence until somebody writes it.
+ */
+const DOUBTS: Record<string, string> = {
+  invented_word_claimed:
+    "Dijiste que conocías una palabra que no existe, así que tomamos tus «sí» con más cuidado.",
+  many_yeses_wrong:
+    "Varias de las que dijiste que conocías no las pudiste explicar, y el nivel lo tiene en cuenta.",
+  higher_band_known_better:
+    "Conociste más palabras difíciles que fáciles, algo que no suele pasar. Si querés, comprobalo abajo.",
+  too_fast: "Algunas las respondiste muy rápido. Si querés, comprobalo abajo.",
+};
+
+export function doubtSentences(result: Pick<MeasureResult, "doubts">): string[] {
+  return (result.doubts ?? []).flatMap((code) => (DOUBTS[code] ? [DOUBTS[code]] : []));
+}
+
 /** What the voice says of the result, in order: the three parts, and the invitation. */
 export function spokenLines(result: MeasureResult): MeasureLine[] {
   const comparison = compare(result);

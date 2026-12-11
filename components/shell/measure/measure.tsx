@@ -229,6 +229,7 @@ export function Measure({
           unknownRun: unknownRun.current,
           over: step.card === null,
           explainNext: step.card?.kind === "explain",
+          verifyNext: step.card?.kind === "explain" && step.card.verify === true,
           askAgain: step.card?.kind === "explain" && step.card.askAgain === true,
           offerTyping: step.card?.kind === "explain" && step.card.offerTyping === true,
         },
@@ -243,7 +244,7 @@ export function Measure({
       // How to answer a card that just changed is said even behind another
       // line. A mark is not worth that: it waits for the next card, and past
       // a couple of them it is simply not said.
-      else if (line === "explain" || line === "again" || line === "type") {
+      else if (line === "explain" || line === "verify" || line === "again" || line === "type") {
         speak(line, { after: speaking() });
       }
       else if (line && !speaking()) speak(line);

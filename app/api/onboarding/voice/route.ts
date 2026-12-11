@@ -124,6 +124,7 @@ const TAKES: Record<string, { file: string; sampleRate: number }> = {
   "Escribí qué significa.": take("measure-tell.pcm"),
   "Escribí qué quiere decir esta palabra.": take("measure-tell_2.pcm"),
   "Escribí con tus palabras qué significa.": take("measure-tell_3.pcm"),
+  "Ahora, de las que dijiste que conocés, escribí qué significan.": take("measure-verify.pcm"),
   "Decilo de otra forma.": take("measure-again.pcm"),
   "Si preferís, escribilo.": take("measure-type.pcm"),
   "Seguimos cuando quieras.": take("measure-here.pcm"),

@@ -7,6 +7,7 @@ import {
   LEVEL_NAME,
   compare,
   comparisonSentence,
+  doubtSentences,
   levelSentence,
   movedSentence,
   outcomeSentence,
@@ -25,7 +26,22 @@ const result = (more: Partial<MeasureResult> = {}): MeasureResult => ({
   level_from_yesno_only: false,
   not_measured: ["conversation", "listening"],
   self_rating: "simple",
+  doubts: [],
   ...more,
+});
+
+describe("what did not hang together", () => {
+  it("says each doubt the service sent, in plain words", () => {
+    const lines = doubtSentences(result({ doubts: ["invented_word_claimed", "many_yeses_wrong"] }));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("no existe");
+    expect(lines[1]).toContain("no las pudiste explicar");
+  });
+
+  it("says nothing of a doubt it has no sentence for, nor when there are none", () => {
+    expect(doubtSentences(result({ doubts: ["something_new"] }))).toEqual([]);
+    expect(doubtSentences(result())).toEqual([]);
+  });
 });
 
 describe("what the result says", () => {
