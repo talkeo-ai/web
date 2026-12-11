@@ -385,7 +385,7 @@ function NameField({
       spellCheck={false}
       aria-label="Tu nombre"
       placeholder="Tu nombre"
-      className="border-border text-foreground placeholder:text-text-secondary/70 focus:border-[#22a6d6] h-13 w-full animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_60ms_backwards] rounded-2xl border bg-transparent px-4 text-center text-[17px] outline-none select-text transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_3px_rgb(34_166_214/0.16)]"
+      className="border-border hover:border-border-strong text-foreground placeholder:text-text-secondary/70 focus:border-[#22a6d6]/70 h-13 w-full animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_60ms_backwards] rounded-2xl border bg-transparent px-4 text-center text-[17px] outline-none select-text transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_3px_rgb(34_166_214/0.16)] dark:focus:shadow-[0_0_0_3px_rgb(34_166_214/0.24)]"
     />
   );
 }
@@ -426,7 +426,7 @@ function Options({
               "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
               chosen
                 ? "border-[#22a6d6] bg-[#22a6d6]/[0.08] text-[#0f6f96] dark:text-[#7fd3f0]"
-                : "border-border text-foreground hover:bg-surface-secondary",
+                : "border-border text-foreground hover:border-border-strong hover:bg-surface-secondary",
             )}
           >
             {question.id === "self" ? (

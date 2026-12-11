@@ -841,7 +841,7 @@ function Unsure({ onClick }: { onClick: () => void }) {
         title={UNSURE}
         className={cn(
           "text-text-secondary flex size-10 cursor-pointer items-center justify-center rounded-full outline-none",
-          "bg-black/[0.06] hover:bg-black/[0.1] dark:bg-white/[0.1] dark:hover:bg-white/[0.14]",
+          "bg-black/[0.05] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
           "transition-[background-color,scale] duration-200 active:scale-95",
           "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
         )}

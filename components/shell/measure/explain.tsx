@@ -376,7 +376,7 @@ export function ExplainComposer({
           // edge and a soft ring of it around, so where the typing goes is
           // plain at a glance.
           !listening &&
-            "focus-within:border-[#22a6d6]/70 focus-within:shadow-[0_0_0_3px_rgb(34_166_214/0.16)] dark:focus-within:shadow-[0_0_0_3px_rgb(34_166_214/0.24)]",
+            "hover:border-border-strong focus-within:border-[#22a6d6]/70 focus-within:shadow-[0_0_0_3px_rgb(34_166_214/0.16)] dark:focus-within:shadow-[0_0_0_3px_rgb(34_166_214/0.24)]",
         )}
       >
         {/* Typing: the field, the microphone, and the end of the bar. */}
