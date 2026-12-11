@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, Mic, Square, X } from "lucide-react";
+import { ArrowUp, Mic, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import {
@@ -97,7 +97,8 @@ export function Explain({ card }: { card: ExplainCard }) {
  * the place the round answers of a bare word have. One bar, and its right
  * end is what can be done now: "No la sé" while it is empty, send once there
  * is something to send. Pressing the microphone turns the whole bar into the
- * recording: cancel, the voice as it comes, the time, stop and send.
+ * recording: close, the time, the voice as it comes, and send. Closing keeps
+ * what was heard in the field.
  *
  * While listening the words are not shown as they come (a line rewriting
  * itself under somebody talking pulls their eyes away from what they are
@@ -139,8 +140,6 @@ export function ExplainComposer({
   /** Whether what is in the field is as it was heard, or was typed or touched since. */
   const spoken = useRef(false);
   const hearing = useRef<Dictation | null>(null);
-  /** Dropped by the person: whatever arrives after is not wanted. */
-  const dropped = useRef(false);
   /** Send was pressed while still listening: it goes as soon as the last words land. */
   const sendWhenHeard = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -223,7 +222,6 @@ export function ExplainComposer({
     setFailure(null);
     setSeconds(0);
     setListening(true);
-    dropped.current = false;
     const before = text.trim();
     const events: DictationEvents = {
       onHeard: () => onTouch(),
@@ -231,7 +229,6 @@ export function ExplainComposer({
         hearing.current = null;
         setListening(false);
         setSettling(false);
-        if (dropped.current) return;
         const all = [before, heard].filter(Boolean).join(" ");
         if (heard) {
           spoken.current = before === "";
@@ -262,15 +259,6 @@ export function ExplainComposer({
     setSettling(true);
     hearing.current?.stop();
   };
-  const dropListening = () => {
-    dropped.current = true;
-    sendWhenHeard.current = false;
-    hearing.current?.cancel();
-    hearing.current = null;
-    setListening(false);
-    setSettling(false);
-    if (window.matchMedia("(pointer: fine)").matches) field.current?.focus({ preventScroll: true });
-  };
 
   const submit = () => {
     if (listening) {
@@ -297,7 +285,7 @@ export function ExplainComposer({
       <div
         data-slot="explain-field"
         data-listening={listening ? "true" : "false"}
-        onKeyDown={(event) => listening && event.key === "Escape" && dropListening()}
+        onKeyDown={(event) => listening && event.key === "Escape" && stopListening()}
         className={cn(
           "bg-card border-border relative w-full rounded-[26px] border",
           "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_20px_-12px_rgb(0_0_0/0.14)]",
@@ -395,10 +383,12 @@ export function ExplainComposer({
             !listening && "pointer-events-none scale-[0.98] opacity-0",
           )}
         >
+          {/* Closes the microphone and keeps what was heard in the field,
+              where it can be fixed or erased: there is no separate stop. */}
           <IconButton
-            label="Descartar"
+            label="Dejar de escuchar"
             disabled={settling}
-            onClick={dropListening}
+            onClick={stopListening}
             className="text-text-secondary hover:text-foreground hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
           >
             <X aria-hidden className="size-[18px]" strokeWidth={2} />
@@ -425,14 +415,6 @@ export function ExplainComposer({
               />
             ))}
           </div>
-          <IconButton
-            label="Dejar de escuchar"
-            disabled={settling}
-            onClick={stopListening}
-            className="text-foreground bg-black/[0.05] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12]"
-          >
-            <Square aria-hidden className="size-[11px] fill-current" strokeWidth={0} />
-          </IconButton>
           <IconButton
             label="Enviar"
             disabled={settling}
