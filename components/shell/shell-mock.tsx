@@ -249,10 +249,7 @@ export function ShellMock() {
             or a scroll-into-view, and the glows reach past its sides, so one
             of those slid the whole panel sideways. A clipped one cannot be
             scrolled at all. */}
-        {/* To try (10/dic): an off-white page, so the white things to use on
-            it (the card, the answer bar) stand off it by their surface
-            instead of by heavier edges. Light only. */}
-        <main className="relative min-w-0 flex-1 overflow-clip bg-[oklch(0.991_0_0)] dark:bg-background">
+        <main className="bg-background relative min-w-0 flex-1 overflow-clip">
           {/* The screen is set after the orb, not before it: the orb takes
               460ms from the landing, and each piece comes into focus behind
               it, the line under the orb first, then the top row, then the

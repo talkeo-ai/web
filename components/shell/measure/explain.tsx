@@ -365,10 +365,11 @@ export function ExplainComposer({
         className={cn(
           // The card's own corners: a bar that grows to two lines stays the
           // same shape instead of turning from a pill into a lozenge.
-          // White on the page's off-white: the surface itself sets it apart,
-          // so the edge stays a light hairline and the shadow short and soft.
-          "bg-card border-border relative w-full rounded-[20px] border",
-          "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_4px_12px_-4px_rgb(0_0_0/0.07)]",
+          // White on white, the way a form field in Notion is: told apart by a
+          // clean edge a step firmer than the card's hairline, and only the
+          // faintest shadow under it. No wide soft shadow, which reads as grime.
+          "bg-card relative w-full rounded-[20px] border border-[oklch(0.895_0_0)] dark:border-border",
+          "shadow-[0_1px_2px_rgb(0_0_0/0.04)]",
           "dark:shadow-[0_1px_3px_rgb(0_0_0/0.4),0_6px_18px_-6px_rgb(0_0_0/0.6)]",
           "transition-[border-color,box-shadow] duration-200",
           !listening && "focus-within:border-border-strong",
