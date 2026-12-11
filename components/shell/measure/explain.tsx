@@ -365,21 +365,13 @@ export function ExplainComposer({
         className={cn(
           // The card's own corners: a bar that grows to two lines stays the
           // same shape instead of turning from a pill into a lozenge.
-          // A white bar on a white page has to be told apart by its edge: a
-          // firmer hairline than the card's, and a close, defined shadow
-          // instead of a wide soft one, so it reads as a thing to use.
-          "bg-card border-border-strong relative w-full rounded-[20px] border",
-          "shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_14px_-4px_rgb(0_0_0/0.10)]",
+          // White on the page's off-white: the surface itself sets it apart,
+          // so the edge stays a light hairline and the shadow short and soft.
+          "bg-card border-border relative w-full rounded-[20px] border",
+          "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_4px_12px_-4px_rgb(0_0_0/0.07)]",
           "dark:shadow-[0_1px_3px_rgb(0_0_0/0.4),0_6px_18px_-6px_rgb(0_0_0/0.6)]",
           "transition-[border-color,box-shadow] duration-200",
-          !listening &&
-            cn(
-              "hover:border-foreground/20",
-              // In use: a darker edge and a faint ring, the way a focused
-              // field looks in a system form.
-              "focus-within:border-foreground/30 focus-within:shadow-[0_0_0_3px_rgb(0_0_0/0.05),0_4px_14px_-4px_rgb(0_0_0/0.10)]",
-              "dark:focus-within:shadow-[0_0_0_3px_rgb(255_255_255/0.08),0_6px_18px_-6px_rgb(0_0_0/0.6)]",
-            ),
+          !listening && "focus-within:border-border-strong",
         )}
       >
         {/* Typing: the field, the microphone, and the end of the bar. */}
