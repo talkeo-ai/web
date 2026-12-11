@@ -242,13 +242,9 @@ export function Deck({
   const pass = (speed?: number, thrown?: Way) =>
     answer({ kind: "explain", text: null, via: "typed" }, speed, thrown);
 
-  // Whether the card of meanings on top may be swiped away: a touch screen,
-  // and nothing written for it yet.
+  // Whether the card of meanings on top may be swiped away: only while
+  // nothing is written for it, so a slip never throws an answer away.
   const [draftEmpty, setDraftEmpty] = useState(true);
-  // Read once: the cards only come after the page is in the browser.
-  const [touch] = useState(
-    () => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true,
-  );
   useImperativeHandle(ref, () => ({ answer: (reply) => answer(reply) }));
 
   // Which answers are under the deck. They follow the card on top, and while
@@ -322,7 +318,7 @@ export function Deck({
                 onRetry={onRetry}
                 shown={top && each.card?.kind === "word" ? shown : null}
                 onThrow={claim}
-                canPass={top && touch && draftEmpty}
+                canPass={top && draftEmpty}
                 onPass={(speed) => pass(speed, "left")}
                 onGone={landed}
                 onTouch={onTouch}
@@ -464,10 +460,9 @@ function Card({
   );
 
   const stopShown = useRef<() => void>(() => {});
-  // A card of meanings goes left for "No sé", on a touch screen and while
-  // nothing is written for it: a mouse does not drag a card to say it, and a
-  // half-written answer is not thrown away by a slip of the thumb. One that
-  // is still being waited for takes no answer at all.
+  // A card of meanings goes left for "No sé" while nothing is written for it:
+  // a half-written answer is not thrown away by a slip. One that is still
+  // being waited for takes no answer at all.
   const swipes = card?.kind === "word";
   const passes = card?.kind === "explain" && canPass;
   const { held, holding, handleProps } = useCardDrag({
