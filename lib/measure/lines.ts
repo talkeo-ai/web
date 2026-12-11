@@ -26,20 +26,21 @@ export const MEASURE_LINES = {
 
   /**
    * The first card that asks what a word means instead of whether it is
-   * known: said in their own words, spoken or typed.
+   * known. It asks for the meaning and nothing else: the microphone and the
+   * field are in plain sight.
    */
-  explain: "Ahora contame qué significa. Podés hablar o escribir.",
+  explain: "Ahora explicá qué significa cada palabra.",
   /** The same word again, because the first answer showed nothing either way. */
   again: "Decilo de otra forma.",
   /**
    * A card of meanings pulled right, as a known word is: what answers it is
    * the meaning. Three ways of saying it, taken in turn, so pulling again is
-   * not met with the same sentence. No takes of their own yet, so each is
-   * made when first asked.
+   * not met with the same sentence. None says how to answer: speaking or
+   * typing is the person's to choose, not something to be told each time.
    */
-  tell: "Si la sabés, contame qué significa.",
-  tell_2: "Escribí o decí qué significa.",
-  tell_3: "Contámelo con tus palabras.",
+  tell: "¿Qué significa?",
+  tell_2: "Explicá qué significa.",
+  tell_3: "¿Qué quiere decir esta palabra?",
   /** Several answers in a row that could not be read: typing may go better. */
   type: "Si preferís, escribilo.",
 
