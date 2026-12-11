@@ -39,9 +39,9 @@ export const MEASURE_LINES = {
    * somebody lost where the answer goes; the microphone is not, it explains
    * itself.
    */
-  tell: "¿Qué significa? Escribilo abajo.",
-  tell_2: "Escribí qué significa.",
-  tell_3: "¿Qué quiere decir esta palabra?",
+  tell: "Escribí qué significa.",
+  tell_2: "Escribí qué quiere decir esta palabra.",
+  tell_3: "Escribí con tus palabras qué significa.",
   /** Several answers in a row that could not be read: typing may go better. */
   type: "Si preferís, escribilo.",
 
