@@ -4,6 +4,7 @@ import { useLocale } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { saveAnswers } from "@/app/[locale]/(app)/onboarding/measure-actions";
+import { pairsFromAnswers } from "@/lib/onboarding/pairs";
 
 import { Button } from "@/components/ui/button";
 import { hush, sayQuestion } from "@/lib/audio/say";
@@ -61,6 +62,11 @@ type Props = {
   preview?: boolean;
 };
 
+/** The answers as the run would be given them, to tell a real change from none. */
+function asKept(answers: Answers): string {
+  return JSON.stringify(pairsFromAnswers(answers));
+}
+
 /** Taps closer than this go to the run as one save. */
 const SAVE_AFTER_MS = 400;
 /** The longest the last question waits on its save before handing over. */
@@ -109,19 +115,18 @@ function Asked({
   // Compared with what the run was last given, and not with "the first
   // render": development mounts every effect twice, and a second first run
   // sent a save nobody had made.
+  // Compared as the run keeps them, so an empty name is no answer at all.
   // Opening on no answers is never a save either: the run may hold some this
   // page was not handed (it is past the questions), and "none" would empty
   // them. None is only said once somebody has taken theirs back.
   const opened = from?.answers ?? {};
-  const settled = kept || Object.keys(opened).length === 0;
-  const lastSaved = useRef<string | null>(
-    settled ? JSON.stringify(opened) : null,
-  );
+  const settled = kept || pairsFromAnswers(opened).length === 0;
+  const lastSaved = useRef<string | null>(settled ? asKept(opened) : null);
   const unsaved = useRef(!settled);
   const save = (now: Answers) => {
     clearTimeout(pending.current);
     unsaved.current = false;
-    lastSaved.current = JSON.stringify(now);
+    lastSaved.current = asKept(now);
     if (preview) return saving.current;
     saving.current = saving.current
       .then(() => saveAnswers(locale, now))
@@ -129,7 +134,7 @@ function Asked({
     return saving.current;
   };
   useEffect(() => {
-    if (JSON.stringify(answers) === lastSaved.current) return;
+    if (asKept(answers) === lastSaved.current) return;
     unsaved.current = true;
     clearTimeout(pending.current);
     pending.current = setTimeout(() => void save(answers), SAVE_AFTER_MS);
@@ -380,7 +385,7 @@ function NameField({
       spellCheck={false}
       aria-label="Tu nombre"
       placeholder="Tu nombre"
-      className="border-border text-foreground placeholder:text-text-secondary/70 focus:border-[#22a6d6] h-13 w-full animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_60ms_backwards] rounded-2xl border bg-transparent px-4 text-center text-[17px] outline-none select-text transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_3px_rgb(34_166_214/0.16)]"
+      className="border-border hover:border-border-strong text-foreground placeholder:text-text-secondary/70 focus:border-[#22a6d6]/70 h-13 w-full animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_60ms_backwards] rounded-2xl border bg-transparent px-4 text-center text-[17px] outline-none select-text transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_3px_rgb(34_166_214/0.16)] dark:focus:shadow-[0_0_0_3px_rgb(34_166_214/0.24)]"
     />
   );
 }
@@ -421,7 +426,7 @@ function Options({
               "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
               chosen
                 ? "border-[#22a6d6] bg-[#22a6d6]/[0.08] text-[#0f6f96] dark:text-[#7fd3f0]"
-                : "border-border text-foreground hover:bg-surface-secondary",
+                : "border-border text-foreground hover:border-border-strong hover:bg-surface-secondary",
             )}
           >
             {question.id === "self" ? (

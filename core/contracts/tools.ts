@@ -318,6 +318,12 @@ export const measureResultSchema = z.object({
   level_from_yesno_only: z.boolean(),
   not_measured: z.array(areaSchema),
   self_rating: z.string().nullable().optional(),
+  /**
+   * What in the answers did not hang together, as codes: an invented word
+   * claimed, a band known better than the one below it, yeses faster than a
+   * word can be read, half or more of the checked yeses wrong.
+   */
+  doubts: z.array(z.string()).default([]),
 });
 
 export const getCheckWordsRequestSchema = z.object({ session_id: z.string() });

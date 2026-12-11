@@ -6,6 +6,7 @@ import { openCheck, sendCheck, type CheckBand } from "@/app/[locale]/(app)/onboa
 import type { MeasureResult } from "@/core/contracts";
 import { hush, sayMeasure } from "@/lib/audio/say";
 import {
+  doubtSentences,
   INVENTED_SENTENCE,
   LEVEL_NAME,
   NO_MEANINGS_SENTENCE,
@@ -172,6 +173,11 @@ function Found({
           {result.level_from_yesno_only ? (
             <p className="text-text-secondary text-[14px] leading-[1.45]">{NO_MEANINGS_SENTENCE}</p>
           ) : null}
+          {doubtSentences(result).map((line) => (
+            <p key={line} className="text-text-secondary text-[14px] leading-[1.45]">
+              {line}
+            </p>
+          ))}
         </div>
       </Enter>
 

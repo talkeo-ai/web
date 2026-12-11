@@ -26,11 +26,28 @@ export const MEASURE_LINES = {
 
   /**
    * The first card that asks what a word means instead of whether it is
-   * known: said in their own words, spoken or typed.
+   * known. Writing is named, since that is where the answer goes; the
+   * microphone needs no saying.
    */
-  explain: "Ahora contame qué significa. Podés hablar o escribir.",
+  explain: "Ahora escribí qué significa cada palabra.",
+  /**
+   * The same card, when the words are ones the person already said they know:
+   * the measurement ends checking a few of their own yeses, and saying so
+   * tells them why a word they just claimed comes back.
+   */
+  verify: "Ahora, de las que dijiste que conocés, escribí qué significan.",
   /** The same word again, because the first answer showed nothing either way. */
   again: "Decilo de otra forma.",
+  /**
+   * A card of meanings pulled right, as a known word is: what answers it is
+   * the meaning. Three ways of saying it, taken in turn, so pulling again is
+   * not met with the same sentence. Writing is named, because it tells
+   * somebody lost where the answer goes; the microphone is not, it explains
+   * itself.
+   */
+  tell: "Escribí qué significa.",
+  tell_2: "Escribí qué quiere decir esta palabra.",
+  tell_3: "Escribí con tus palabras qué significa.",
   /** Several answers in a row that could not be read: typing may go better. */
   type: "Si preferís, escribilo.",
 

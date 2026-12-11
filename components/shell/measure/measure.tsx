@@ -24,6 +24,10 @@ import { cn } from "@/lib/utils";
 
 import { prefetchResult } from "../result/fetch";
 import { DECK_OUT_MS, Deck, type DeckHandle, type Nudge, type Pending } from "./deck";
+import { SAMPLE_DICTATION } from "./explain";
+
+/** What the voice says when a card of meanings is pulled right, in turn. */
+const TELL: readonly MeasureLine[] = ["tell", "tell_2", "tell_3"];
 
 /** How often a card that is not being answered is looked at. */
 const WATCH_MS = 400;
@@ -123,6 +127,8 @@ export function Measure({
   const onCard = useRef(new Set<MeasureLine>());
   const hearing = useRef<MeasureLine | null>(null);
   const top = useRef(0);
+  /** How many times the voice has asked for a meaning, to take the next way of saying it. */
+  const told = useRef(0);
   useEffect(() => {
     top.current = played;
   }, [played]);
@@ -223,6 +229,7 @@ export function Measure({
           unknownRun: unknownRun.current,
           over: step.card === null,
           explainNext: step.card?.kind === "explain",
+          verifyNext: step.card?.kind === "explain" && step.card.verify === true,
           askAgain: step.card?.kind === "explain" && step.card.askAgain === true,
           offerTyping: step.card?.kind === "explain" && step.card.offerTyping === true,
         },
@@ -237,7 +244,7 @@ export function Measure({
       // How to answer a card that just changed is said even behind another
       // line. A mark is not worth that: it waits for the next card, and past
       // a couple of them it is simply not said.
-      else if (line === "explain" || line === "again" || line === "type") {
+      else if (line === "explain" || line === "verify" || line === "again" || line === "type") {
         speak(line, { after: speaking() });
       }
       else if (line && !speaking()) speak(line);
@@ -254,6 +261,8 @@ export function Measure({
     let cards: MeasureSource | null = null;
     if (from?.answers || from?.local || from?.sample) {
       cards = localSource(from.answers, from.sample);
+      // The preview's card of meanings has a microphone too, with a made-up voice.
+      if (from.sample) setDictation(SAMPLE_DICTATION);
     } else {
       const opened = await openMeasure(locale, from?.fresh === true, from?.questions ?? null).catch(
         () => ({ from: "nowhere" }) as const,
@@ -423,8 +432,7 @@ export function Measure({
         />
         <Heading
           shown={asks === "explain"}
-          title="Contame qué significa"
-          sub="Hablando o escribiendo, con tus palabras"
+          title="Explicá cada palabra"
         />
       </div>
       <div className="relative mt-5 flex min-h-0 w-full flex-1 flex-col short:mt-3">
@@ -448,6 +456,14 @@ export function Measure({
             onAnswer={answer}
             onTouch={touched}
             onListen={listening}
+            onWantsMeaning={() => {
+              // Never over the voice: pulled again while anything is being
+              // said, only the bar shakes. Pulled again after, the next way
+              // of saying it.
+              if (speaking()) return;
+              speak(TELL[told.current % TELL.length]!);
+              told.current += 1;
+            }}
           />
         </div>
         {/* The cards could not be had. Said plainly, with the one thing there
@@ -488,7 +504,7 @@ function replyOf(key: string, card: MeasureCard): Reply | null {
   return null;
 }
 
-function Heading({ shown, title, sub }: { shown: boolean; title: string; sub: string }) {
+function Heading({ shown, title, sub }: { shown: boolean; title: string; sub?: string }) {
   return (
     <div
       aria-hidden={!shown}
@@ -508,7 +524,7 @@ function Heading({ shown, title, sub }: { shown: boolean; title: string; sub: st
       )}
       {/* On a short window the card needs these lines' room more than the
           person needs the sentence: each answer is named under its button. */}
-      <p className="text-text-secondary mt-1 text-[14px] leading-5 short:hidden">{sub}</p>
+      {sub && <p className="text-text-secondary mt-1 text-[14px] leading-5 short:hidden">{sub}</p>}
     </div>
   );
 }

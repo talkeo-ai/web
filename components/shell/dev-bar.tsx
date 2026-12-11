@@ -85,10 +85,8 @@ const STAGES: readonly {
     ],
     preview: [
       ["Palabra", { stage: "measure", at: "word" }],
-      ["Explicar el significado", { stage: "measure", at: "explain" }],
-      ["Decilo de otra forma", { stage: "measure", at: "again" }],
-      ["Ofrece escribir", { stage: "measure", at: "typing" }],
       ["Última tarjeta", { stage: "measure", at: "end" }],
+      ["Explicar el significado", { stage: "measure", at: "explain" }],
     ],
   },
   {
