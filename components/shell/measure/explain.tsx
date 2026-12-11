@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowUp, Mic, Square } from "lucide-react";
+import { ArrowUp, Mic, Square, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import {
   startDictation,
-  textOf,
   type Dictation,
+  type DictationEvents,
   type DictationFailure,
 } from "@/lib/audio/dictation";
 import type { ExplainCard } from "@/lib/measure/source";
@@ -18,8 +18,9 @@ import { BLUE_TEXT, FACE_IN_MS, QUIET_TEXT, SURFACE } from "./look";
 const LONGEST = 600;
 
 const HINT = "En español está bien.";
-const HINT_TYPING = "Escribilo con tus palabras. En español está bien.";
+const HINT_TYPING = "Si preferís, escribilo. En español está bien.";
 const ASK_AGAIN = "Decilo de otra forma.";
+const NOT_KNOWN = "No la sé";
 const COULD_NOT: Record<DictationFailure, string> = {
   refused: "No tengo permiso para el micrófono. Podés escribirlo.",
   "no microphone": "No encontré un micrófono. Podés escribirlo.",
@@ -27,31 +28,101 @@ const COULD_NOT: Record<DictationFailure, string> = {
 };
 
 /**
- * The face of a card that asks what a word means, in the person's own words:
- * the word, and under it one field that is typed in or spoken into, and sent.
+ * Where the preview's cards send a dictation: nowhere. The microphone button
+ * is there and goes through its states, with a made-up voice, so the screen
+ * can be looked at without a service.
+ */
+export const SAMPLE_DICTATION = "sample:dictation";
+
+const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
+const FOCUS_RING = "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]";
+/** How many bars the voice is drawn with while listening. */
+const BARS = 36;
+
+/**
+ * The face of a card that asks what a word means: laid out like the card of
+ * a bare word, the word in the same place and the question under it, so
+ * going from one to the other only changes what is asked. The answer is
+ * given under the card, in the composer, never on it.
+ */
+export function Explain({ card }: { card: ExplainCard }) {
+  return (
+    <div className={cn(SURFACE, "@container relative flex h-full flex-col overflow-hidden")}>
+      <div
+        className="relative flex flex-1 flex-col p-[22px]"
+        style={{ animation: `card-focus ${FACE_IN_MS}ms var(--ease-entrance) 40ms backwards` }}
+      >
+        {/* The height of the tags row of a bare word, so the word sits where it sat. */}
+        <div aria-hidden className="h-[24px]" />
+        <div className="mt-[18%]">
+          <p
+            lang="en"
+            className="font-heading text-foreground leading-[1.02] font-medium tracking-[-0.035em]"
+            style={{ fontSize: `min(46px, calc((100cqw - 44px) / ${card.word.length * 0.54}))` }}
+          >
+            {card.word}
+          </p>
+          {/* The same word again says so in the place of the question: both are
+              always here and cross-fade, so neither pops. */}
+          <div className="mt-6 grid text-[16px] leading-snug">
+            <p
+              aria-hidden={card.askAgain === true}
+              className={cn(
+                "text-text-secondary col-start-1 row-start-1 transition-[opacity,scale] duration-200",
+                card.askAgain && "scale-[0.98] opacity-0",
+              )}
+            >
+              ¿Qué significa?
+            </p>
+            <p
+              aria-hidden={card.askAgain !== true}
+              className={cn(
+                BLUE_TEXT,
+                "col-start-1 row-start-1 transition-[opacity,scale] duration-200",
+                !card.askAgain && "scale-[0.98] opacity-0",
+              )}
+            >
+              {ASK_AGAIN}
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Where the meaning of the card on top is typed or said, under the card, in
+ * the place the round answers of a bare word have. One bar, and its right
+ * end is what can be done now: "No la sé" while it is empty, send once there
+ * is something to send. Pressing the microphone turns the whole bar into the
+ * recording: cancel, the voice as it comes, the time, stop and send.
  *
- * Speaking fills the same field typing does, as it is heard, so what is sent
- * is always what is on screen: somebody can say it, see that a word came out
- * wrong, and fix it before sending. The microphone goes off by itself when
- * they stop talking, and sending while it is still on waits for the last
+ * While listening the words are not shown as they come (a line rewriting
+ * itself under somebody talking pulls their eyes away from what they are
+ * saying). They land in the field when the microphone stops, where they can
+ * be fixed before sending. Sending while it is still on waits for the last
  * words instead of cutting them.
  *
  * Nothing says whether the explanation was right.
  */
-export function Explain({
+export function ExplainComposer({
   card,
   live,
   dictation,
   onSend,
+  onSkip,
   onTouch,
   onListen,
 }: {
-  card: ExplainCard;
-  /** The one being played. Off, it was answered and is on its way out. */
+  card: ExplainCard | null;
+  /** There is a card to answer. Off, it was answered or the next is on its way. */
   live: boolean;
   /** Where a dictation is sent, or null where there is nowhere: typing only. */
   dictation: string | null;
   onSend: (text: string, via: "typed" | "spoken") => void;
+  /** "No la sé". */
+  onSkip: () => void;
   /** The person is doing something with the card, whether or not it ends up sent. */
   onTouch: () => void;
   /** The microphone is about to open: whatever is being said aloud stops. */
@@ -59,37 +130,34 @@ export function Explain({
 }) {
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
+  /** The microphone was stopped and the last words are still on their way. */
+  const [settling, setSettling] = useState(false);
   const [failure, setFailure] = useState<DictationFailure | null>(null);
   const [sent, setSent] = useState(false);
+  const [seconds, setSeconds] = useState(0);
   /** Whether what is in the field is as it was heard, or was typed or touched since. */
   const spoken = useRef(false);
-  /** What was in the field before the last dictation, and whether the field is
-   * still exactly what that dictation left. Saying it again replaces what was
-   * said, instead of stacking a second take after the first. */
-  const beforeHeard = useRef("");
-  const asHeard = useRef(false);
   const hearing = useRef<Dictation | null>(null);
+  /** Dropped by the person: whatever arrives after is not wanted. */
+  const dropped = useRef(false);
   /** Send was pressed while still listening: it goes as soon as the last words land. */
   const sendWhenHeard = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
-  const meter = useRef<HTMLSpanElement>(null);
+  const wave = useRef<HTMLDivElement>(null);
 
   const send = useCallback(
     (what: string) => {
       const said = what.trim().slice(0, LONGEST);
       if (!said || sent) return;
       setSent(true);
-      // The keyboard goes down with the answer, so it is already gone when
-      // the next card takes this one's place and nothing below it moves.
       field.current?.blur();
       onSend(said, spoken.current ? "spoken" : "typed");
     },
     [onSend, sent],
   );
 
-  // A card that is no longer the one being played stops listening, and so
-  // does one that goes away: a microphone left open behind a card that left
-  // is the worst thing this screen could do.
+  // A microphone left open behind a card that left is the worst thing this
+  // screen could do.
   useEffect(() => {
     if (live) return;
     hearing.current?.cancel();
@@ -107,58 +175,65 @@ export function Explain({
   // settles. Not on a touch screen, where focusing it would raise the
   // keyboard over a card the person may want to speak to, unless the service
   // offered typing because speaking was not being read.
-  const typingFirst = card.offerTyping === true;
+  const typingFirst = card?.offerTyping === true;
   useEffect(() => {
     if (!live || !(typingFirst || window.matchMedia("(pointer: fine)").matches)) return;
     const focus = setTimeout(() => field.current?.focus({ preventScroll: true }), FACE_IN_MS);
     return () => clearTimeout(focus);
   }, [live, typingFirst]);
 
-  // How loud the microphone is, drawn straight onto the ring around its
-  // button: it changes on every frame and nothing else needs to be drawn
-  // again for it.
+  // The voice, as bars that scroll in from the right: written straight to
+  // the bars on every frame, nothing else is drawn again for it.
   useEffect(() => {
     if (!listening) return;
     let frame = 0;
-    const draw = () => {
-      // An open microphone is somebody answering, however quiet they are:
-      // nothing should speak up over it because the card looks idle.
+    let last = 0;
+    const levels: number[] = Array.from({ length: BARS }, () => 0);
+    const started = performance.now();
+    const draw = (now: number) => {
+      // An open microphone is somebody answering, however quiet they are.
       onTouch();
-      meter.current?.style.setProperty("--level", String(hearing.current?.level() ?? 0));
+      if (now - last > 70) {
+        last = now;
+        levels.shift();
+        levels.push(hearing.current?.level() ?? 0);
+        const bars = wave.current?.children;
+        if (bars) {
+          for (let i = 0; i < bars.length; i++) {
+            (bars[i] as HTMLElement).style.scale = `1 ${Math.max(0.12, Math.min(1, levels[i]! * 1.6))}`;
+          }
+        }
+        setSeconds(Math.floor((now - started) / 1000));
+      }
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
-    const ring = meter.current;
+    const bars = wave.current;
     return () => {
       cancelAnimationFrame(frame);
-      ring?.style.setProperty("--level", "0");
+      for (const bar of Array.from(bars?.children ?? [])) (bar as HTMLElement).style.scale = "1 0.12";
     };
   }, [listening, onTouch]);
 
   const listen = () => {
-    if (!dictation || sent || listening) return;
+    if (!dictation || sent || listening || !live) return;
     onListen();
     onTouch();
     setFailure(null);
+    setSeconds(0);
     setListening(true);
-    const before = asHeard.current ? beforeHeard.current : text.trim();
-    beforeHeard.current = before;
-    // Asked for here, in the press, with nothing awaited before it: a
-    // browser only shows the microphone prompt to a gesture.
-    void startDictation(dictation, {
-      onHeard: (heard) => {
-        onTouch();
-        spoken.current = before === "";
-        asHeard.current = true;
-        setText([before, textOf(heard)].filter(Boolean).join(" "));
-      },
+    dropped.current = false;
+    const before = text.trim();
+    const events: DictationEvents = {
+      onHeard: () => onTouch(),
       onEnd: (heard, why) => {
         hearing.current = null;
         setListening(false);
+        setSettling(false);
+        if (dropped.current) return;
         const all = [before, heard].filter(Boolean).join(" ");
         if (heard) {
           spoken.current = before === "";
-          asHeard.current = true;
           setText(all);
         }
         // Said only when nothing was heard: a dictation that gave its words
@@ -171,11 +246,30 @@ export function Explain({
           field.current?.focus({ preventScroll: true });
         }
       },
-    }).then((started) => {
-      hearing.current = started;
+    };
+    // Asked for here, in the press, with nothing awaited before it: a
+    // browser only shows the microphone prompt to a gesture.
+    const started =
+      dictation === SAMPLE_DICTATION
+        ? Promise.resolve(sampleDictation(events))
+        : startDictation(dictation, events);
+    void started.then((open) => {
+      hearing.current = open;
     });
   };
-  const stopListening = () => hearing.current?.stop();
+  const stopListening = () => {
+    setSettling(true);
+    hearing.current?.stop();
+  };
+  const dropListening = () => {
+    dropped.current = true;
+    sendWhenHeard.current = false;
+    hearing.current?.cancel();
+    hearing.current = null;
+    setListening(false);
+    setSettling(false);
+    if (window.matchMedia("(pointer: fine)").matches) field.current?.focus({ preventScroll: true });
+  };
 
   const submit = () => {
     if (listening) {
@@ -198,173 +292,241 @@ export function Explain({
   const off = sent || !live;
 
   return (
-    <div className={cn(SURFACE, "@container relative flex h-full flex-col overflow-hidden")}>
+    <div className="flex w-full max-w-[340px] flex-col items-center">
       <div
-        className="relative flex min-h-0 flex-1 flex-col p-[18px] @[260px]:p-[22px]"
-        style={{ animation: `card-focus ${FACE_IN_MS}ms var(--ease-entrance) 40ms backwards` }}
+        data-slot="explain-field"
+        data-listening={listening ? "true" : "false"}
+        onKeyDown={(event) => listening && event.key === "Escape" && dropListening()}
+        className={cn(
+          "bg-card border-border relative w-full rounded-[26px] border",
+          "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_20px_-12px_rgb(0_0_0/0.14)]",
+          "dark:shadow-[0_1px_3px_rgb(0_0_0/0.35),0_10px_24px_-12px_rgb(0_0_0/0.6)]",
+          "transition-[border-color,box-shadow] duration-200",
+          !listening && "focus-within:border-border-strong",
+        )}
       >
-        {/* The same word again says so in the place of the question: both are
-            always here and cross-fade, so neither pops. */}
-        <div className="grid text-[13px] leading-4 font-medium">
-          <p
-            aria-hidden={card.askAgain === true}
-            className={cn(
-              "text-text-secondary col-start-1 row-start-1 transition-[opacity,scale] duration-200",
-              card.askAgain && "scale-[0.98] opacity-0",
-            )}
-          >
-            ¿Qué significa?
-          </p>
-          <p
-            aria-hidden={card.askAgain !== true}
-            className={cn(
-              BLUE_TEXT,
-              "col-start-1 row-start-1 transition-[opacity,scale] duration-200",
-              !card.askAgain && "scale-[0.98] opacity-0",
-            )}
-          >
-            {ASK_AGAIN}
-          </p>
-        </div>
-        <p
-          lang="en"
-          className="font-heading text-foreground mt-2 leading-[1.05] font-medium tracking-[-0.03em]"
-          style={{ fontSize: `min(40px, calc((100cqw - 44px) / ${card.word.length * 0.54}))` }}
+        {/* Typing: the field, the microphone, and the end of the bar. */}
+        <div
+          inert={listening}
+          className={cn(
+            "flex items-end gap-1.5 py-[7px] pr-[7px] pl-4 transition-[opacity,scale] duration-200",
+            EASE,
+            listening && "scale-[0.98] opacity-0",
+          )}
         >
-          {card.word}
-        </p>
-
-        <div className="mt-auto pt-3">
-          <div
-            data-slot="explain-field"
-            data-listening={listening ? "true" : "false"}
+          <textarea
+            ref={field}
+            rows={1}
+            value={text}
+            maxLength={LONGEST}
+            disabled={off}
+            onChange={(event) => {
+              spoken.current = false;
+              setText(event.target.value);
+              onTouch();
+            }}
+            onKeyDown={onKeyDown}
+            aria-label={card ? `Qué significa ${card.word}` : "Qué significa"}
+            placeholder="Escribí o decilo…"
+            enterKeyHint="send"
+            autoCapitalize="sentences"
+            autoComplete="off"
             className={cn(
-              "flex flex-col rounded-[16px] border px-3 pt-2.5 pb-2",
-              "transition-[border-color,background-color,box-shadow] duration-200",
-              listening
-                ? "border-[#22a6d6]/70 bg-[#22a6d6]/[0.05] shadow-[0_0_0_3px_rgb(34_166_214/0.14)]"
-                : "border-border bg-surface-secondary focus-within:border-border-strong",
+              "text-foreground placeholder:text-text-tertiary min-w-0 flex-1 resize-none bg-transparent",
+              "field-sizing-content max-h-[120px] min-h-[38px] py-[7px] text-[16px] leading-6 outline-none select-text",
+            )}
+          />
+          {dictation && (
+            <IconButton
+              label="Decirlo"
+              disabled={off}
+              onClick={listen}
+              className="text-text-secondary hover:text-foreground hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+            >
+              <Mic aria-hidden className="size-[18px]" strokeWidth={2} />
+            </IconButton>
+          )}
+          {/* The end of the bar is what can be done now: pass while it is
+              empty, send once there is something. One button that changes
+              its width, so the two never sit side by side. */}
+          <button
+            type="button"
+            disabled={off}
+            onClick={has ? submit : onSkip}
+            aria-label={has ? "Enviar" : NOT_KNOWN}
+            data-slot={has ? "explain-send" : "explain-skip"}
+            className={cn(
+              "relative flex h-[38px] shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full outline-none",
+              "transition-[width,background-color,color,scale] duration-300 active:scale-[0.96] disabled:cursor-default",
+              EASE,
+              FOCUS_RING,
+              has
+                ? "bg-foreground text-background w-[38px] hover:opacity-90"
+                : "text-text-secondary hover:text-foreground w-[84px] bg-black/[0.05] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
             )}
           >
-            <textarea
-              ref={field}
-              rows={2}
-              value={text}
-              maxLength={LONGEST}
-              readOnly={listening}
-              disabled={off}
-              onChange={(event) => {
-                spoken.current = false;
-                asHeard.current = false;
-                setText(event.target.value);
-                onTouch();
-              }}
-              onKeyDown={onKeyDown}
-              aria-label={`Qué significa ${card.word}`}
-              placeholder={listening ? "Te escucho…" : "Decilo o escribilo con tus palabras"}
-              enterKeyHint="send"
-              autoCapitalize="sentences"
-              autoComplete="off"
+            <span
+              aria-hidden
               className={cn(
-                "text-foreground placeholder:text-text-tertiary w-full resize-none bg-transparent",
-                "field-sizing-content max-h-[96px] min-h-[48px] text-[16px] leading-6 outline-none select-text",
+                "absolute text-[13px] font-medium whitespace-nowrap transition-[opacity,scale] duration-200",
+                has && "scale-75 opacity-0",
               )}
+            >
+              {NOT_KNOWN}
+            </span>
+            <ArrowUp
+              aria-hidden
+              className={cn(
+                "absolute size-[18px] transition-[opacity,scale] duration-200",
+                !has && "scale-50 opacity-0",
+              )}
+              strokeWidth={2.4}
             />
-            <div className="mt-1 flex items-center justify-end gap-2">
-              {dictation && (
-                <button
-                  type="button"
-                  disabled={off}
-                  onClick={listening ? stopListening : listen}
-                  aria-pressed={listening}
-                  aria-label={listening ? "Dejar de escuchar" : "Decirlo"}
-                  data-slot="explain-mic"
-                  className={cn(
-                    "relative flex size-9 cursor-pointer items-center justify-center rounded-full outline-none",
-                    "transition-[background-color,color,scale] duration-200 active:scale-[0.94]",
-                    "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)] disabled:cursor-default",
-                    listening
-                      ? "bg-[#22a6d6] text-white"
-                      : "text-foreground bg-black/[0.06] hover:bg-black/[0.1] dark:bg-white/[0.1] dark:hover:bg-white/[0.16]",
-                  )}
-                >
-                  {/* How loud they are, as a ring that swells with the voice. */}
-                  <span
-                    ref={meter}
-                    aria-hidden
-                    className={cn(
-                      "pointer-events-none absolute inset-0 rounded-full bg-[#22a6d6]/25",
-                      "transition-[opacity,scale] duration-100 ease-out",
-                      listening ? "opacity-100" : "opacity-0",
-                    )}
-                    style={{ scale: "calc(1 + var(--level, 0) * 0.7)" }}
-                  />
-                  {/* Both icons are always here and trade places, so the
-                      change has a way in and a way out. */}
-                  <Mic
-                    aria-hidden
-                    className={cn(
-                      "absolute size-[18px] transition-[opacity,scale] duration-200",
-                      listening && "scale-50 opacity-0",
-                    )}
-                    strokeWidth={2.2}
-                  />
-                  <Square
-                    aria-hidden
-                    className={cn(
-                      "absolute size-[13px] fill-current transition-[opacity,scale] duration-200",
-                      !listening && "scale-50 opacity-0",
-                    )}
-                    strokeWidth={0}
-                  />
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={off || !has}
-                onClick={submit}
-                aria-label="Enviar"
-                data-slot="explain-send"
-                className={cn(
-                  "flex size-9 cursor-pointer items-center justify-center rounded-full outline-none",
-                  "transition-[background-color,color,scale,opacity] duration-200 active:scale-[0.94]",
-                  "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)] disabled:cursor-default",
-                  has
-                    ? "bg-foreground text-background hover:opacity-90"
-                    : "text-text-tertiary bg-black/[0.04] dark:bg-white/[0.06]",
-                )}
-              >
-                <ArrowUp aria-hidden className="size-[18px]" strokeWidth={2.4} />
-              </button>
-            </div>
-          </div>
-
-          {/* One line under the field: what can be done, or what could not.
-              Both are always here and cross-fade, so neither pops. */}
-          <div className="mt-2 grid text-[12px] leading-4">
-            <p
-              aria-hidden={failure !== null}
-              className={cn(
-                QUIET_TEXT,
-                "col-start-1 row-start-1 transition-[opacity,scale] duration-200",
-                failure !== null && "scale-[0.98] opacity-0",
-              )}
-            >
-              {typingFirst ? HINT_TYPING : HINT}
-            </p>
-            <p
-              role="status"
-              className={cn(
-                BLUE_TEXT,
-                "col-start-1 row-start-1 transition-[opacity,scale] duration-200",
-                failure === null && "scale-[0.98] opacity-0",
-              )}
-            >
-              {failure ? COULD_NOT[failure] : ""}
-            </p>
-          </div>
+          </button>
         </div>
+
+        {/* Listening: the same bar, turned into the recording. */}
+        <div
+          inert={!listening}
+          className={cn(
+            "absolute inset-0 flex items-center gap-2 px-[7px] transition-[opacity,scale] duration-200",
+            EASE,
+            !listening && "pointer-events-none scale-[0.98] opacity-0",
+          )}
+        >
+          <IconButton
+            label="Descartar"
+            disabled={settling}
+            onClick={dropListening}
+            className="text-text-secondary hover:text-foreground hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+          >
+            <X aria-hidden className="size-[18px]" strokeWidth={2} />
+          </IconButton>
+          <span className="flex shrink-0 items-center gap-1.5 text-[13px] font-medium tabular-nums">
+            <span
+              aria-hidden
+              className="size-[6px] animate-pulse rounded-full bg-[#e0241b]"
+            />
+            <span className="text-text-secondary">
+              {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+            </span>
+          </span>
+          <div
+            ref={wave}
+            aria-hidden
+            className="flex h-6 min-w-0 flex-1 items-center justify-between gap-[2px]"
+          >
+            {Array.from({ length: BARS }, (_, i) => (
+              <span
+                key={i}
+                className="bg-foreground/70 h-full w-[2px] shrink-0 rounded-full transition-[scale] duration-75"
+                style={{ scale: "1 0.12" }}
+              />
+            ))}
+          </div>
+          <IconButton
+            label="Dejar de escuchar"
+            disabled={settling}
+            onClick={stopListening}
+            className="text-foreground bg-black/[0.05] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12]"
+          >
+            <Square aria-hidden className="size-[11px] fill-current" strokeWidth={0} />
+          </IconButton>
+          <IconButton
+            label="Enviar"
+            disabled={settling}
+            onClick={submit}
+            className="bg-foreground text-background hover:opacity-90"
+          >
+            <ArrowUp aria-hidden className="size-[18px]" strokeWidth={2.4} />
+          </IconButton>
+        </div>
+      </div>
+
+      {/* One line under the bar: what can be done, or what could not.
+          Both are always here and cross-fade, so neither pops. */}
+      <div className="mt-2.5 grid text-center text-[12px] leading-4">
+        <p
+          aria-hidden={failure !== null}
+          className={cn(
+            QUIET_TEXT,
+            "col-start-1 row-start-1 transition-[opacity,scale] duration-200",
+            failure !== null && "scale-[0.98] opacity-0",
+          )}
+        >
+          {typingFirst ? HINT_TYPING : HINT}
+        </p>
+        <p
+          role="status"
+          className={cn(
+            BLUE_TEXT,
+            "col-start-1 row-start-1 transition-[opacity,scale] duration-200",
+            failure === null && "scale-[0.98] opacity-0",
+          )}
+        >
+          {failure ? COULD_NOT[failure] : ""}
+        </p>
       </div>
     </div>
   );
+}
+
+function IconButton({
+  label,
+  disabled,
+  onClick,
+  className,
+  children,
+}: {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "flex size-[38px] shrink-0 cursor-pointer items-center justify-center rounded-full outline-none",
+        "transition-[background-color,color,scale,opacity] duration-200 active:scale-[0.94] disabled:cursor-default disabled:opacity-50",
+        FOCUS_RING,
+        className,
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** A made-up voice for the preview: a level that moves like speech, and a sentence. */
+function sampleDictation(events: DictationEvents): Dictation {
+  const started = performance.now();
+  let over = false;
+  const end = (text: string) => {
+    if (over) return;
+    over = true;
+    setTimeout(() => events.onEnd(text), 350);
+  };
+  const tick = setInterval(() => !over && events.onHeard({ settled: "", guess: "" }), 500);
+  return {
+    stop: () => {
+      clearInterval(tick);
+      end("Pedir algo prestado, que te lo den por un tiempo y después lo devolvés.");
+    },
+    cancel: () => {
+      clearInterval(tick);
+      over = true;
+    },
+    level: () => {
+      const t = (performance.now() - started) / 1000;
+      const syllables = Math.abs(Math.sin(t * 7.3) * Math.sin(t * 2.1 + 1));
+      const breath = Math.sin(t * 0.9) > -0.6 ? 1 : 0.1;
+      return Math.min(1, (0.15 + syllables * 0.7 + Math.random() * 0.15) * breath);
+    },
+  };
 }

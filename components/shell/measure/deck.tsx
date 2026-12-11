@@ -18,7 +18,7 @@ import { CARD_COMMIT_PX, useCardDrag, type Side } from "@/lib/measure/use-card-d
 import type { Way } from "@/lib/sound/throw";
 import { cn } from "@/lib/utils";
 
-import { Explain } from "./explain";
+import { Explain, ExplainComposer } from "./explain";
 import { BLUE_SOFT, BLUE_TEXT, QUIET_TEXT, SURFACE, reducedMotion } from "./look";
 import { Bar, useSlow } from "./shimmer";
 
@@ -132,7 +132,6 @@ const POS: Record<Pos, string> = {
 const YES = "La conozco";
 const NO = "No la conozco";
 const UNSURE = "Dudo";
-const NOT_KNOWN = "No la sé";
 
 export type DeckCard = MeasureCard;
 /** An answer given from outside. One that does not fit the card on top is dropped. */
@@ -313,9 +312,6 @@ export function Deck({
                 onRetry={onRetry}
                 shown={top && each.card?.kind === "word" ? shown : null}
                 onThrow={claim}
-                onExplain={(text, via) => answer({ kind: "explain", text, via })}
-                dictation={dictation}
-                onListen={onListen}
                 onGone={landed}
                 onTouch={onTouch}
                 onSay={say}
@@ -334,7 +330,7 @@ export function Deck({
         ref={words}
         inert={!card}
         className={cn(
-          "grid shrink-0 justify-items-center pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:pt-4 short:pb-[max(1rem,env(safe-area-inset-bottom))] transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+          "grid w-full shrink-0 justify-items-center pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:pt-4 short:pb-[max(1rem,env(safe-area-inset-bottom))] transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
           done && "scale-[0.98] opacity-0",
         )}
       >
@@ -359,22 +355,21 @@ export function Deck({
           inert={answers === "word"}
           data-slot="answers-explain"
           className={cn(
-            "col-start-1 row-start-1 flex items-center self-center transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.2,0.8,0,1)]",
+            "col-start-1 row-start-1 flex w-full justify-center self-start transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.2,0.8,0,1)]",
             answers === "word" && "scale-[0.96] opacity-0",
           )}
         >
-          <button
-            type="button"
-            onClick={() => answer({ kind: "explain", text: null, via: "typed" })}
-            className={cn(
-              "text-text-secondary cursor-pointer rounded-full px-5 py-3 text-[14px] leading-5 font-medium outline-none",
-              "bg-black/[0.05] transition-[background-color,scale] duration-200 hover:bg-black/[0.08] active:scale-[0.97]",
-              "dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
-              "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
-            )}
-          >
-            {NOT_KNOWN}
-          </button>
+          {/* One per card, so what was typed for one never carries to the next. */}
+          <ExplainComposer
+            key={index}
+            card={card?.kind === "explain" ? card : null}
+            live={card?.kind === "explain"}
+            dictation={dictation}
+            onSend={(text, via) => answer({ kind: "explain", text, via })}
+            onSkip={() => answer({ kind: "explain", text: null, via: "typed" })}
+            onTouch={onTouch}
+            onListen={onListen ?? (() => {})}
+          />
         </div>
       </div>
     </div>
@@ -388,21 +383,14 @@ function Card({
   live,
   shown,
   onThrow,
-  onExplain,
   pending,
   onRetry,
-  dictation,
-  onListen,
   onGone,
   onTouch,
   onSay,
   press,
   ref,
 }: {
-  /** A meaning was said, typed or spoken. */
-  onExplain: (text: string, via: "typed" | "spoken") => void;
-  dictation: string | null;
-  onListen?: () => void;
   id: number;
   /** What is on it, or null while the word is on its way. */
   card: DeckCard | null;
@@ -629,14 +617,7 @@ function Card({
         ) : card.kind === "word" ? (
           <Face card={card} />
         ) : (
-          <Explain
-            card={card}
-            live={live}
-            dictation={dictation}
-            onSend={onExplain}
-            onTouch={onTouch}
-            onListen={onListen ?? (() => {})}
-          />
+          <Explain card={card} />
         )}
       </div>
     </div>

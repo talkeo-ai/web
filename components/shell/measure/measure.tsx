@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 
 import { prefetchResult } from "../result/fetch";
 import { DECK_OUT_MS, Deck, type DeckHandle, type Nudge, type Pending } from "./deck";
+import { SAMPLE_DICTATION } from "./explain";
 
 /** How often a card that is not being answered is looked at. */
 const WATCH_MS = 400;
@@ -254,6 +255,8 @@ export function Measure({
     let cards: MeasureSource | null = null;
     if (from?.answers || from?.local || from?.sample) {
       cards = localSource(from.answers, from.sample);
+      // The preview's card of meanings has a microphone too, with a made-up voice.
+      if (from.sample) setDictation(SAMPLE_DICTATION);
     } else {
       const opened = await openMeasure(locale, from?.fresh === true, from?.questions ?? null).catch(
         () => ({ from: "nowhere" }) as const,
