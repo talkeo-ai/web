@@ -26,6 +26,9 @@ import { prefetchResult } from "../result/fetch";
 import { DECK_OUT_MS, Deck, type DeckHandle, type Nudge, type Pending } from "./deck";
 import { SAMPLE_DICTATION } from "./explain";
 
+/** What the voice says when a card of meanings is pulled right, in turn. */
+const TELL: readonly MeasureLine[] = ["tell", "tell_2", "tell_3"];
+
 /** How often a card that is not being answered is looked at. */
 const WATCH_MS = 400;
 /** The least and the most the last line is waited for before the screen moves on. */
@@ -124,8 +127,8 @@ export function Measure({
   const onCard = useRef(new Set<MeasureLine>());
   const hearing = useRef<MeasureLine | null>(null);
   const top = useRef(0);
-  /** The card the voice last asked for a meaning on. */
-  const toldFor = useRef(-1);
+  /** How many times the voice has asked for a meaning, to take the next way of saying it. */
+  const told = useRef(0);
   useEffect(() => {
     top.current = played;
   }, [played]);
@@ -453,11 +456,12 @@ export function Measure({
             onTouch={touched}
             onListen={listening}
             onWantsMeaning={() => {
-              // Said once per card: pulled again, the bar shakes again but the
-              // voice is not cut and started over.
-              if (toldFor.current === top.current) return;
-              toldFor.current = top.current;
-              speak("tell");
+              // Never over the voice: pulled again while anything is being
+              // said, only the bar shakes. Pulled again after, the next way
+              // of saying it.
+              if (speaking()) return;
+              speak(TELL[told.current % TELL.length]!);
+              told.current += 1;
             }}
           />
         </div>

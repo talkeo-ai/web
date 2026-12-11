@@ -33,9 +33,13 @@ export const MEASURE_LINES = {
   again: "Decilo de otra forma.",
   /**
    * A card of meanings pulled right, as a known word is: what answers it is
-   * the meaning. No take of its own yet, so it is made when first asked.
+   * the meaning. Three ways of saying it, taken in turn, so pulling again is
+   * not met with the same sentence. No takes of their own yet, so each is
+   * made when first asked.
    */
   tell: "Si la sabés, contame qué significa.",
+  tell_2: "Escribí o decí qué significa.",
+  tell_3: "Contámelo con tus palabras.",
   /** Several answers in a row that could not be read: typing may go better. */
   type: "Si preferís, escribilo.",
 
