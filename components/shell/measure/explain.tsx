@@ -372,7 +372,11 @@ export function ExplainComposer({
           "shadow-[0_1px_2px_rgb(0_0_0/0.04)]",
           "dark:shadow-[0_1px_3px_rgb(0_0_0/0.4),0_6px_18px_-6px_rgb(0_0_0/0.6)]",
           "transition-[border-color,box-shadow] duration-200",
-          !listening && "focus-within:border-border-strong",
+          // In use, as a focused field in Notion: the screen's blue on the
+          // edge and a soft ring of it around, so where the typing goes is
+          // plain at a glance.
+          !listening &&
+            "focus-within:border-[#22a6d6]/70 focus-within:shadow-[0_0_0_3px_rgb(34_166_214/0.16)] dark:focus-within:shadow-[0_0_0_3px_rgb(34_166_214/0.24)]",
         )}
       >
         {/* Typing: the field, the microphone, and the end of the bar. */}
