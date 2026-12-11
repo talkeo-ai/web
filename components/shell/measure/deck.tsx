@@ -18,7 +18,10 @@ import { CARD_COMMIT_PX, useCardDrag, type Side } from "@/lib/measure/use-card-d
 import type { Way } from "@/lib/sound/throw";
 import { cn } from "@/lib/utils";
 
-import { Explain, ExplainComposer } from "./explain";
+import { Explain, ExplainComposer, type ComposerHandle } from "./explain";
+
+/** How far right a card of meanings is pulled before the bar is pointed at. */
+const ASK_AT_PX = 24;
 import { BLUE_SOFT, BLUE_TEXT, QUIET_TEXT, SURFACE, reducedMotion } from "./look";
 import { Bar, useSlow } from "./shimmer";
 
@@ -245,6 +248,7 @@ export function Deck({
   // Whether the card of meanings on top may be swiped away: only while
   // nothing is written for it, so a slip never throws an answer away.
   const [draftEmpty, setDraftEmpty] = useState(true);
+  const composer = useRef<ComposerHandle>(null);
   useImperativeHandle(ref, () => ({ answer: (reply) => answer(reply) }));
 
   // Which answers are under the deck. They follow the card on top, and while
@@ -320,6 +324,7 @@ export function Deck({
                 onThrow={claim}
                 canPass={top && draftEmpty}
                 onPass={(speed) => pass(speed, "left")}
+                onWantsMeaning={() => composer.current?.ask()}
                 onGone={landed}
                 onTouch={onTouch}
                 onSay={say}
@@ -369,6 +374,7 @@ export function Deck({
         >
           {/* One per card, so what was typed for one never carries to the next. */}
           <ExplainComposer
+            ref={composer}
             key={index}
             card={card?.kind === "explain" ? card : null}
             live={card?.kind === "explain"}
@@ -394,6 +400,7 @@ function Card({
   onThrow,
   canPass,
   onPass,
+  onWantsMeaning,
   pending,
   onRetry,
   onGone,
@@ -406,6 +413,8 @@ function Card({
   canPass: boolean;
   /** It was, and how fast (px/ms). */
   onPass: (speed: number) => void;
+  /** A card of meanings was pulled right, the way a known word goes. */
+  onWantsMeaning: () => void;
   id: number;
   /** What is on it, or null while the word is on its way. */
   card: DeckCard | null;
@@ -465,10 +474,20 @@ function Card({
   // being waited for takes no answer at all.
   const swipes = card?.kind === "word";
   const passes = card?.kind === "explain" && canPass;
+  const farthest = useRef(0);
   const { held, holding, handleProps } = useCardDrag({
     allow: { left: swipes || passes, right: swipes },
     origin: () => at.current,
-    onMove: (dx, still) => place(dx, { eased: !still }),
+    onMove: (dx, still) => {
+      // A card of meanings pulled right, as a known word is, is let go and
+      // comes back; what it asks for is shown under it instead.
+      if (still) farthest.current = Math.max(farthest.current, dx);
+      else {
+        if (card?.kind === "explain" && farthest.current >= ASK_AT_PX) onWantsMeaning();
+        farthest.current = 0;
+      }
+      place(dx, { eased: !still });
+    },
     onCommit: (side, _dx, speed) => (swipes ? onThrow(side, speed) : onPass(speed)),
   });
 

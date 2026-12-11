@@ -4,10 +4,12 @@ import { ArrowUp, Mic, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
+  type Ref,
 } from "react";
 
 import {
@@ -27,6 +29,12 @@ const LONGEST = 600;
 
 const ASK_AGAIN = "Decilo de otra forma.";
 const NOT_KNOWN = "No sé";
+/** Said under the bar when the card is swiped right, as a known word would be. */
+const ASKED = "Si la sabés, contá qué significa acá.";
+const ASKED_MS = 2600;
+
+/** The card above asks the bar to show where its meaning goes. */
+export type ComposerHandle = { ask: () => void };
 const COULD_NOT: Record<DictationFailure, string> = {
   refused: "No tengo permiso para el micrófono. Podés escribirlo.",
   "no microphone": "No encontré un micrófono. Podés escribirlo.",
@@ -133,7 +141,9 @@ export function ExplainComposer({
   onDraft,
   onTouch,
   onListen,
+  ref,
 }: {
+  ref?: Ref<ComposerHandle>;
   card: ExplainCard | null;
   /** There is a card to answer. Off, it was answered or the next is on its way. */
   live: boolean;
@@ -156,6 +166,21 @@ export function ExplainComposer({
   const [failure, setFailure] = useState<DictationFailure | null>(null);
   const [sent, setSent] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  /** The card was swiped right, as if it were known: the bar shows where the meaning goes. */
+  const [asked, setAsked] = useState(false);
+  const askedFor = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(askedFor.current), []);
+  useImperativeHandle(ref, () => ({
+    ask: () => {
+      if (sent || !live || listening) return;
+      // Called from the hand letting go of the card: a phone raises its
+      // keyboard only for a focus given in a gesture.
+      field.current?.focus({ preventScroll: true });
+      setAsked(true);
+      clearTimeout(askedFor.current);
+      askedFor.current = setTimeout(() => setAsked(false), ASKED_MS);
+    },
+  }));
   /** Whether what is in the field is as it was heard, or was typed or touched since. */
   const spoken = useRef(false);
   const hearing = useRef<Dictation | null>(null);
@@ -324,10 +349,16 @@ export function ExplainComposer({
           // The card's own corners: a bar that grows to two lines stays the
           // same shape instead of turning from a pill into a lozenge.
           "bg-card border-border relative w-full rounded-[20px] border",
-          "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_20px_-12px_rgb(0_0_0/0.14)]",
-          "dark:shadow-[0_1px_3px_rgb(0_0_0/0.35),0_10px_24px_-12px_rgb(0_0_0/0.6)]",
-          "transition-[border-color,box-shadow] duration-200",
-          !listening && "focus-within:border-border-strong",
+          "transition-[border-color,box-shadow,scale] duration-300",
+          EASE,
+          asked
+            ? // Pointed at: the screen's blue around it, and a small lift.
+              "scale-[1.02] border-[#22a6d6]/70 shadow-[0_0_0_4px_rgb(34_166_214/0.16),0_8px_20px_-12px_rgb(0_0_0/0.14)]"
+            : cn(
+                "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_20px_-12px_rgb(0_0_0/0.14)]",
+                "dark:shadow-[0_1px_3px_rgb(0_0_0/0.35),0_10px_24px_-12px_rgb(0_0_0/0.6)]",
+                !listening && "focus-within:border-border-strong",
+              ),
         )}
       >
         {/* Typing: the field, the microphone, and the end of the bar. */}
@@ -496,18 +527,18 @@ export function ExplainComposer({
         </div>
       </div>
 
-      {/* Under the bar only what could not be done. The language is said in
-          the heading. Always here, so it has a way in and a way out. */}
-      <div className="mt-2.5 grid min-h-4 text-center text-[12px] leading-4">
+      {/* Under the bar only what could not be done, or where the meaning
+          goes after a swipe right. Always here, so it has a way in and a way out. */}
+      <div className="mt-2.5 grid min-h-4 text-center text-[13px] leading-4">
         <p
           role="status"
           className={cn(
             BLUE_TEXT,
             "col-start-1 row-start-1 transition-[opacity,scale] duration-200",
-            failure === null && "scale-[0.98] opacity-0",
+            failure === null && !asked && "scale-[0.98] opacity-0",
           )}
         >
-          {failure ? COULD_NOT[failure] : ""}
+          {failure ? COULD_NOT[failure] : ASKED}
         </p>
       </div>
     </div>
