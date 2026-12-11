@@ -302,7 +302,9 @@ export function ExplainComposer({
   return (
     // The room of the bar at two lines and the line under it, taken from the
     // start: the bar grows into it and the card above never changes size.
-    <div className="flex h-[102px] w-full max-w-[340px] flex-col items-center">
+    // Set off from the card by more than the round answers are, so it reads as
+    // its own piece, and as wide as the card, so the two edges line up.
+    <div className="flex h-[118px] w-full max-w-[320px] flex-col items-center pt-4">
       <div
         data-slot="explain-field"
         data-listening={listening ? "true" : "false"}
@@ -394,7 +396,9 @@ export function ExplainComposer({
               FOCUS_RING,
               has
                 ? "bg-foreground text-background w-[38px] hover:opacity-90"
-                : "text-text-secondary hover:text-foreground w-[62px] bg-black/[0.05] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
+                : // An answer, not a disabled button: the hairline every option
+                  // on this screen has, and the text in full.
+                  "text-foreground border-border hover:bg-black/[0.04] dark:hover:bg-white/[0.06] w-[62px] border bg-transparent",
             )}
           >
             <span
