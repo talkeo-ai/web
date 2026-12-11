@@ -396,9 +396,9 @@ export function ExplainComposer({
               FOCUS_RING,
               has
                 ? "bg-foreground text-background w-[38px] hover:opacity-90"
-                : // An answer, not a disabled button: the hairline every option
-                  // on this screen has, and the text in full.
-                  "text-foreground border-border hover:bg-black/[0.04] dark:hover:bg-white/[0.06] w-[62px] border bg-transparent",
+                : // The soft red of "No la conozco" on the cards before: on this
+                  // screen that colour already says no.
+                  "w-[62px] text-[#dc2b21] bg-[#e0241b]/[0.12] hover:bg-[#e0241b]/[0.18] dark:text-[#ff7a70] dark:bg-[#e0241b]/[0.22] dark:hover:bg-[#e0241b]/[0.3]",
             )}
           >
             <span
