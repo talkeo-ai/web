@@ -4,14 +4,14 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { LevelCardsResult, MeasureResult } from "@/core/contracts";
 import { hush, sayMeasure } from "@/lib/audio/say";
-import { LEVEL_NAME, spokenLines, type Level } from "@/lib/measure/result";
+import { LEVEL_NAME, ownCard, spokenLines, type Level } from "@/lib/measure/result";
 import { playSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
 import { BLUE_SOFT, BLUE_TEXT, SURFACE } from "../measure/look";
-import { Bar, useSlow } from "../measure/shimmer";
+import { useSlow } from "../measure/shimmer";
 import { takeLevels, takeResult } from "./fetch";
-import { Levels } from "./levels";
+import { Levels, LevelsWaiting } from "./levels";
 
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
@@ -22,8 +22,12 @@ type Load =
 
 /**
  * What the measurement found, once the cards are over: the level, shown as a
- * card per level from A1 up to it (`Levels`), and the voice saying it in two
- * short lines (Joaquin, 17/dic). "Seguir" is there from the first moment.
+ * card per level (`Levels`), and the voice saying it in two short lines
+ * (Joaquin, 17/dic). "Seguir" is there from the first moment.
+ *
+ * The screen is as tall as the space it is given and no taller, so nothing
+ * here scrolls on a screen with room for it; only one too short for the card
+ * does.
  */
 export function Result({ active, onDone }: { active: boolean; onDone: () => void }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
@@ -36,7 +40,9 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
       // No cards (a run measured the old way, or they did not come) is still a
       // result: the level alone.
       const levels = cards.ok && cards.value.cards.length > 0 ? cards.value : null;
-      if (got.ok) setHeard((first) => first ?? { result: got.value, share: levels?.cards.at(-1)?.share ?? null });
+      // The share the voice says is the one of their own level, as the screen's.
+      const own = levels ? ownCard(levels.cards, levels.estimate) : undefined;
+      if (got.ok) setHeard((first) => first ?? { result: got.value, share: own?.share ?? null });
       setLoad(got.ok ? { state: "ready", result: got.value, levels } : { state: "failed" });
     });
   }, []);
@@ -77,11 +83,11 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
         <div
           aria-busy={load.state === "loading"}
           className={cn(
-            "relative mx-auto flex w-full flex-col gap-5 pt-5 pb-6",
-            !levels && "max-w-[420px] px-6",
+            "relative mx-auto flex h-full w-full flex-col pt-3 pb-1",
+            !levels && result && "max-w-[420px] px-6 pt-5",
           )}
         >
-          <Part show={load.state === "loading"} className="absolute inset-x-6 top-5 mx-auto max-w-[420px]">
+          <Part show={load.state === "loading"} className="absolute inset-x-0 top-3 bottom-1">
             <Waiting />
           </Part>
           <Part show={load.state === "failed"} className="absolute inset-x-6 top-5 mx-auto max-w-[420px]">
@@ -95,7 +101,7 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
             </div>
           </Part>
           {levels ? (
-            <Enter at={0}>
+            <Enter at={0} className="min-h-0 flex-1">
               <Levels data={levels} />
             </Enter>
           ) : result ? (
@@ -142,9 +148,22 @@ function Found({ result }: { result: MeasureResult }) {
 }
 
 /** What is set in place as the screen arrives: opacity and scale, a beat after the one before. */
-function Enter({ at, children }: { at: number; children: ReactNode }) {
+function Enter({
+  at,
+  className,
+  children,
+}: {
+  at: number;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <div style={{ animation: `result-in 380ms var(--ease-entrance) ${at}ms backwards` }}>{children}</div>
+    <div
+      className={className}
+      style={{ animation: `result-in 380ms var(--ease-entrance) ${at}ms backwards` }}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -199,18 +218,13 @@ function Waiting() {
   const slow = useSlow();
   return (
     <div
-      aria-hidden
       className={cn(
-        SURFACE,
-        "flex flex-col gap-3 p-[22px] transition-[opacity,scale] duration-300",
+        "h-full transition-[opacity,scale] duration-300",
         EASE,
         !slow && "scale-[0.98] opacity-0",
       )}
     >
-      <Bar className="h-[14px] w-[30%] rounded-[6px]" />
-      <Bar className="h-[30px] w-[60%] rounded-[10px]" />
-      <Bar className="h-[14px] w-[92%] rounded-[6px]" />
-      <Bar className="h-[14px] w-[70%] rounded-[6px]" />
+      <LevelsWaiting />
     </div>
   );
 }

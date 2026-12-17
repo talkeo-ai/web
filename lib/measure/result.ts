@@ -90,6 +90,17 @@ export function percentOf(share: number): number {
   return Math.round(Math.min(Math.max(share, 0), 1) * 100);
 }
 
+/**
+ * The card of the person's own level among the ones of every level. Below A1
+ * nothing was sustained and the card that speaks for them is the first.
+ */
+export function ownCard<Card extends { band: string }>(
+  cards: readonly Card[],
+  estimate: string | null | undefined,
+): Card | undefined {
+  return cards.find((card) => card.band === estimate) ?? cards[0];
+}
+
 /** The same share as the voice says it: about which ten it is, from 10 to 90. */
 export function shareLine(share: number): MeasureLine {
   const ten = Math.min(Math.max(Math.round(percentOf(share) / 10), 1), 9) * 10;

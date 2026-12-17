@@ -109,7 +109,7 @@ test("the last card leaves the screen to the result", async ({ page }) => {
     timeout: 10_000,
   });
   // The cards climb from A1 to the person's own level and say how much of it they know.
-  await expect(page.getByRole("heading", { name: "Intermedio" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("heading", { name: "Tu nivel es intermedio" })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("Tu nivel", { exact: true })).toBeVisible();
   await expect(page.getByText("de las palabras de este nivel.")).toBeVisible();
 });
@@ -125,8 +125,19 @@ test("the level cards can be gone through, a word marked, and left whenever", as
   await expect(page.getByRole("button", { name: "generous: la conocés" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^reliable/ })).toHaveCount(0);
 
+  // More words take the place of the ones shown: the screen does not grow to hold them.
+  const scroll = page.locator('[data-slot="result-scroll"]');
+  const fits = () => scroll.evaluate((box) => box.scrollHeight <= box.clientHeight);
+  expect(await fits()).toBe(true);
   await page.getByRole("button", { name: "Ver más palabras" }).click();
   await expect(page.getByRole("button", { name: /^damage/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^generous/ })).toHaveCount(0);
+  expect(await fits()).toBe(true);
+
+  // The levels above their own are there to look at too.
+  await page.getByRole("button", { name: "Nivel siguiente" }).click();
+  await expect(page.getByRole("button", { name: /^tenant/ })).toBeVisible();
+  await page.getByRole("button", { name: "Nivel B1" }).click();
 
   await page.getByRole("button", { name: "Nivel anterior" }).click();
   await expect(page.getByRole("button", { name: /^holiday/ })).toBeVisible();

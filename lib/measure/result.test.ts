@@ -9,6 +9,7 @@ import {
   comparisonSentence,
   doubtSentences,
   levelSentence,
+  ownCard,
   movedSentence,
   outcomeSentence,
   percentOf,
@@ -86,6 +87,18 @@ describe("what the result says", () => {
     expect(spokenLines(result(), 0.02)).toEqual(["level_B2", "share_10"]);
     expect(MEASURE_LINES.share_70).toContain("70%");
     expect(percentOf(0.702)).toBe(70);
+  });
+
+  it("takes the share from the card of their own level, whichever cards came", () => {
+    const cards = [
+      { band: "A1", share: 0.95 },
+      { band: "B1", share: 0.7 },
+      { band: "C2", share: 0.03 },
+    ];
+    expect(ownCard(cards, "B1")?.share).toBe(0.7);
+    // Below the first level nothing was sustained: the first card speaks for them.
+    expect(ownCard(cards, null)?.share).toBe(0.95);
+    expect(ownCard([], "B1")).toBeUndefined();
   });
 
   it("says only the level", () => {
