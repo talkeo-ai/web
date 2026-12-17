@@ -47,11 +47,10 @@ describe("what did not hang together", () => {
 describe("what the result says", () => {
   it("has a sentence for every level and says it the way the voice does", () => {
     for (const level of ["A0", "A1", "A2", "B1", "B2", "C1", "C2"] as const) {
-      expect(levelSentence(level).length).toBeGreaterThan(20);
       expect(LEVEL_NAME[level]).toBeTruthy();
+      if (level !== "A0") expect(levelSentence(level)).toBe(`Tu nivel es ${LEVEL_NAME[level].toLowerCase()}.`);
     }
     expect(levelSentence("B2")).toBe(MEASURE_LINES.level_B2);
-    expect(levelSentence("B2")).toContain("en las menos frecuentes te empezás a perder");
   });
 
   it("says a level nobody sustained as a start and not as a failure", () => {
@@ -79,18 +78,9 @@ describe("what the result says", () => {
     expect(compare(result({ self_rating: "me_defiendo" }))).toBeNull();
   });
 
-  it("speaks the three parts and then invites, and leaves out what it cannot say", () => {
-    expect(spokenLines(result({ self_rating: "words" }))).toEqual([
-      "level_B2",
-      "above",
-      "scope",
-      "check",
-    ]);
-    expect(spokenLines(result({ self_rating: null, not_measured: [] }))).toEqual([
-      "level_B2",
-      "check",
-    ]);
-    expect(MEASURE_LINES.check).toBe("Si querés, comprobalo.");
+  it("says only the level", () => {
+    expect(spokenLines(result({ self_rating: "words" }))).toEqual(["level_B2"]);
+    expect(spokenLines(result({ self_rating: null, not_measured: [] }))).toEqual(["level_B2"]);
   });
 
   it("reports a band as what they know of what was real", () => {

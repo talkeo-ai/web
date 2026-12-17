@@ -130,20 +130,14 @@ const TAKES: Record<string, { file: string; sampleRate: number }> = {
   "Seguimos cuando quieras.": take("measure-here.pcm"),
   "Acá estoy.": take("measure-waiting.pcm"),
   "No pasa nada si no las conocés.": take("measure-unknown.pcm"),
-  "Todavía no pudimos sostener ningún nivel: conociste pocas de las palabras más comunes. Es un punto de partida, no un techo.":
-    take("measure-level_A0.pcm"),
-  "Tu vocabulario está en A1. Conocés las palabras más básicas; las de todos los días todavía se te escapan.":
-    take("measure-level_A1.pcm"),
-  "Tu vocabulario está en A2. Las palabras de todos los días las tenés; las del trabajo y las de temas más amplios, todavía no.":
-    take("measure-level_A2.pcm"),
-  "Tu vocabulario está en B1. Te alcanza para casi todo lo cotidiano; en los temas más variados te faltan palabras.":
-    take("measure-level_B1.pcm"),
-  "Tu vocabulario está en B2. Las palabras de todos los días y del trabajo las tenés; en las menos frecuentes te empezás a perder.":
-    take("measure-level_B2.pcm"),
-  "Tu vocabulario está en C1. Tenés palabras para casi todo; te faltan algunas muy específicas o poco comunes.":
-    take("measure-level_C1.pcm"),
-  "Tu vocabulario está en C2. Conocés hasta palabras que mucha gente que habla inglés no usa. Lo que falta es muy poco.":
-    take("measure-level_C2.pcm"),
+  // One take each, kept as first made (17/dic), for an ear to approve or replace.
+  "Recién estás empezando.": take("measure-level_A0.pcm"),
+  "Tu nivel es principiante.": take("measure-level_A1.pcm"),
+  "Tu nivel es básico.": take("measure-level_A2.pcm"),
+  "Tu nivel es intermedio.": take("measure-level_B1.pcm"),
+  "Tu nivel es intermedio alto.": take("measure-level_B2.pcm"),
+  "Tu nivel es avanzado.": take("measure-level_C1.pcm"),
+  "Tu nivel es muy avanzado.": take("measure-level_C2.pcm"),
   "Lo que vi está un poco más arriba de lo que dijiste.": take("measure-above.pcm"),
   "Lo que vi coincide con lo que dijiste.": take("measure-same.pcm"),
   "Lo que vi está un poco más abajo de lo que dijiste.": take("measure-below.pcm"),

@@ -85,15 +85,9 @@ export function doubtSentences(result: Pick<MeasureResult, "doubts">): string[] 
   return (result.doubts ?? []).flatMap((code) => (DOUBTS[code] ? [DOUBTS[code]] : []));
 }
 
-/** What the voice says of the result, in order: the three parts, and the invitation. */
+/** What the voice says of the result: the level, and nothing else (Joaquin, 17/dic). */
 export function spokenLines(result: MeasureResult): MeasureLine[] {
-  const comparison = compare(result);
-  return [
-    levelLine(result.estimate),
-    ...(comparison ? [comparison.way] : []),
-    ...(result.not_measured.length > 0 ? (["scope"] as const) : []),
-    "check",
-  ];
+  return [levelLine(result.estimate)];
 }
 
 export type BandOutcome = { band: string; known_count: number; real_count: number };
