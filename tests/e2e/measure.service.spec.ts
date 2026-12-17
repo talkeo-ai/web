@@ -104,7 +104,7 @@ test("an answer that fails twice says so inside the card, and sending it again w
   await expect(word(page)).toHaveText("bravo", { timeout: 5_000 });
 });
 
-test("a word asked again says so, and the cards lead to the result and its check", async ({ page }) => {
+test("a word asked again says so, and the cards lead to the result", async ({ page }) => {
   await reachTheCards(page);
   await page.getByRole("button", { name: "La conozco", exact: true }).click();
 
@@ -123,23 +123,10 @@ test("a word asked again says so, and the cards lead to the result and its check
 
   // The last card hands over to the result, which was asked for as it was answered.
   await expect(page.getByRole("heading", { name: "Intermedio" })).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByText('Vos dijiste "Puedo tener charlas simples". Lo que vi coincide con eso.')).toBeVisible();
-  await expect(page.getByText("Esto es vocabulario.")).toBeVisible();
 
   // The service has what the questions got, the one about their level as q4.
   const { received } = await control({});
   expect(JSON.stringify(received)).toContain('{"question_id":"q4","answer_id":"simple"}');
-
-  await page.getByRole("button", { name: "Comprobalo vos" }).click();
-  await expect(page.getByText("Nivel B1")).toBeVisible();
-  for (const name of ["fence", "lawn", "cushion", "journey", "grocery"]) {
-    await page.getByRole("button", { name, exact: true }).click();
-  }
-  await page.getByRole("button", { name: "Listo", exact: true }).click();
-
-  await expect(page.getByText("B1: conocés 5 de 6.")).toBeVisible();
-  await expect(page.getByText("Con esto, tu nivel queda en B2.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Intermedio alto" })).toBeVisible();
 
   await page.getByRole("button", { name: "Seguir", exact: true }).click();
   await expect(page.getByRole("button", { name: "Cortar" }).first()).toBeVisible();

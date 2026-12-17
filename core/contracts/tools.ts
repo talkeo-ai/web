@@ -338,6 +338,37 @@ export const checkWordsResultSchema = z.object({
   ),
 });
 
+export const getLevelCardsRequestSchema = z.object({ session_id: z.string() });
+
+/**
+ * One card per level from A1 to the person's own: how much of the level they
+ * know, and words of it. `measured` words carry what the cards found and stay
+ * as they are; the others are unmarked until tapped.
+ */
+export const levelCardsResultSchema = z.object({
+  ...versioned,
+  estimate: bandSchema.nullable().optional(),
+  cards: z.array(
+    z.object({
+      band: bandSchema,
+      share: z.number(),
+      words: z.array(
+        z.object({
+          item_id: z.string(),
+          word: z.string(),
+          known: z.boolean().nullable().optional(),
+          measured: z.boolean(),
+        }),
+      ),
+    }),
+  ),
+});
+
+export const submitLevelTapsRequestSchema = z.object({
+  session_id: z.string(),
+  taps: z.array(z.object({ item_id: z.string(), known: z.boolean() })),
+});
+
 export const submitCheckTapsRequestSchema = z.object({
   session_id: z.string(),
   taps: z.array(z.object({ item_id: z.string(), known: z.boolean() })),
@@ -591,6 +622,8 @@ export const TOOLS = {
   get_measure_result: measureResultSchema,
   get_check_words: checkWordsResultSchema,
   submit_check_taps: checkTapsResultSchema,
+  get_level_cards: levelCardsResultSchema,
+  submit_level_taps: levelCardsResultSchema,
 } as const;
 
 export type ToolName = keyof typeof TOOLS;
@@ -690,3 +723,6 @@ export type GetCheckWordsRequest = z.infer<typeof getCheckWordsRequestSchema>;
 export type CheckWordsResult = z.infer<typeof checkWordsResultSchema>;
 export type SubmitCheckTapsRequest = z.infer<typeof submitCheckTapsRequestSchema>;
 export type CheckTapsResult = z.infer<typeof checkTapsResultSchema>;
+export type GetLevelCardsRequest = z.infer<typeof getLevelCardsRequestSchema>;
+export type LevelCardsResult = z.infer<typeof levelCardsResultSchema>;
+export type SubmitLevelTapsRequest = z.infer<typeof submitLevelTapsRequestSchema>;

@@ -102,6 +102,8 @@ const RECORDED: [tool: ToolName, variant: string, value: unknown][] = [
   ["get_measure_result", "", measureResult.get_measure_result],
   ["get_check_words", "", measureResult.get_check_words],
   ["submit_check_taps", "", measureResult.submit_check_taps],
+  ["get_level_cards", "", measureResult.get_level_cards],
+  ["submit_level_taps", "", measureResult.submit_level_taps],
 
   // Written by hand rather than recorded: the room only exists on a deployed
   // service, and the token expires within a minute, so there is nothing worth
@@ -152,8 +154,8 @@ describe("the recorded answers of the service", () => {
 
 describe("the catalog", () => {
   it("names every call the service catalogs, and no more", () => {
-    expect(TOOL_NAMES).toHaveLength(42);
-    expect(new Set(TOOL_NAMES).size).toBe(42);
+    expect(TOOL_NAMES).toHaveLength(44);
+    expect(new Set(TOOL_NAMES).size).toBe(44);
   });
 
   it("has a recorded answer for every call", () => {

@@ -242,3 +242,51 @@ export const CHECK_WORDS: Record<Band, { real: string[]; invented: string }> = {
     invented: "zoblature",
   },
 };
+
+/**
+ * Words of each level for the result's cards, most familiar first. Synthetic
+ * and only plausible, like the rest of this file. The first four of a level
+ * stand for the ones the cards asked: `false` is one they did not know.
+ */
+export const LEVEL_WORDS: Partial<Record<Band, { asked: boolean[]; words: string[] }>> = {
+  A1: {
+    asked: [true, true, true, true],
+    words: [
+      "kitchen", "water", "friend", "morning", "hospital", "family", "music", "house",
+      "school", "animal", "window", "happy", "street", "number", "color", "garden",
+      "dinner", "letter", "table", "market", "summer", "brother", "doctor", "simple",
+    ],
+  },
+  A2: {
+    asked: [true, true, false, true],
+    words: [
+      "airport", "weather", "taste", "ticket", "holiday", "problem", "message", "careful",
+      "pocket", "neighbor", "luggage", "journey", "healthy", "invite", "repair", "cheap",
+      "crowded", "arrive", "borrow", "expensive", "polite", "weekend", "decide", "bridge",
+    ],
+  },
+  B1: {
+    asked: [true, false, true, true],
+    words: [
+      "reliable", "meadow", "advice", "improve", "generous", "schedule", "target", "attempt",
+      "background", "purchase", "average", "confident", "damage", "encourage", "habit", "refuse",
+      "struggle", "wealth", "argue", "behave", "mention", "request", "remind", "shelter",
+    ],
+  },
+  B2: {
+    asked: [true, false, false, true],
+    words: [
+      "reckon", "vague", "stubborn", "overdue", "tenant", "fierce", "threshold", "outcome",
+      "prime", "acknowledge", "reluctant", "sustain", "wander", "bias", "flaw", "grasp",
+      "hazard", "likewise", "scarce", "undergo", "withdraw", "convey", "dismiss", "strive",
+    ],
+  },
+  C1: {
+    asked: [false, true, false, false],
+    words: [
+      "thereafter", "hedge", "scrutiny", "hinder", "plausible", "bleak", "foster", "ample",
+      "blunt", "dwell", "feasible", "hindsight", "lenient", "ponder", "shrewd", "thrive",
+      "uphold", "wary", "yield", "allege", "candid", "deter", "endorse", "grim",
+    ],
+  },
+};

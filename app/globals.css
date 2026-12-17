@@ -621,6 +621,23 @@ body[data-scroll-locked] {
   }
 }
 
+/* The mark on the person's own level as the climb reaches it: it lands a
+   little past its size and settles. Opacity and size alone. */
+@keyframes level-pop {
+  0% {
+    opacity: 0;
+    scale: 0.6;
+  }
+  60% {
+    opacity: 1;
+    scale: 1.1;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
 /* The light that crosses the places a slow word will take. It is an
    element's own travel and never laid over a Tailwind translate. */
 @keyframes card-shimmer {

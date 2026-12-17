@@ -70,6 +70,19 @@ export const MEASURE_LINES = {
   level_B2: "Tu nivel es intermedio alto.",
   level_C1: "Tu nivel es avanzado.",
   level_C2: "Tu nivel es muy avanzado.",
+  /**
+   * How much of their level they know, said after the level and rounded to
+   * the ten: the screen shows the number, the voice says about where it is.
+   */
+  share_10: "Conocés cerca del 10% de las palabras de ese nivel.",
+  share_20: "Conocés cerca del 20% de las palabras de ese nivel.",
+  share_30: "Conocés cerca del 30% de las palabras de ese nivel.",
+  share_40: "Conocés cerca del 40% de las palabras de ese nivel.",
+  share_50: "Conocés cerca de la mitad de las palabras de ese nivel.",
+  share_60: "Conocés cerca del 60% de las palabras de ese nivel.",
+  share_70: "Conocés cerca del 70% de las palabras de ese nivel.",
+  share_80: "Conocés cerca del 80% de las palabras de ese nivel.",
+  share_90: "Conocés cerca del 90% de las palabras de ese nivel.",
   above: "Lo que vi está un poco más arriba de lo que dijiste.",
   same: "Lo que vi coincide con lo que dijiste.",
   below: "Lo que vi está un poco más abajo de lo que dijiste.",

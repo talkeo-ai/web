@@ -10,6 +10,7 @@ import {
   type InterviewEvent,
   type Band,
   type Item,
+  type LevelCardsResult,
   type MeasureResult,
   type Mission,
   type MissionProgress,
@@ -26,6 +27,7 @@ import {
   GOAL_ARTEFACT,
   GOAL_DRAFT,
   CHECK_WORDS,
+  LEVEL_WORDS,
   GOAL_V2,
   MEASURE_RESULT,
   INTERVIEW_STAGES,
@@ -133,6 +135,37 @@ function wordsOf(band: Band): { item_id: string; word: string; invented: boolean
   // Third from the end: a fixed place, and not the last one.
   all.splice(real.length - 2, 0, { item_id: `${band}-${real.length + 1}`, word: invented, invented: true });
   return all;
+}
+
+const levelTaps = new Map<string, Map<string, boolean>>();
+/** How much of each level the sample person knows, counted down from their own. */
+const LEVEL_SHARES = [0.71, 0.88, 0.93, 0.94, 0.95];
+
+function levelCardsOf(sessionId: string): LevelCardsResult {
+  const estimate = MEASURE_RESULT.estimate ?? null;
+  const top = estimate ? CHECKED_BANDS.indexOf(estimate) : 0;
+  const tapped = levelTaps.get(sessionId);
+  return {
+    schema_version: SCHEMA_VERSION,
+    estimate,
+    cards: CHECKED_BANDS.slice(0, Math.max(top, 0) + 1).map((band, index) => {
+      const { asked, words } = LEVEL_WORDS[band] ?? { asked: [], words: [] };
+      return {
+        band,
+        share: LEVEL_SHARES[Math.min(top - index, LEVEL_SHARES.length - 1)]!,
+        words: words.map((word, at) => {
+          const item_id = `voc:${word}:${band}`;
+          const measured = at < asked.length;
+          return {
+            item_id,
+            word,
+            known: measured ? asked[at]! : (tapped?.get(item_id) ?? null),
+            measured,
+          };
+        }),
+      };
+    }),
+  };
 }
 
 function resultOf(sessionId: string): MeasureResult {
@@ -467,7 +500,18 @@ export function createMockCore(): CorePort {
       };
     },
 
+    async getLevelCards({ session_id }) {
+      return levelCardsOf(session_id);
+    },
+
     // --- writes ---
+
+    async submitLevelTaps({ session_id, taps }) {
+      const kept = levelTaps.get(session_id) ?? new Map<string, boolean>();
+      for (const tap of taps) kept.set(tap.item_id, tap.known);
+      levelTaps.set(session_id, kept);
+      return levelCardsOf(session_id);
+    },
 
     async submitOnboardingAnswers({ session_id, answers }) {
       declared.set(session_id, [...answers]);

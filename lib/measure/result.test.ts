@@ -11,6 +11,7 @@ import {
   levelSentence,
   movedSentence,
   outcomeSentence,
+  percentOf,
   rangeSentence,
   spokenLines,
 } from "./result";
@@ -76,6 +77,15 @@ describe("what the result says", () => {
   it("says nothing of the comparison with an answer it does not know", () => {
     expect(compare(result({ self_rating: null }))).toBeNull();
     expect(compare(result({ self_rating: "me_defiendo" }))).toBeNull();
+  });
+
+  it("says how much of the level they know, to the ten", () => {
+    expect(spokenLines(result(), 0.702)).toEqual(["level_B2", "share_70"]);
+    expect(spokenLines(result(), 0.55)).toEqual(["level_B2", "share_60"]);
+    expect(spokenLines(result(), 0.97)).toEqual(["level_B2", "share_90"]);
+    expect(spokenLines(result(), 0.02)).toEqual(["level_B2", "share_10"]);
+    expect(MEASURE_LINES.share_70).toContain("70%");
+    expect(percentOf(0.702)).toBe(70);
   });
 
   it("says only the level", () => {

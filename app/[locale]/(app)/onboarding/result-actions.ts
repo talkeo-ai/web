@@ -3,7 +3,7 @@
 import { z } from "zod";
 
 import { core, type CorePort } from "@/core";
-import type { CheckTapsResult, MeasureResult } from "@/core/contracts";
+import type { CheckTapsResult, LevelCardsResult, MeasureResult } from "@/core/contracts";
 
 import { sampleCore } from "./sample";
 import { PAGE_RUN, holding, knownSession, previewing } from "./session";
@@ -117,4 +117,40 @@ export async function sendCheck(
       taps: given.data.map((tap) => ({ item_id: tap.id, known: tap.known })),
     }),
   );
+}
+
+/**
+ * A card per level up to the person's own. A run that is only being looked at
+ * shows its own cards when it has them, since reading them writes nothing.
+ */
+export async function openLevels(): Promise<Opened<LevelCardsResult>> {
+  if (await holding()) {
+    const known = await knownSession();
+    const real = known
+      ? await core()
+          .getLevelCards({ session_id: known })
+          .catch(() => null)
+      : null;
+    return {
+      ok: true,
+      value: real?.cards.length ? real : await sampleCore().getLevelCards({ session_id: PAGE_RUN }),
+    };
+  }
+  return attempt("the level cards", (session_id, service) => service.getLevelCards({ session_id }));
+}
+
+/** What they marked on a card. Looking at a run keeps nothing. */
+export async function sendLevelTaps(
+  taps: { id: string; known: boolean }[],
+): Promise<Opened<null>> {
+  const given = tapsSchema.safeParse(taps);
+  if (!given.success) return { ok: false };
+  if (await holding()) return { ok: true, value: null };
+  return attempt("the level taps", async (session_id, service) => {
+    await service.submitLevelTaps({
+      session_id,
+      taps: given.data.map((tap) => ({ item_id: tap.id, known: tap.known })),
+    });
+    return null;
+  });
 }

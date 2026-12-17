@@ -85,9 +85,23 @@ export function doubtSentences(result: Pick<MeasureResult, "doubts">): string[] 
   return (result.doubts ?? []).flatMap((code) => (DOUBTS[code] ? [DOUBTS[code]] : []));
 }
 
-/** What the voice says of the result: the level, and nothing else (Joaquin, 17/dic). */
-export function spokenLines(result: MeasureResult): MeasureLine[] {
-  return [levelLine(result.estimate)];
+/** A share of a level as the whole number the screen shows. */
+export function percentOf(share: number): number {
+  return Math.round(Math.min(Math.max(share, 0), 1) * 100);
+}
+
+/** The same share as the voice says it: about which ten it is, from 10 to 90. */
+export function shareLine(share: number): MeasureLine {
+  const ten = Math.min(Math.max(Math.round(percentOf(share) / 10), 1), 9) * 10;
+  return `share_${ten}` as MeasureLine;
+}
+
+/**
+ * What the voice says of the result: the level, and how much of it they
+ * know when the cards say so. Nothing else (Joaquin, 17/dic).
+ */
+export function spokenLines(result: MeasureResult, share?: number | null): MeasureLine[] {
+  return [levelLine(result.estimate), ...(share == null ? [] : [shareLine(share)])];
 }
 
 export type BandOutcome = { band: string; known_count: number; real_count: number };

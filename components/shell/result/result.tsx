@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-import type { MeasureResult } from "@/core/contracts";
+import type { LevelCardsResult, MeasureResult } from "@/core/contracts";
 import { hush, sayMeasure } from "@/lib/audio/say";
 import { LEVEL_NAME, spokenLines, type Level } from "@/lib/measure/result";
 import { playSound } from "@/lib/sound";
@@ -10,27 +10,34 @@ import { cn } from "@/lib/utils";
 
 import { BLUE_SOFT, BLUE_TEXT, SURFACE } from "../measure/look";
 import { Bar, useSlow } from "../measure/shimmer";
-import { takeResult } from "./fetch";
+import { takeLevels, takeResult } from "./fetch";
+import { Levels } from "./levels";
 
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
-type Load = { state: "loading" } | { state: "ready"; result: MeasureResult } | { state: "failed" };
+type Load =
+  | { state: "loading" }
+  | { state: "ready"; result: MeasureResult; levels: LevelCardsResult | null }
+  | { state: "failed" };
 
 /**
- * What the measurement found, once the cards are over: the level, and the
- * voice saying it in one line (Joaquin, 17/dic). "Seguir" is there from the
- * first moment.
+ * What the measurement found, once the cards are over: the level, shown as a
+ * card per level from A1 up to it (`Levels`), and the voice saying it in two
+ * short lines (Joaquin, 17/dic). "Seguir" is there from the first moment.
  */
 export function Result({ active, onDone }: { active: boolean; onDone: () => void }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
-  const [heard, setHeard] = useState<MeasureResult | null>(null);
+  const [heard, setHeard] = useState<{ result: MeasureResult; share: number | null } | null>(null);
   const started = useRef(false);
 
   const ask = useCallback(() => {
     setLoad({ state: "loading" });
-    void takeResult().then((got) => {
-      if (got.ok) setHeard((first) => first ?? got.value);
-      setLoad(got.ok ? { state: "ready", result: got.value } : { state: "failed" });
+    void Promise.all([takeResult(), takeLevels()]).then(([got, cards]) => {
+      // No cards (a run measured the old way, or they did not come) is still a
+      // result: the level alone.
+      const levels = cards.ok && cards.value.cards.length > 0 ? cards.value : null;
+      if (got.ok) setHeard((first) => first ?? { result: got.value, share: levels?.cards.at(-1)?.share ?? null });
+      setLoad(got.ok ? { state: "ready", result: got.value, levels } : { state: "failed" });
     });
   }, []);
 
@@ -41,11 +48,12 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
   }, [active, ask]);
 
   const result = load.state === "ready" ? load.result : null;
+  const levels = load.state === "ready" ? load.levels : null;
   const spoken = useRef(false);
   useEffect(() => {
     if (!active || !heard || spoken.current) return;
     spoken.current = true;
-    spokenLines(heard).forEach((line, order) => void sayMeasure(line, { after: order > 0 }));
+    spokenLines(heard.result, heard.share).forEach((line, order) => void sayMeasure(line, { after: order > 0 }));
   }, [active, heard]);
   useEffect(() => {
     if (!active) {
@@ -64,16 +72,19 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
     <div className="flex min-h-0 w-full flex-1 flex-col">
       <div
         data-slot="result-scroll"
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 [scrollbar-width:none]"
+        className="min-h-0 flex-1 overflow-x-clip overflow-y-auto overscroll-contain [scrollbar-width:none]"
       >
         <div
           aria-busy={load.state === "loading"}
-          className="relative mx-auto flex w-full max-w-[420px] flex-col gap-5 pt-5 pb-6"
+          className={cn(
+            "relative mx-auto flex w-full flex-col gap-5 pt-5 pb-6",
+            !levels && "max-w-[420px] px-6",
+          )}
         >
-          <Part show={load.state === "loading"} className="absolute inset-x-0 top-5">
+          <Part show={load.state === "loading"} className="absolute inset-x-6 top-5 mx-auto max-w-[420px]">
             <Waiting />
           </Part>
-          <Part show={load.state === "failed"} className="absolute inset-x-0 top-5">
+          <Part show={load.state === "failed"} className="absolute inset-x-6 top-5 mx-auto max-w-[420px]">
             <div role="alert" className="flex flex-col items-center gap-4 pt-10 text-center">
               <p className="text-text-secondary max-w-[260px] text-[15px] leading-[1.4]">
                 No pudimos traer tu resultado.
@@ -83,7 +94,13 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
               </Button>
             </div>
           </Part>
-          {result ? <Found result={result} /> : null}
+          {levels ? (
+            <Enter at={0}>
+              <Levels data={levels} />
+            </Enter>
+          ) : result ? (
+            <Found result={result} />
+          ) : null}
         </div>
       </div>
 

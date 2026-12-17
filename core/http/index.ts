@@ -63,6 +63,7 @@ export function createHttpCore(baseUrl: string): CorePort {
     getMeasureResult: (request) => call("get_measure_result", request),
     getOnboardingState: (request) => call("get_onboarding_state", request),
     getCheckWords: (request) => call("get_check_words", request),
+    getLevelCards: (request) => call("get_level_cards", request),
 
     createAnonymousUser: () => call("create_anonymous_user"),
     createSession: (request) => call("create_session", request),
@@ -90,5 +91,6 @@ export function createHttpCore(baseUrl: string): CorePort {
     startCall: (request) => call("start_call", request),
     submitOnboardingAnswers: (request) => call("submit_onboarding_answers", request),
     submitCheckTaps: (request) => call("submit_check_taps", request),
+    submitLevelTaps: (request) => call("submit_level_taps", request),
   };
 }
