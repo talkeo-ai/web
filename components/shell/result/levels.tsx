@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { sendLevelTaps } from "@/app/[locale]/(app)/onboarding/result-actions";
 import type { LevelCardsResult } from "@/core/contracts";
@@ -26,26 +26,6 @@ const FIRST_STEP_MS = 900;
 const STEP_MS = 1150;
 const COUNT_MS = 900;
 
-/**
- * One colour per level, a single walk round the wheel from the green of the
- * first to the ember of the last, all at the same depth so none shouts over
- * another. `from` and `to` are the two ends of the card's head, dark enough
- * for white type; `ink` is the same colour for a mark on the card's own surface.
- */
-const TONE: Record<string, { from: string; to: string; ink: string }> = {
-  A1: { from: "oklch(0.60 0.125 165)", to: "oklch(0.45 0.10 190)", ink: "oklch(0.56 0.125 170)" },
-  A2: { from: "oklch(0.60 0.13 228)", to: "oklch(0.44 0.12 250)", ink: "oklch(0.56 0.13 235)" },
-  B1: { from: "oklch(0.56 0.17 264)", to: "oklch(0.40 0.16 278)", ink: "oklch(0.53 0.17 268)" },
-  B2: { from: "oklch(0.57 0.18 296)", to: "oklch(0.41 0.16 308)", ink: "oklch(0.54 0.18 300)" },
-  C1: { from: "oklch(0.59 0.18 348)", to: "oklch(0.43 0.15 358)", ink: "oklch(0.56 0.18 350)" },
-  C2: { from: "oklch(0.64 0.15 55)", to: "oklch(0.49 0.15 35)", ink: "oklch(0.60 0.15 48)" },
-};
-
-function toneOf(band: string): CSSProperties {
-  const tone = TONE[band] ?? TONE.A1!;
-  return { "--tone-from": tone.from, "--tone-to": tone.to, "--tone": tone.ink } as CSSProperties;
-}
-
 const MOVE = "cubic-bezier(0.16, 1, 0.3, 1)";
 const SHORT = "[@media(max-height:760px)]";
 
@@ -63,10 +43,14 @@ const FRAME = cn(
 const STAGE =
   "grid min-h-0 w-full flex-1 grid-rows-[minmax(0,1fr)] items-center justify-items-center py-2 [container-type:size] [grid-template-areas:'stack']";
 const CARD = "h-full max-h-[472px] w-[min(372px,calc(100vw-56px))]";
+/**
+ * One material for the whole screen: the card's surface, a hairline and the
+ * type's own black. No colour per level; what stands out is the number.
+ */
 const CARD_SURFACE = cn(
-  "bg-card overflow-hidden rounded-[26px] border border-black/[0.07] dark:border-white/[0.09]",
-  "shadow-[0_1px_2px_rgb(0_0_0/0.05),0_14px_30px_-16px_rgb(0_0_0/0.24)]",
-  "dark:shadow-[0_1px_3px_rgb(0_0_0/0.4),0_14px_30px_-14px_rgb(0_0_0/0.7)]",
+  "bg-card border-border overflow-hidden rounded-[24px] border",
+  "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_10px_24px_-14px_rgb(0_0_0/0.16)]",
+  "dark:shadow-[0_1px_3px_rgb(0_0_0/0.35),0_12px_28px_-12px_rgb(0_0_0/0.6)]",
 );
 
 /**
@@ -243,13 +227,12 @@ export function Levels({ data }: { data: LevelCardsResult }) {
               aria-label={`Nivel ${card.band}`}
               aria-current={at === index}
               onClick={() => go(at)}
-              style={toneOf(card.band)}
               className={cn(
                 "relative h-7 min-w-9 cursor-pointer rounded-full px-2 text-[12px] leading-4 font-semibold tabular-nums outline-none",
                 "transition-[background-color,color,scale] duration-300 active:scale-[0.94]",
                 "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
                 at === index
-                  ? "bg-[var(--tone)] text-white"
+                  ? "bg-foreground text-background"
                   : "text-text-secondary hover:text-foreground",
               )}
             >
@@ -258,7 +241,7 @@ export function Levels({ data }: { data: LevelCardsResult }) {
               <span
                 aria-hidden
                 className={cn(
-                  "absolute inset-x-0 bottom-[3px] mx-auto size-[3px] rounded-full bg-[var(--tone)] transition-opacity duration-300",
+                  "absolute inset-x-0 bottom-[3px] mx-auto bg-foreground size-[3px] rounded-full transition-opacity duration-300",
                   named && at === top && at !== index && arrived ? "opacity-100" : "opacity-0",
                 )}
               />
@@ -308,7 +291,6 @@ function Card({
     <div
       aria-hidden={!front}
       style={{
-        ...toneOf(card.band),
         gridArea: "stack",
         // Beside the one in front, a card stands behind it and shows an edge.
         translate: front ? "0" : `${side * (near ? 27 : 38)}%`,
@@ -321,7 +303,7 @@ function Card({
         CARD,
         CARD_SURFACE,
         "relative flex flex-col",
-        front ? "opacity-100" : near ? "opacity-75 hover:opacity-100" : "pointer-events-none opacity-0",
+        front ? "opacity-100" : near ? "opacity-60 hover:opacity-100" : "pointer-events-none opacity-0",
       )}
     >
       {!front ? (
@@ -330,29 +312,19 @@ function Card({
           tabIndex={near ? 0 : -1}
           aria-label={`Ver el nivel ${card.band}`}
           onClick={onPick}
-          className="absolute inset-0 z-10 cursor-pointer rounded-[26px] outline-none"
+          className="absolute inset-0 z-10 cursor-pointer rounded-[24px] outline-none"
         />
       ) : null}
 
       <div
-        className="relative shrink-0 overflow-hidden px-5 text-white"
-        style={{
-          paddingBlock: "clamp(12px, 4.2cqh, 20px)",
-          background:
-            "radial-gradient(130% 130% at 0% 0%, rgb(255 255 255 / 0.2), transparent 55%), linear-gradient(135deg, var(--tone-from), var(--tone-to))",
-        }}
+        className="border-border relative shrink-0 border-b px-5"
+        style={{ paddingBlock: "clamp(12px, 4.2cqh, 20px)" }}
       >
-        <span
-          aria-hidden
-          className="font-heading pointer-events-none absolute -right-1 -bottom-[0.22em] text-[112px] leading-none font-bold tracking-[-0.05em] text-white/[0.1] select-none"
-        >
-          {card.band}
-        </span>
         {/* All a card behind another says of itself: which level it is. */}
         <span
           aria-hidden
           className={cn(
-            "absolute top-4 text-[13px] leading-4 font-semibold tabular-nums transition-opacity duration-300",
+            "text-text-secondary absolute top-4 font-mono text-[12px] leading-4 font-medium transition-opacity duration-300",
             side < 0 ? "left-4" : "right-4",
             near ? "opacity-100" : "opacity-0",
           )}
@@ -366,16 +338,16 @@ function Card({
             "relative flex flex-col transition-opacity duration-300",
             !front && "opacity-0",
           )}
-          style={{ gap: "clamp(8px, 2.8cqh, 14px)" }}
+          style={{ gap: "clamp(6px, 2.4cqh, 12px)" }}
         >
           <div className="flex h-6 items-center justify-between gap-3">
-            <p className="text-[13px] leading-4 font-semibold">
-              <span className="tabular-nums">{card.band}</span>
-              <span className="opacity-60"> · </span>
+            <p className="text-text-secondary text-[13px] leading-4">
+              <span className="text-foreground font-mono text-[12px] font-medium">{card.band}</span>
+              <span className="mx-1.5 opacity-50">·</span>
               {LEVEL_NAME[card.band as Level]}
             </p>
             {own && arrived ? (
-              <span className="animate-[level-pop_520ms_var(--ease-entrance)_backwards] rounded-full bg-white px-2.5 py-1 text-[11px] leading-3 font-semibold text-[var(--tone-to)]">
+              <span className="bg-foreground text-background animate-[level-pop_520ms_var(--ease-entrance)_backwards] rounded-full px-2.5 py-1 text-[11px] leading-3 font-medium">
                 Tu nivel
               </span>
             ) : null}
@@ -383,18 +355,18 @@ function Card({
 
           <div className="flex items-baseline gap-2">
             <p
-              className="font-heading font-semibold tracking-[-0.03em] tabular-nums"
+              className="font-heading text-foreground font-semibold tracking-[-0.03em] tabular-nums"
               style={{ fontSize: "clamp(32px, 10.5cqh, 46px)", lineHeight: 1 }}
             >
               {counted}
-              <span className="text-[0.58em] tracking-normal">%</span>
+              <span className="text-text-secondary text-[0.5em] font-medium tracking-normal">%</span>
             </p>
-            <p className="text-[13px] leading-4 text-white/80">de este nivel</p>
+            <p className="text-text-secondary text-[13px] leading-4">de este nivel</p>
           </div>
 
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/25">
+          <div className="h-[3px] w-full overflow-hidden rounded-full bg-black/[0.07] dark:bg-white/[0.1]">
             {/* It fills as the number rises, the first card's too. */}
-            <div className="h-full rounded-full bg-white" style={{ width: `${counted}%` }} />
+            <div className="bg-foreground h-full rounded-full" style={{ width: `${counted}%` }} />
           </div>
         </div>
       </div>
@@ -433,10 +405,9 @@ function Card({
               onClick={() => onMore(next)}
               className={cn(
                 "flex shrink-0 cursor-pointer items-center gap-1 rounded-full py-1.5 pr-2 pl-3 text-[12px] leading-4 font-semibold outline-none",
-                "text-[color-mix(in_oklab,var(--tone)_78%,var(--foreground))]",
-                "bg-[color-mix(in_oklab,var(--tone)_10%,transparent)] hover:bg-[color-mix(in_oklab,var(--tone)_18%,transparent)]",
+                "text-foreground bg-black/[0.05] hover:bg-black/[0.09] dark:bg-white/[0.08] dark:hover:bg-white/[0.14]",
                 "transition-[background-color,scale] duration-200 active:scale-[0.97]",
-                "focus-visible:shadow-[0_0_0_3px_color-mix(in_oklab,var(--tone)_30%,transparent)]",
+                "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
               )}
             >
               {next === 0 ? "Ver las primeras" : "Ver más palabras"}
@@ -508,8 +479,8 @@ function WordRow({
         row,
         "group cursor-pointer text-left outline-none",
         "transition-[background-color,scale] duration-150 active:scale-[0.97]",
-        "hover:bg-[color-mix(in_oklab,var(--tone)_9%,transparent)]",
-        "focus-visible:shadow-[0_0_0_3px_color-mix(in_oklab,var(--tone)_30%,transparent)]",
+        "hover:bg-black/[0.04] dark:hover:bg-white/[0.06]",
+        "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
       )}
     >
       {inner}
@@ -518,26 +489,27 @@ function WordRow({
 }
 
 /**
- * The mark beside a word. Full colour is an answer they gave in the
- * measurement; the soft one is a tap here; the empty ring waits for one.
+ * The mark beside a word, small and in the type's own colour. A filled one is
+ * an answer they gave in the measurement; an outlined one is a tap here, and
+ * lands with a small pop; a faint ring waits for one.
  */
 function Dot({ known, fixed }: { known: boolean | null; fixed: boolean }) {
   return (
     <span
+      key={String(known)}
       aria-hidden
       className={cn(
-        "flex size-[18px] shrink-0 items-center justify-center rounded-full transition-[background-color,border-color,color,scale] duration-200",
+        "flex size-4 shrink-0 items-center justify-center rounded-full transition-[background-color,border-color,color,scale] duration-200",
+        !fixed && known !== null && "animate-[level-pop_360ms_var(--ease-entrance)]",
         known === true &&
-          (fixed
-            ? "bg-[var(--tone)] text-white"
-            : "bg-[color-mix(in_oklab,var(--tone)_20%,transparent)] text-[color-mix(in_oklab,var(--tone)_82%,var(--foreground))]"),
-        known === false && "bg-black/[0.06] text-black/40 dark:bg-white/[0.1] dark:text-white/45",
+          (fixed ? "bg-foreground text-background" : "border-foreground text-foreground border-[1.5px]"),
+        known === false && "text-text-secondary/70",
         known === null &&
-          "border-[1.5px] border-black/[0.16] text-transparent group-hover:scale-110 group-hover:border-[var(--tone)] group-hover:text-[var(--tone)] dark:border-white/[0.22]",
+          "border-[1.5px] border-black/[0.14] text-transparent group-hover:border-black/40 dark:border-white/[0.2] dark:group-hover:border-white/50",
       )}
     >
-      <svg viewBox="0 0 12 12" className="size-[10px]" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-        {known === false ? <path d="M3.2 3.2l5.6 5.6M8.8 3.2L3.2 8.8" /> : <path d="M2.6 6.3l2.3 2.3 4.5-4.9" />}
+      <svg viewBox="0 0 12 12" className="size-[9px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        {known === false ? <path d="M3 3l6 6M9 3L3 9" /> : <path d="M2.6 6.3l2.3 2.3 4.5-4.9" />}
       </svg>
     </span>
   );
@@ -586,12 +558,12 @@ export function LevelsWaiting() {
       <div className={STAGE}>
         <div className={cn(CARD, CARD_SURFACE, "flex flex-col [grid-area:stack]")}>
           <div
-            className="flex shrink-0 flex-col bg-black/[0.045] px-5 dark:bg-white/[0.06]"
-            style={{ paddingBlock: "clamp(12px, 4.2cqh, 20px)", gap: "clamp(8px, 2.8cqh, 14px)" }}
+            className="border-border flex shrink-0 flex-col border-b px-5"
+            style={{ paddingBlock: "clamp(12px, 4.2cqh, 20px)", gap: "clamp(6px, 2.4cqh, 12px)" }}
           >
             <Bar className="my-1 h-4 w-[120px] rounded-[6px]" />
             <Bar className="w-[96px] rounded-[10px] [height:clamp(32px,10.5cqh,46px)]" />
-            <Bar className="h-1.5 w-full rounded-full" />
+            <Bar className="h-[3px] w-full rounded-full" />
           </div>
           <div className="flex min-h-0 flex-1 flex-col px-3 pt-2 pb-2.5">
             <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-6 gap-x-1">
