@@ -198,8 +198,11 @@ export function Levels({ data }: { data: LevelCardsResult }) {
         onPointerDown={onDown}
         onPointerUp={onUp}
         onPointerCancel={() => (pull.current = null)}
-        className={cn(STAGE, "touch-pan-y")}
+        className={cn(STAGE, "relative touch-pan-y")}
       >
+        {/* Beside the cards, past the edge of the ones behind. A narrow screen has no room for them: there it is a pull, or the levels below. */}
+        <Arrow to="back" disabled={index === 0} onClick={() => go(index - 1)} className="right-[calc(50%+286px)]" />
+        <Arrow to="next" disabled={index === last} onClick={() => go(index + 1)} className="left-[calc(50%+286px)]" />
         {cards.map((card, at) => (
           <Card
             key={card.band}
@@ -218,7 +221,6 @@ export function Levels({ data }: { data: LevelCardsResult }) {
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-        <Arrow to="back" disabled={index === 0} onClick={() => go(index - 1)} />
         <div className="flex items-center gap-0.5 rounded-full bg-black/[0.045] p-1 dark:bg-white/[0.07]">
           {cards.map((card, at) => (
             <button
@@ -248,7 +250,6 @@ export function Levels({ data }: { data: LevelCardsResult }) {
             </button>
           ))}
         </div>
-        <Arrow to="next" disabled={index === last} onClick={() => go(index + 1)} />
       </div>
     </div>
   );
@@ -519,10 +520,12 @@ function Arrow({
   to,
   disabled,
   onClick,
+  className,
 }: {
   to: "back" | "next";
   disabled: boolean;
   onClick: () => void;
+  className?: string;
 }) {
   return (
     <button
@@ -531,7 +534,8 @@ function Arrow({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "text-foreground flex size-9 cursor-pointer items-center justify-center rounded-full outline-none max-[359px]:hidden",
+        className,
+        "text-foreground absolute inset-y-0 z-[4] my-auto flex size-10 cursor-pointer items-center justify-center rounded-full outline-none max-[719px]:hidden",
         "bg-black/[0.045] hover:bg-black/[0.09] dark:bg-white/[0.07] dark:hover:bg-white/[0.14]",
         "transition-[background-color,scale,opacity] duration-200 active:scale-[0.94] disabled:cursor-default disabled:opacity-30",
         "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
