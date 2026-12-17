@@ -289,4 +289,12 @@ export const LEVEL_WORDS: Partial<Record<Band, { asked: boolean[]; words: string
       "uphold", "wary", "yield", "allege", "candid", "deter", "endorse", "grim",
     ],
   },
+  C2: {
+    asked: [false, false],
+    words: [
+      "quandary", "abate", "eloquent", "meticulous", "ubiquitous", "ephemeral", "austere", "brevity",
+      "cajole", "dearth", "elicit", "fathom", "gregarious", "impede", "juxtapose", "lucid",
+      "mundane", "nuance", "ominous", "paucity", "quell", "rebuke", "succinct", "tacit",
+    ],
+  },
 };

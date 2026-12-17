@@ -13,7 +13,11 @@ import { reducedMotion } from "../measure/look";
 type LevelCard = LevelCardsResult["cards"][number];
 type Word = LevelCard["words"][number];
 
-/** Words a card shows at first, and how many each "Ver más" adds. Twice at most. */
+/**
+ * Words a card shows at a time. "Ver más" brings the next twelve in their
+ * place, twice at most, and then goes back to the first: the card keeps its
+ * size and the page never grows under it.
+ */
 const PAGE = 12;
 const PAGES = 3;
 /** How long the climb rests on a level before going up to the next. */
@@ -37,10 +41,10 @@ const TONE_TEXT = "text-[color-mix(in_oklab,var(--tone)_68%,var(--foreground))]"
 const MOVE = "cubic-bezier(0.16, 1, 0.3, 1)";
 
 /**
- * Where the vocabulary stands, level by level: a card for each one from A1 up
- * to the person's own, with how much of it they know and words of it. It
- * opens on A1 and climbs to their level by itself, so the level is something
- * they arrive at; after that the cards are theirs to go through.
+ * Where the vocabulary stands, level by level: a card for each one, with how
+ * much of it they know and words of it. It opens on A1 and climbs to their
+ * level by itself, so the level is something they arrive at; after that the
+ * cards are theirs to go through, the ones above their level too.
  *
  * The words the measurement asked show what came of them and do not change.
  * The others are the level's most familiar ones, unmarked: tapping one says
@@ -49,12 +53,14 @@ const MOVE = "cubic-bezier(0.16, 1, 0.3, 1)";
 export function Levels({ data }: { data: LevelCardsResult }) {
   const cards = data.cards;
   const last = cards.length - 1;
-  const own = cards[last]!;
   const level = (data.estimate ?? "A0") as Level;
+  // Where the climb ends. Below A1 it is the A1 card, and nothing is called theirs.
+  const top = Math.max(0, cards.findIndex((card) => card.band === data.estimate));
+  const own = cards[top]!;
 
   const [index, setIndex] = useState(0);
-  const [climbing, setClimbing] = useState(last > 0);
-  const [arrived, setArrived] = useState(last === 0);
+  const [climbing, setClimbing] = useState(top > 0);
+  const [arrived, setArrived] = useState(top === 0);
   const [seen, setSeen] = useState<ReadonlySet<number>>(new Set([0]));
   const [pages, setPages] = useState<Record<string, number>>({});
   const [marks, setMarks] = useState<Record<string, boolean>>({});
@@ -64,27 +70,27 @@ export function Levels({ data }: { data: LevelCardsResult }) {
       const next = Math.min(Math.max(to, 0), last);
       setIndex(next);
       setSeen((all) => (all.has(next) ? all : new Set(all).add(next)));
-      if (next === last) setArrived(true);
+      if (next === top) setArrived(true);
     },
-    [last],
+    [last, top],
   );
 
   // The climb: one level at a time, resting on each long enough to read it.
   useEffect(() => {
     if (!climbing) return;
-    if (index >= last) {
+    if (index >= top) {
       const done = setTimeout(() => setClimbing(false), 0);
       return () => clearTimeout(done);
     }
     const timer = setTimeout(
       () => {
-        playSound(index + 1 === last ? "option.check" : "option.deselect");
+        playSound(index + 1 === top ? "option.check" : "option.deselect");
         show(index + 1);
       },
       reducedMotion() ? 0 : index === 0 ? FIRST_STEP_MS : STEP_MS,
     );
     return () => clearTimeout(timer);
-  }, [climbing, index, last, show]);
+  }, [climbing, index, top, show]);
 
   /** Their own move: the climb stops where it is and the level is said at once. */
   const go = useCallback(
@@ -177,18 +183,13 @@ export function Levels({ data }: { data: LevelCardsResult }) {
             key={card.band}
             card={card}
             offset={at - index}
-            own={at === last}
+            own={at === top && data.estimate !== null}
             arrived={arrived}
             seen={seen.has(at)}
-            shown={(pages[card.band] ?? 1) * PAGE}
+            page={pages[card.band] ?? 0}
             marks={marks}
             onMark={mark}
-            onMore={() =>
-              setPages((all) => ({
-                ...all,
-                [card.band]: Math.min((all[card.band] ?? 1) + 1, PAGES),
-              }))
-            }
+            onMore={(to) => setPages((all) => ({ ...all, [card.band]: to }))}
             onPick={() => go(at)}
           />
         ))}
@@ -229,7 +230,7 @@ function Card({
   own,
   arrived,
   seen,
-  shown,
+  page,
   marks,
   onMark,
   onMore,
@@ -240,18 +241,19 @@ function Card({
   own: boolean;
   arrived: boolean;
   seen: boolean;
-  shown: number;
+  page: number;
   marks: Record<string, boolean>;
   onMark: (word: Word) => void;
-  onMore: () => void;
+  onMore: (to: number) => void;
   onPick: () => void;
 }) {
   const front = offset === 0;
   const near = Math.abs(offset) === 1;
   const percent = percentOf(card.share);
   const counted = useCount(percent, seen);
-  const words = card.words.slice(0, shown);
-  const more = card.words.length > shown;
+  const pages = Math.min(PAGES, Math.ceil(card.words.length / PAGE));
+  const words = card.words.slice(page * PAGE, (page + 1) * PAGE);
+  const next = (page + 1) % Math.max(pages, 1);
 
   return (
     <div
@@ -320,13 +322,14 @@ function Card({
           </div>
         </div>
 
-        <ul className="grid grid-cols-2 gap-x-2 gap-y-1">
+        {/* Six rows whatever the page holds, so a short last page does not move the card. */}
+        <ul className="grid min-h-[212px] grid-cols-2 content-start gap-x-2 gap-y-1">
           {words.map((word, at) => (
             <li
               key={word.item_id}
               style={
-                at >= PAGE
-                  ? { animation: `result-in 320ms ${MOVE} ${((at % PAGE) * 22).toFixed(0)}ms backwards` }
+                page > 0 || at >= PAGE
+                  ? { animation: `result-in 320ms ${MOVE} ${(at * 22).toFixed(0)}ms backwards` }
                   : undefined
               }
             >
@@ -335,10 +338,10 @@ function Card({
           ))}
         </ul>
 
-        {more ? (
+        {pages > 1 ? (
           <button
             type="button"
-            onClick={onMore}
+            onClick={() => onMore(next)}
             className={cn(
               TONE_TEXT,
               "cursor-pointer self-center rounded-full px-4 py-2 text-[13px] leading-4 font-semibold outline-none",
@@ -347,7 +350,7 @@ function Card({
               "focus-visible:shadow-[0_0_0_3px_color-mix(in_oklab,var(--tone)_30%,transparent)]",
             )}
           >
-            Ver más palabras
+            {next === 0 ? "Volver a las primeras" : "Ver más palabras"}
           </button>
         ) : null}
       </div>

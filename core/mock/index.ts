@@ -140,19 +140,25 @@ function wordsOf(band: Band): { item_id: string; word: string; invented: boolean
 const levelTaps = new Map<string, Map<string, boolean>>();
 /** How much of each level the sample person knows, counted down from their own. */
 const LEVEL_SHARES = [0.71, 0.88, 0.93, 0.94, 0.95];
+/** And of the levels above it, counted up. */
+const LEVEL_SHARES_ABOVE = [0.38, 0.17, 0.07, 0.03, 0.01];
+const EVERY_BAND: Band[] = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
 function levelCardsOf(sessionId: string): LevelCardsResult {
   const estimate = MEASURE_RESULT.estimate ?? null;
-  const top = estimate ? CHECKED_BANDS.indexOf(estimate) : 0;
+  const top = estimate ? EVERY_BAND.indexOf(estimate) : -1;
   const tapped = levelTaps.get(sessionId);
   return {
     schema_version: SCHEMA_VERSION,
     estimate,
-    cards: CHECKED_BANDS.slice(0, Math.max(top, 0) + 1).map((band, index) => {
+    cards: EVERY_BAND.map((band, index) => {
       const { asked, words } = LEVEL_WORDS[band] ?? { asked: [], words: [] };
       return {
         band,
-        share: LEVEL_SHARES[Math.min(top - index, LEVEL_SHARES.length - 1)]!,
+        share:
+          index <= top
+            ? LEVEL_SHARES[Math.min(top - index, LEVEL_SHARES.length - 1)]!
+            : LEVEL_SHARES_ABOVE[Math.min(index - top - 1, LEVEL_SHARES_ABOVE.length - 1)]!,
         words: words.map((word, at) => {
           const item_id = `voc:${word}:${band}`;
           const measured = at < asked.length;
