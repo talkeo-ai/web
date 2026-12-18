@@ -66,13 +66,15 @@ const CARD = "h-full max-h-[472px] w-[min(372px,calc(100vw-56px))]";
 // each stronger than the one before. The second of a pair is the same colour
 // a touch deeper: enough for two cards side by side to stay apart.
 const TONE: Record<string, string> = {
-  // Kept light enough for black type to read on all of them, the red too.
-  A1: "oklch(0.88 0.11 158)",
-  A2: "oklch(0.855 0.12 158)",
-  B1: "oklch(0.845 0.13 68)",
-  B2: "oklch(0.82 0.14 64)",
-  C1: "oklch(0.745 0.165 27)",
-  C2: "oklch(0.72 0.18 26)",
+  // Kept light enough for black type to read on all of them, the red too,
+  // and held back: this is read in a company or a university as well, so the
+  // three are a sage, an ochre and a terracotta rather than sweets.
+  A1: "oklch(0.875 0.07 162)",
+  A2: "oklch(0.85 0.078 162)",
+  B1: "oklch(0.86 0.085 78)",
+  B2: "oklch(0.835 0.095 74)",
+  C1: "oklch(0.775 0.105 32)",
+  C2: "oklch(0.75 0.115 30)",
 };
 const tone = (band: string) => {
   const base = TONE[band] ?? "oklch(0.87 0 0)";
@@ -154,7 +156,7 @@ const DRAWINGS: Record<string, Drawing> = {
       <path
         d="M60 102a17 17 0 0 1-17-17C43 74 54 70 59 57C63 68 77 73 77 85a17 17 0 0 1-17 17Z"
         fill="var(--tone-mid)"
-        strokeWidth="5"
+        strokeWidth="4"
       />
     ),
     tilt: -5,
@@ -169,8 +171,8 @@ const DRAWINGS: Record<string, Drawing> = {
     ],
     detail: (
       <>
-        <circle cx="60" cy="46" r="10" fill="var(--tone-mid)" strokeWidth="5" />
-        <path d="M38 72H82" fill="none" strokeWidth="5" />
+        <circle cx="60" cy="46" r="10" fill="var(--tone-mid)" strokeWidth="4" />
+        <path d="M38 72H82" fill="none" strokeWidth="4" />
       </>
     ),
     tilt: 8,
@@ -221,10 +223,11 @@ function Art({ band }: { band: string }) {
   );
   return (
     <svg viewBox="0 0 208 124" aria-hidden className="h-full w-auto overflow-visible">
-      <g stroke="#111" strokeWidth="6" strokeLinejoin="round" strokeLinecap="round">
+      {/* A finer line, a shorter shade and less of a lean than a sticker would have: drawn, not toy-like. */}
+      <g stroke="#111" strokeWidth="4.5" strokeLinejoin="round" strokeLinecap="round">
         {/* The level's own tile, leaning the other way: the two read as a pair. */}
-        <g transform={`rotate(${drawing.tilt < 0 ? 8 : -8} 46 66)`}>
-          <rect x="16" y="36" width="68" height="68" rx="16" fill="#111" />
+        <g transform={`rotate(${drawing.tilt < 0 ? 4 : -4} 46 66)`}>
+          <rect x="13.5" y="33" width="68" height="68" rx="16" fill="#111" />
           <rect x="10" y="29" width="68" height="68" rx="16" fill="#fff" />
           <text
             x="44"
@@ -240,10 +243,10 @@ function Art({ band }: { band: string }) {
             {band}
           </text>
         </g>
-        <g transform={`translate(82 0) rotate(${drawing.tilt} 60 62)`}>
+        <g transform={`translate(82 0) rotate(${drawing.tilt * 0.5} 60 62)`}>
           {shapes.map(({ d }) => (
             // One solid shade behind, no line of its own: a second outline is what made them look busy.
-            <path key={`deep-${d}`} d={d} transform="translate(6 7)" fill="#111" />
+            <path key={`deep-${d}`} d={d} transform="translate(3.5 4)" fill="#111" />
           ))}
           {drawing.behind?.map((d) => (
             <path key={d} d={d} fill="none" />
@@ -533,7 +536,7 @@ function Card({
         gridArea: "stack",
         // Beside the one in front, a card stands behind it and shows an edge.
         translate: front ? "0" : `${side * (near ? 27 : 38)}%`,
-        rotate: `${side * (near ? 3.5 : 6)}deg`,
+        rotate: `${side * (near ? 2.5 : 5)}deg`,
         scale: front ? 1 : near ? 0.9 : 0.82,
         zIndex: front ? 3 : near ? 2 : 1,
         transition: `translate ${CARD_MS}ms ${MOVE}, rotate ${CARD_MS}ms ${MOVE}, scale ${CARD_MS}ms ${MOVE}, opacity 320ms ease`,
@@ -869,8 +872,8 @@ export function LevelsWaiting() {
           className="w-[min(280px,72vw)] animate-[level-pop_620ms_var(--ease-entrance)_backwards] overflow-visible"
         >
           <g fill="none" strokeLinecap="round">
-            <path d={GAUGE_ARC} transform="translate(6 7)" stroke="#111" strokeWidth="42" />
-            <path d={GAUGE_ARC} stroke="#111" strokeWidth="42" />
+            <path d={GAUGE_ARC} transform="translate(3.5 4)" stroke="#111" strokeWidth="39" />
+            <path d={GAUGE_ARC} stroke="#111" strokeWidth="39" />
             <path d={GAUGE_ARC} stroke="#fff" strokeWidth="30" strokeLinecap="butt" />
           </g>
           <g fill="none" strokeWidth="30">
@@ -887,15 +890,15 @@ export function LevelsWaiting() {
           <g
             ref={needle}
             stroke="#111"
-            strokeWidth="6"
+            strokeWidth="4.5"
             strokeLinejoin="round"
             style={{ transformBox: "view-box", transformOrigin: `${GAUGE.x}px ${GAUGE.y}px` }}
           >
-            <path d={GAUGE_NEEDLE} transform="translate(4 5)" fill="#111" />
+            <path d={GAUGE_NEEDLE} transform="translate(3 3.5)" fill="#111" />
             <path d={GAUGE_NEEDLE} fill="#fff" />
           </g>
-          <circle cx={GAUGE.x + 4} cy={GAUGE.y + 5} r="16" fill="#111" />
-          <circle cx={GAUGE.x} cy={GAUGE.y} r="16" fill="#fff" stroke="#111" strokeWidth="6" />
+          <circle cx={GAUGE.x + 3} cy={GAUGE.y + 3.5} r="15" fill="#111" />
+          <circle cx={GAUGE.x} cy={GAUGE.y} r="15" fill="#fff" stroke="#111" strokeWidth="4.5" />
           <circle cx={GAUGE.x} cy={GAUGE.y} r="5" fill="#111" />
           <g className="fill-text-secondary font-mono" fontSize="13" fontWeight="600" textAnchor="middle">
             <text x={GAUGE.x - GAUGE.r} y="190">
