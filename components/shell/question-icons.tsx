@@ -789,6 +789,92 @@ const ICONS: Record<string, ReactNode> = {
   ),
 };
 
+/**
+ * The second family, which takes over from the first one question at a time
+ * (Joaquin, 17/dic: the round ones read as childish; "estilo más Brilliant").
+ *
+ * Flat and cut straight: each object is two tones of one hue, the deeper one
+ * a hard-edged plane on its right or its foot, never a rim that follows the
+ * contour. Corners are barely rounded. Details are one ink, the type's own
+ * near-black, so an icon sits beside its label as part of the same line. No
+ * highlights, no faces, nothing that bounces.
+ */
+const INK = "#25252b";
+const F = {
+  orange: ["#f08a34", "#c96a1c"],
+  teal: ["#2fb5a0", "#1f8f7d"],
+  sky: ["#3fa9f5", "#1f7fd1"],
+  coral: ["#f0604f", "#cc4638"],
+  sand: ["#f4d49b", "#e2b976"],
+  green: ["#34c47c", "#22a062"],
+  violet: ["#7b61ff", "#5a41d6"],
+  pink: ["#ff5a79", "#d93a5e"],
+  yellow: ["#ffc93d", "#e2a514"],
+  grey: ["#e4e5ea", "#c9cbd3"],
+} as const;
+const cut = { strokeLinecap: "square", strokeLinejoin: "miter", fill: "none" } as const;
+
+const FLAT: Record<string, ReactNode> = {
+  "purpose.work": (
+    <>
+      <path d="M8.75 7.5V4.75h6.5V7.5" stroke={INK} strokeWidth="2" {...cut} />
+      <rect x="2.5" y="7.5" width="19" height="13" rx="1.5" fill={F.orange[0]} />
+      <path d="M2.5 13.5h19V19a1.500 1.500 0 0 1-1.500 1.500H4A1.500 1.500 0 0 1 2.500 19z" fill={F.orange[1]} />
+      <rect x="10" y="11.500" width="4" height="4" rx=".5" fill={INK} />
+    </>
+  ),
+  "purpose.study": (
+    <>
+      <rect x="3.500" y="2.500" width="14" height="19" rx="1.500" fill={F.teal[0]} />
+      <path d="M3.500 4A1.500 1.500 0 0 1 5 2.500h2.500v19H5A1.500 1.500 0 0 1 3.500 20z" fill={F.teal[1]} />
+      <rect x="7.500" y="17.500" width="10" height="2" fill="#f6f6f2" />
+      <rect x="10" y="6" width="5" height="2.500" fill={INK} />
+      <g transform="rotate(18 19 13)">
+        <rect x="17.500" y="5" width="3.400" height="12.500" fill={F.yellow[0]} />
+        <rect x="19.200" y="5" width="1.700" height="12.500" fill={F.yellow[1]} />
+        <path d="M17.500 17.500h3.400l-1.700 3.700z" fill={INK} />
+      </g>
+    </>
+  ),
+  "purpose.travel": (
+    <g transform="rotate(45 12 12)">
+      <path d="M10 10.500 1.500 15v2.700l8.500-2.200zM14 10.500l8.500 4.500v2.700L14 15.500z" fill={F.sky[1]} />
+      <path d="M10 19 6.800 21.200V23L10 22zM14 19l3.200 2.200V23L14 22z" fill={F.sky[1]} />
+      <path d="M12 .8c1.300 0 2 1.900 2 4.200v15.500L12 23l-2-2.500V5c0-2.300.7-4.200 2-4.200z" fill={F.sky[0]} />
+      <rect x="11" y="4.500" width="2" height="2.500" fill={INK} />
+    </g>
+  ),
+  "purpose.move": (
+    <>
+      <rect x="4.500" y="10.500" width="15" height="11" fill={F.sand[0]} />
+      <rect x="14" y="10.500" width="5.500" height="11" fill={F.sand[1]} />
+      <path d="M1.500 11.500 12 2.500l10.500 9z" fill={F.coral[0]} />
+      <path d="M12 2.500l10.500 9H16z" fill={F.coral[1]} />
+      <rect x="8" y="14.500" width="4" height="7" fill={INK} />
+    </>
+  ),
+  "purpose.people": (
+    <>
+      <path d="M9.500 2.500h11A1.500 1.500 0 0 1 22 4v7a1.500 1.500 0 0 1-1.500 1.500H19V15l-3.200-2.500H9.500A1.500 1.500 0 0 1 8 11V4a1.500 1.500 0 0 1 1.500-1.500z" fill={F.green[0]} />
+      <path d="M3.500 9h11A1.500 1.500 0 0 1 16 10.500v7a1.500 1.500 0 0 1-1.500 1.500H8.200L5 21.500V19H3.500A1.500 1.500 0 0 1 2 17.500v-7A1.500 1.500 0 0 1 3.500 9z" fill={F.violet[0]} />
+      <path d="M5.200 13.200h1.900v1.900H5.200zM8.050 13.200h1.900v1.900h-1.900zM10.900 13.200h1.900v1.900h-1.900z" fill="#fff" />
+    </>
+  ),
+  "purpose.fun": (
+    <>
+      <path d="M12 21.500 2.500 12V7.500L6.500 3.500h2.800L12 6.200l2.700-2.700h2.800l4 4V12z" fill={F.pink[0]} />
+      <path d="M12 6.200l2.700-2.700h2.800l4 4V12L12 21.500z" fill={F.pink[1]} />
+    </>
+  ),
+  "purpose.other": (
+    <>
+      <rect x="2.500" y="4.500" width="19" height="15" rx="1.500" fill={F.grey[0]} />
+      <path d="M2.500 15h19v3a1.500 1.500 0 0 1-1.500 1.500H4A1.500 1.500 0 0 1 2.500 18z" fill={F.grey[1]} />
+      <path d="M6 9.500h2.500V12H6zM10.750 9.500h2.500V12h-2.500zM15.500 9.500H18V12h-2.500z" fill={INK} />
+    </>
+  ),
+};
+
 export function QuestionIcon({
   question,
   option,
@@ -798,7 +884,8 @@ export function QuestionIcon({
   option: string;
   className?: string;
 }): ReactNode {
-  const icon = ICONS[`${question}.${option}`];
+  const key = `${question}.${option}`;
+  const icon = FLAT[key] ?? ICONS[key];
   if (!icon) return null;
   return (
     <svg aria-hidden viewBox="0 0 24 24" className={className}>

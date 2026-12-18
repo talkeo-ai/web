@@ -22,8 +22,9 @@ import { Explain, ExplainComposer, type ComposerHandle } from "./explain";
 
 /** How far right a card of meanings is pulled before the bar is pointed at. */
 const ASK_AT_PX = 40;
-import { Kind, Steps } from "./kinds";
 import {
+  BLUE_SOFT,
+  BLUE_TEXT,
   EDGE,
   NO_INK,
   QUIET_TEXT,
@@ -747,13 +748,24 @@ function Face({ card }: { card: WordCard }) {
         >
           {/* The row keeps its height with nothing in it, so the word sits in
               the same place on a card with tags and on one without. */}
-          <Kind pos={card.pos}>
+          <span
+            className={cn(
+              BLUE_TEXT,
+              BLUE_SOFT,
+              "rounded-[6px] px-2 py-[3px] text-[12px] font-medium",
+              !card.pos && "invisible",
+            )}
+          >
             {card.pos ? POS[card.pos] : " "}
-          </Kind>
-          {card.band && <Steps band={card.band} />}
+          </span>
+          {card.band && (
+            <span className="text-text-secondary border-border rounded-[6px] border px-2 py-[2px] text-[12px] font-medium tabular-nums">
+              {card.band}
+            </span>
+          )}
         </div>
 
-        <div className="mt-[15%]">
+        <div className="mt-[18%]">
           {/* Sized against the card, so the longest word still fits on one
               line: about 0.54em a letter at this weight. */}
           <p
@@ -817,8 +829,8 @@ function Waiting({ stuck, onRetry }: { stuck: boolean; onRetry?: () => void }) {
             !bars && "scale-[0.98] opacity-0",
           )}
         >
-          <Bar className="h-9 w-[34%] rounded-[10px]" />
-          <div className="mt-[15%]">
+          <Bar className="h-[22px] w-[34%] rounded-[6px]" />
+          <div className="mt-[18%]">
             <Bar className="h-[44px] w-[72%] rounded-[12px]" />
             <Bar className="mt-6 h-[16px] w-[52%] rounded-[8px]" />
           </div>

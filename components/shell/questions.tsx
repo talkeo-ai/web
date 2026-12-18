@@ -422,11 +422,13 @@ function Options({
             onClick={() => onPick(option)}
             style={{ animationDelay: `${60 + index * 35}ms` }}
             className={cn(
-              "flex h-12 w-full shrink-0 short:h-[46px] animate-[shell-arrive_340ms_cubic-bezier(0.2,0.8,0,1)_backwards] cursor-pointer items-center gap-3 rounded-2xl border px-4 text-left text-[15px] leading-5 outline-none transition-[background-color,border-color,color,scale] duration-200 active:scale-[0.985]",
+              // A key, as the cards and answers of the measurement are: one
+              // line all round and a thicker foot it sinks onto when pressed.
+              "bg-card flex h-[52px] w-full shrink-0 short:h-[48px] animate-[shell-arrive_340ms_cubic-bezier(0.2,0.8,0,1)_backwards] cursor-pointer items-center gap-3 rounded-[14px] border-[1.5px] border-b-4 px-4 text-left text-[15px] leading-5 outline-none transition-[background-color,border-color,color,translate] duration-150 active:translate-y-[2px]",
               "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
               chosen
-                ? "border-[#22a6d6] bg-[#22a6d6]/[0.08] text-[#0f6f96] dark:text-[#7fd3f0]"
-                : "border-border text-foreground hover:border-border-strong hover:bg-surface-secondary",
+                ? "border-[#22a6d6] bg-[#eaf6fb] text-[#0f6f96] dark:bg-[#22a6d6]/[0.14] dark:text-[#7fd3f0]"
+                : "text-foreground border-[#dedee3] hover:bg-surface-secondary dark:border-white/[0.16]",
             )}
           >
             {question.id === "self" ? (
@@ -435,10 +437,10 @@ function Options({
               <QuestionIcon
                 question={question.id}
                 option={option.id}
-                className="size-6 shrink-0"
+                className="size-[26px] shrink-0"
               />
             )}
-            <span className="min-w-0 flex-1 font-[500]">{option.label}</span>
+            <span className="min-w-0 flex-1 font-[600]">{option.label}</span>
             {many && <Check on={chosen} />}
           </button>
         );
