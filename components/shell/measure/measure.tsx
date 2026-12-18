@@ -19,6 +19,7 @@ import {
   type Reply,
   type Step,
 } from "@/lib/measure/source";
+import { preloadDial } from "@/lib/sound/dial";
 import { playThrow, preloadThrow, type Way } from "@/lib/sound/throw";
 import { cn } from "@/lib/utils";
 
@@ -302,6 +303,7 @@ export function Measure({
   useEffect(() => {
     if (!active) return;
     preloadThrow();
+    preloadDial();
     if (said.current.has("intro")) return;
     OPENING.forEach((line, order) => speak(line, { after: order > 0 }));
   }, [active, speak]);

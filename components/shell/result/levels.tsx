@@ -6,6 +6,7 @@ import { sendLevelTaps } from "@/app/[locale]/(app)/onboarding/result-actions";
 import type { LevelCardsResult } from "@/core/contracts";
 import { LEVEL_NAME, levelSentence, ownCard, percentOf, type Level } from "@/lib/measure/result";
 import { playSound } from "@/lib/sound";
+import { playFound, playSeek, playStep, preloadDial } from "@/lib/sound/dial";
 import { cn } from "@/lib/utils";
 
 import { reducedMotion } from "../measure/look";
@@ -17,10 +18,11 @@ type Word = LevelCard["words"][number];
 /**
  * Words a card brings at a time. The list scrolls inside the card, which
  * keeps its size, and the next twelve arrive when its end comes into view:
- * nothing to press. A row and a half more than fits shows there is more.
+ * nothing to press. Five rows are read at a glance, ten words, and half a
+ * row more shows there is more: six and a half was a wall (Joaquin, 17/dic).
  */
 const PAGE = 12;
-const ROWS_IN_VIEW = 6.5;
+const ROWS_IN_VIEW = 5.5;
 /** How long the next words take to settle in, so their arrival is seen. */
 const MORE_MS = 420;
 /** How long the climb rests on a level before going up to the next. */
@@ -39,8 +41,15 @@ const COUNT_MS = 550;
 const OWN_COUNT_MS = 1100;
 const OWN_COUNT_AFTER_MS = 260;
 const AFTER_COUNT_MS = OWN_COUNT_AFTER_MS + OWN_COUNT_MS - 250;
+/**
+ * When a card is seen to land: its curve has it nine tenths of the way a
+ * third into `CARD_MS`, and the rest is settling. A sound for a card falls
+ * here, not on the moment it sets off.
+ */
+const CARD_LANDS_MS = 170;
 
-const MOVE = "cubic-bezier(0.16, 1, 0.3, 1)";const SHORT = "[@media(max-height:760px)]";
+const MOVE = "cubic-bezier(0.16, 1, 0.3, 1)";
+const SHORT = "[@media(max-height:760px)]";
 
 /**
  * The screen's own shape, shared with what stands in for it while it loads so
@@ -312,6 +321,14 @@ export function Levels({ data }: { data: LevelCardsResult }) {
     [last, top],
   );
 
+  // With no climb to end on it, the level's own sound is the screen's arrival.
+  const sounded = useRef(false);
+  useEffect(() => {
+    if (top > 0 || sounded.current) return;
+    sounded.current = true;
+    playFound(CARD_LANDS_MS);
+  }, [top]);
+
   // The climb: one level at a time, resting on each long enough to read it.
   useEffect(() => {
     if (!climbing) return;
@@ -321,7 +338,11 @@ export function Levels({ data }: { data: LevelCardsResult }) {
     }
     const timer = setTimeout(
       () => {
-        playSound(index + 1 === top ? "option.check" : "option.deselect");
+        // A knock a tone higher for each level passed, then their level's own
+        // sound, each as its card lands. With no movement there is no climb
+        // to hear: the level's sound alone.
+        if (index + 1 === top) playFound(reducedMotion() ? 0 : CARD_LANDS_MS);
+        else if (!reducedMotion()) playStep(index + 1, top, CARD_LANDS_MS);
         show(index + 1, true);
       },
       reducedMotion() ? 0 : index === 0 ? FIRST_STEP_MS : STEP_MS,
@@ -414,7 +435,7 @@ export function Levels({ data }: { data: LevelCardsResult }) {
         </p>
       </div>
 
-      {/* Above the cards, small: below them it stood beside "Seguir" and took from it. */}
+      {/* Above the cards, small: below them it stood beside the way on and took from it. */}
       <div className="flex shrink-0 items-center gap-0.5 rounded-full bg-black/[0.045] p-[3px] dark:bg-white/[0.07]">
         {cards.map((card, at) => (
           <button
@@ -428,7 +449,9 @@ export function Levels({ data }: { data: LevelCardsResult }) {
               "relative h-6 min-w-8 cursor-pointer rounded-full px-1.5 text-[11px] leading-4 font-semibold tabular-nums outline-none",
               "transition-[background-color,color,scale] duration-300 active:scale-[0.94]",
               "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
-              at === index ? "bg-[var(--tone)] text-[#111]" : "text-text-secondary hover:text-foreground",
+              at === index
+                ? "bg-[var(--tone)] text-[#111]"
+                : "text-text-secondary hover:text-foreground",
             )}
           >
             {card.band}
@@ -454,8 +477,18 @@ export function Levels({ data }: { data: LevelCardsResult }) {
         className={cn(STAGE, "relative touch-pan-y")}
       >
         {/* Beside the cards, past the edge of the ones behind. A narrow screen has no room for them: there it is a pull, or the levels below. */}
-        <Arrow to="back" disabled={index === 0} onClick={() => go(index - 1)} className="right-[calc(50%+286px)]" />
-        <Arrow to="next" disabled={index === last} onClick={() => go(index + 1)} className="left-[calc(50%+286px)]" />
+        <Arrow
+          to="back"
+          disabled={index === 0}
+          onClick={() => go(index - 1)}
+          className="right-[calc(50%+286px)]"
+        />
+        <Arrow
+          to="next"
+          disabled={index === last}
+          onClick={() => go(index + 1)}
+          className="left-[calc(50%+286px)]"
+        />
         {cards.map((card, at) => (
           <Card
             key={card.band}
@@ -512,9 +545,24 @@ function Card({
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  // Where the list is, drawn by hand: a system's own bar hides until it is
+  // moved, and this one is there to say the list goes on.
+  const list = useRef<HTMLDivElement>(null);
+  const thumb = useRef<HTMLSpanElement>(null);
+  const place = useCallback(() => {
+    const box = list.current;
+    if (!box || !thumb.current) return;
+    const tall = Math.max(18, (box.clientHeight / box.scrollHeight) * 100);
+    const along = box.scrollTop / Math.max(1, box.scrollHeight - box.clientHeight);
+    thumb.current.style.height = `${tall.toFixed(1)}%`;
+    thumb.current.style.top = `${(along * (100 - tall)).toFixed(1)}%`;
+  }, []);
+  useEffect(place, [place, count, front]);
+
   /** The end of the list is in view: the next words are on their way. */
   const onScroll = (event: React.UIEvent<HTMLDivElement>) => {
     const box = event.currentTarget;
+    place();
     if (!more || bringing) return;
     const row = box.clientHeight / ROWS_IN_VIEW;
     if (box.scrollTop + box.clientHeight < box.scrollHeight - row * 0.5) return;
@@ -543,139 +591,183 @@ function Card({
       }}
       className={cn(
         CARD,
-        CARD_SURFACE,
-        "relative flex flex-col",
-        front ? "opacity-100" : near ? "opacity-60 hover:opacity-100" : "pointer-events-none opacity-0",
+        "relative",
+        front
+          ? "opacity-100"
+          : near
+            ? "opacity-60 hover:opacity-100"
+            : "pointer-events-none opacity-0",
       )}
     >
-      {!front ? (
-        <button
-          type="button"
-          tabIndex={near ? 0 : -1}
-          aria-label={`Ver el nivel ${card.band}`}
-          onClick={onPick}
-          className="absolute inset-0 z-10 cursor-pointer rounded-[24px] outline-none"
-        />
+      {/* Which card is theirs, pinned on its edge like a tag on a folder: it
+          marks the card, also from behind another, and leaves the card's own
+          lines to what the level is and how much of it they know. */}
+      {own && arrived ? (
+        <span
+          className={cn(
+            INK,
+            "absolute -top-2.5 left-5 z-20 flex h-6 -rotate-3 items-center gap-1 rounded-full border-[1.5px] border-[#111] bg-white pr-2.5 pl-2",
+            "text-[11px] leading-3 font-semibold shadow-[2px_2.5px_0_#111]",
+            "animate-[level-pop_520ms_var(--ease-entrance)_backwards]",
+          )}
+          style={{
+            animationDelay: reducedMotion() ? "0ms" : `${AFTER_COUNT_MS - 150}ms`,
+          }}
+        >
+          <svg viewBox="0 0 12 12" aria-hidden className="size-3" fill="#111">
+            <path d="M6 .8a3.9 3.9 0 0 0-3.9 3.9c0 2.7 3 5.7 3.6 6.3a.45.45 0 0 0 .6 0c.6-.6 3.6-3.6 3.6-6.3A3.9 3.9 0 0 0 6 .8Zm0 5.4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z" />
+          </svg>
+          Tu nivel
+        </span>
       ) : null}
-
-      <div
-        className={cn(INK, "relative shrink-0 bg-[var(--tone)] px-5")}
-        style={{ paddingBlock: "clamp(12px, 4.2cqh, 20px)" }}
-      >
-        {DRAWINGS[card.band] ? (
-          <div
-            key={front ? "front" : "behind"}
-            className={cn(
-              "pointer-events-none absolute right-4 transition-opacity duration-300",
-              front ? "animate-[level-pop_520ms_var(--ease-entrance)_backwards]" : "opacity-0",
-            )}
-            style={{
-              height: "clamp(58px, 21cqh, 98px)",
-              bottom: "calc(clamp(12px, 4.2cqh, 20px) + 14px)",
-            }}
-          >
-            <Art band={card.band} />
-          </div>
+      <div className={cn(CARD_SURFACE, "relative flex h-full flex-col")}>
+        {!front ? (
+          <button
+            type="button"
+            tabIndex={near ? 0 : -1}
+            aria-label={`Ver el nivel ${card.band}`}
+            onClick={onPick}
+            className="absolute inset-0 z-10 cursor-pointer rounded-[24px] outline-none"
+          />
         ) : null}
 
-        {/* All a card behind another says of itself: which level it is. */}
-        <span
-          aria-hidden
-          className={cn(
-            INK_CHIP,
-            "absolute top-4 transition-opacity duration-300",
-            side < 0 ? "left-4" : "right-4",
-            near ? "opacity-100" : "opacity-0",
-          )}
+        <div
+          className={cn(INK, "relative shrink-0 bg-[var(--tone)] px-5")}
+          style={{ paddingBlock: "clamp(12px, 4.2cqh, 20px)" }}
         >
-          {card.band}
-        </span>
+          {DRAWINGS[card.band] ? (
+            <div
+              key={front ? "front" : "behind"}
+              className={cn(
+                "pointer-events-none absolute right-4 transition-opacity duration-300",
+                front ? "animate-[level-pop_520ms_var(--ease-entrance)_backwards]" : "opacity-0",
+              )}
+              style={{
+                height: "clamp(58px, 21cqh, 98px)",
+                bottom: "calc(clamp(12px, 4.2cqh, 20px) + 14px)",
+              }}
+            >
+              <Art band={card.band} />
+            </div>
+          ) : null}
+
+          {/* All a card behind another says of itself: which level it is. */}
+          <span
+            aria-hidden
+            className={cn(
+              INK_CHIP,
+              "absolute top-4 transition-opacity duration-300",
+              side < 0 ? "left-4" : "right-4",
+              near ? "opacity-100" : "opacity-0",
+            )}
+          >
+            {card.band}
+          </span>
+
+          <div
+            inert={!front}
+            className={cn(
+              "relative flex flex-col transition-opacity duration-300",
+              !front && "opacity-0",
+            )}
+            style={{ gap: "clamp(6px, 2.4cqh, 12px)" }}
+          >
+            <div className="flex h-6 items-center gap-2">
+              <p className="text-[14px] leading-5 font-semibold">
+                {LEVEL_NAME[card.band as Level]}
+              </p>
+            </div>
+
+            <div className="flex items-baseline gap-2">
+              <p
+                className="font-heading font-semibold tracking-[-0.03em] tabular-nums"
+                style={{
+                  fontSize: "clamp(32px, 10.5cqh, 46px)",
+                  lineHeight: 1,
+                }}
+              >
+                {counted}
+                <span className="text-[0.5em] font-semibold tracking-normal opacity-75">%</span>
+              </p>
+              <p className="text-[13px] leading-4 font-medium opacity-80">de este nivel</p>
+            </div>
+
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.12]">
+              {/* It fills as the number rises, the first card's too. */}
+              <div className="h-full rounded-full bg-[#111]" style={{ width: `${counted}%` }} />
+            </div>
+          </div>
+        </div>
 
         <div
           inert={!front}
           className={cn(
-            "relative flex flex-col transition-opacity duration-300",
+            "flex min-h-0 flex-1 flex-col px-3 pt-2 pb-2.5 transition-opacity duration-300",
             !front && "opacity-0",
           )}
-          style={{ gap: "clamp(6px, 2.4cqh, 12px)" }}
         >
-          <div className="flex h-6 items-center gap-2">
-            <p className="text-[14px] leading-5 font-semibold">{LEVEL_NAME[card.band as Level]}</p>
-            {own && arrived ? (
-              <span
-                className="animate-[level-pop_520ms_var(--ease-entrance)_backwards] rounded-full bg-[#111] px-2.5 py-1 text-[11px] leading-3 font-medium text-white"
-                style={{ animationDelay: reducedMotion() ? "0ms" : `${AFTER_COUNT_MS - 150}ms` }}
-              >
-                Tu nivel
-              </span>
-            ) : null}
-          </div>
-
-          <div className="flex items-baseline gap-2">
-            <p
-              className="font-heading font-semibold tracking-[-0.03em] tabular-nums"
-              style={{ fontSize: "clamp(32px, 10.5cqh, 46px)", lineHeight: 1 }}
-            >
-              {counted}
-              <span className="text-[0.5em] font-semibold tracking-normal opacity-75">%</span>
-            </p>
-            <p className="text-[13px] leading-4 font-medium opacity-80">de este nivel</p>
-          </div>
-
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.12]">
-            {/* It fills as the number rises, the first card's too. */}
-            <div className="h-full rounded-full bg-[#111]" style={{ width: `${counted}%` }} />
-          </div>
-        </div>
-      </div>
-
-      <div
-        inert={!front}
-        className={cn(
-          "flex min-h-0 flex-1 flex-col px-3 pt-2 pb-2.5 transition-opacity duration-300",
-          !front && "opacity-0",
-        )}
-      >
-        {/* The card's one scroll. Its rows are a share of its height, so the same number shows on any screen; the last fades out where there is more below. */}
-        <div
-          onScroll={onScroll}
-          className={cn(
-            "min-h-0 flex-1 overflow-y-auto overscroll-contain [container-type:size] [scrollbar-width:none]",
-            "[mask-image:linear-gradient(to_bottom,black_calc(100%-26px),transparent)]",
-          )}
-        >
-          <ul
-            className="grid grid-cols-2 gap-x-1 pb-5"
-            style={{ gridAutoRows: `calc(100cqh / ${ROWS_IN_VIEW})` }}
+          {/* The card's one scroll. Its rows are a share of its height, so the same number shows on any screen; the last fades out where there is more below. */}
+          <div className="relative flex min-h-0 flex-1 flex-col">
+          <span
+            aria-hidden
+            className="absolute top-2 right-0 bottom-7 w-[3px] rounded-full bg-black/[0.06] dark:bg-white/[0.08]"
           >
-            {words.map((word, at) => (
-              <li
-                key={word.item_id}
-                className="flex min-h-0 min-w-0 items-center"
-                style={
-                  at >= PAGE && at >= count - PAGE
-                    ? { animation: `result-in 320ms ${MOVE} ${((at - (count - PAGE)) * 22).toFixed(0)}ms backwards` }
-                    : undefined
-                }
-              >
-                <WordRow word={word} mark={marks[word.item_id]} onMark={onMark} />
-              </li>
-            ))}
-            {/* The words still to come, in their own shape. */}
-            {more
-              ? [0, 1, 2, 3].map((at) => (
-                  <li key={`more-${at}`} aria-hidden className="flex min-h-0 items-center gap-2 px-2">
-                    <Bar className="size-4 shrink-0 rounded-full" />
-                    <Bar className={cn("h-3.5 rounded-[5px]", at % 2 === 0 ? "w-[58%]" : "w-[44%]")} />
-                  </li>
-                ))
-              : null}
-          </ul>
-        </div>
+            <span
+              ref={thumb}
+              className="absolute inset-x-0 rounded-full bg-black/25 transition-[height] duration-300 dark:bg-white/30"
+              style={{ top: 0, height: "40%" }}
+            />
+          </span>
+          <div
+            ref={list}
+            onScroll={onScroll}
+            className={cn(
+              "min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2.5 [container-type:size] [scrollbar-width:none]",
+              "[mask-image:linear-gradient(to_bottom,black_calc(100%-26px),transparent)]",
+            )}
+          >
+            <ul
+              className="grid grid-cols-2 gap-x-1 pb-5"
+              style={{ gridAutoRows: `calc(100cqh / ${ROWS_IN_VIEW})` }}
+            >
+              {words.map((word, at) => (
+                <li
+                  key={word.item_id}
+                  className="flex min-h-0 min-w-0 items-center"
+                  style={
+                    at >= PAGE && at >= count - PAGE
+                      ? {
+                          animation: `result-in 320ms ${MOVE} ${((at - (count - PAGE)) * 22).toFixed(0)}ms backwards`,
+                        }
+                      : undefined
+                  }
+                >
+                  <WordRow word={word} mark={marks[word.item_id]} onMark={onMark} />
+                </li>
+              ))}
+              {/* The words still to come, in their own shape. */}
+              {more
+                ? [0, 1, 2, 3].map((at) => (
+                    <li
+                      key={`more-${at}`}
+                      aria-hidden
+                      className="flex min-h-0 items-center gap-2 px-2"
+                    >
+                      <Bar className="size-[18px] shrink-0 rounded-full" />
+                      <Bar
+                        className={cn("h-3.5 rounded-[5px]", at % 2 === 0 ? "w-[58%]" : "w-[44%]")}
+                      />
+                    </li>
+                  ))
+                : null}
+            </ul>
+          </div>
+          </div>
 
-        <p className="text-text-secondary flex h-7 shrink-0 items-center truncate pl-2 text-[13px] leading-4">
-          {open ? "Tocá las que conocés" : "Las que ya te preguntamos"}
-        </p>
+          <p className="text-text-secondary flex h-7 shrink-0 items-center truncate pl-2 text-[13px] leading-4">
+            {open ? "Tocá las que conocés" : "Las que ya te preguntamos"}
+          </p>
+        </div>
       </div>
     </div>
   );
@@ -697,7 +789,7 @@ function WordRow({
   const known = word.measured ? (word.known ?? null) : (mark ?? word.known ?? null);
   const label =
     known === true ? "la conocés" : known === false ? "no la conocés" : "tocá si la conocés";
-  const row = "flex h-full max-h-9 w-full min-w-0 items-center gap-2 rounded-[10px] px-2";
+  const row = "flex h-full max-h-11 w-full min-w-0 items-center gap-2.5 rounded-[10px] px-2";
 
   const inner = (
     <>
@@ -710,8 +802,8 @@ function WordRow({
           known === false ? "text-text-secondary" : "text-foreground",
           word.measured && known === true && "font-medium",
         )}
-        // In the list's own scroll the unit is its height, not the screen's: a row is 1/6.5 of it.
-        style={{ fontSize: "clamp(13px, 5.6cqh, 15px)" }}
+        // In the list's own scroll the unit is its height, not the screen's: a row is 1/5.5 of it.
+        style={{ fontSize: "clamp(14px, 6.6cqh, 17px)" }}
       >
         {word.word}
       </span>
@@ -721,7 +813,9 @@ function WordRow({
   if (word.measured) {
     return (
       <div
-        title={known ? "La conocías cuando te la preguntamos" : "No la conocías cuando te la preguntamos"}
+        title={
+          known ? "La conocías cuando te la preguntamos" : "No la conocías cuando te la preguntamos"
+        }
         aria-label={`${word.word}: ${label}`}
         className={row}
       >
@@ -759,18 +853,28 @@ function Dot({ known, fixed }: { known: boolean | null; fixed: boolean }) {
       key={String(known)}
       aria-hidden
       className={cn(
-        "flex size-4 shrink-0 items-center justify-center rounded-full transition-[background-color,border-color,color,scale] duration-200",
+        "flex size-[18px] shrink-0 items-center justify-center rounded-full transition-[background-color,border-color,color,scale] duration-200",
         !fixed && known !== null && "animate-[level-pop_360ms_var(--ease-entrance)]",
         known === true &&
           (fixed
             ? "bg-[var(--tone)] text-[#111]"
             : "border-[1.5px] border-[color:var(--tone-deep)] text-[color:var(--tone-deep)]"),
-        known === false && "text-text-secondary/70",
+        // In a ring like the others, so the column is one shape with three states.
+        known === false &&
+          "text-text-secondary border-[1.5px] border-black/[0.22] dark:border-white/[0.28]",
         known === null &&
           "border-[1.5px] border-black/[0.14] text-transparent group-hover:border-black/40 dark:border-white/[0.2] dark:group-hover:border-white/50",
       )}
     >
-      <svg viewBox="0 0 12 12" className="size-[9px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <svg
+        viewBox="0 0 12 12"
+        className="size-[10px]"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
         {known === false ? <path d="M3 3l6 6M9 3L3 9" /> : <path d="M2.6 6.3l2.3 2.3 4.5-4.9" />}
       </svg>
     </span>
@@ -802,7 +906,15 @@ function Arrow({
         "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
       )}
     >
-      <svg viewBox="0 0 16 16" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <svg
+        viewBox="0 0 16 16"
+        className="size-[18px]"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
         <path d={to === "back" ? "M10 3.5L5.5 8l4.5 4.5" : "M6 3.5L10.5 8 6 12.5"} />
       </svg>
     </button>
@@ -823,13 +935,24 @@ export function LevelsWaiting() {
     const now = performance.now();
     // The wait is one, whichever screen is showing it: a second one that
     // mounts as the first leaves picks the movement up where it is.
-    if (waiting.since === null || now - waiting.seen > 1200) waiting.since = now;
+    if (waiting.since === null || now - waiting.seen > 1200) {
+      waiting.since = now;
+      waiting.turn = -1;
+    }
+    preloadDial();
     const since = waiting.since;
     const still = reducedMotion();
     let frame = requestAnimationFrame(function tick(at) {
       waiting.seen = at;
       const spent = Math.max(0, at - since);
       const angle = still ? 0 : needleAt(spent);
+      // Each try of the needle is heard as it sets off: air, then the knock
+      // as it lands. Once, whichever screen is drawing it.
+      const turn = Math.floor(spent / NEEDLE_SEEK_MS);
+      if (!still && turn !== waiting.turn) {
+        waiting.turn = turn;
+        playSeek(NEEDLE_SEEKS[turn % NEEDLE_SEEKS.length]!, turn, NEEDLE_LANDS_MS);
+      }
       if (needle.current) needle.current.style.rotate = `${angle.toFixed(2)}deg`;
       segments.current.forEach((segment, order) => {
         if (!segment) return;
@@ -892,7 +1015,10 @@ export function LevelsWaiting() {
             stroke="#111"
             strokeWidth="4.5"
             strokeLinejoin="round"
-            style={{ transformBox: "view-box", transformOrigin: `${GAUGE.x}px ${GAUGE.y}px` }}
+            style={{
+              transformBox: "view-box",
+              transformOrigin: `${GAUGE.x}px ${GAUGE.y}px`,
+            }}
           >
             <path d={GAUGE_NEEDLE} transform="translate(3 3.5)" fill="#111" />
             <path d={GAUGE_NEEDLE} fill="#fff" />
@@ -900,7 +1026,12 @@ export function LevelsWaiting() {
           <circle cx={GAUGE.x + 3} cy={GAUGE.y + 3.5} r="15" fill="#111" />
           <circle cx={GAUGE.x} cy={GAUGE.y} r="15" fill="#fff" stroke="#111" strokeWidth="4.5" />
           <circle cx={GAUGE.x} cy={GAUGE.y} r="5" fill="#111" />
-          <g className="fill-text-secondary font-mono" fontSize="13" fontWeight="600" textAnchor="middle">
+          <g
+            className="fill-text-secondary font-mono"
+            fontSize="13"
+            fontWeight="600"
+            textAnchor="middle"
+          >
             <text x={GAUGE.x - GAUGE.r} y="190">
               A1
             </text>
@@ -937,8 +1068,12 @@ const WAITING_LINES = [
 ];
 const WAITING_LINE_MS = 1900;
 
-/** When the wait began and when it was last on screen, shared by whoever draws it. */
-const waiting: { since: number | null; seen: number } = { since: null, seen: 0 };
+/** When the wait began, when it was last on screen and the last try of the needle that was heard, shared by whoever draws it. */
+const waiting: { since: number | null; seen: number; turn: number } = {
+  since: null,
+  seen: 0,
+  turn: -1,
+};
 
 /**
  * Where the needle is, in degrees from straight up, so long into the wait.
@@ -948,6 +1083,13 @@ const waiting: { since: number | null; seen: number } = { since: null, seen: 0 }
  */
 const NEEDLE_SEEKS = [-62, 16, -32, 54, -8, 70, -44, 34];
 const NEEDLE_SEEK_MS = 860;
+const NEEDLE_PULL = 15;
+const NEEDLE_DRAG = 0.4;
+const NEEDLE_BEAT = NEEDLE_PULL * Math.sqrt(1 - NEEDLE_DRAG * NEEDLE_DRAG);
+/** How long after setting off the needle first reaches the level it goes for, before it runs past: where its knock falls. */
+const NEEDLE_LANDS_MS =
+  ((Math.PI - Math.atan(NEEDLE_BEAT / (NEEDLE_DRAG * NEEDLE_PULL))) / NEEDLE_BEAT) * 1000;
+
 function needleAt(spent: number): number {
   const turn = Math.floor(spent / NEEDLE_SEEK_MS);
   const count = NEEDLE_SEEKS.length;
@@ -955,10 +1097,12 @@ function needleAt(spent: number): number {
   // It starts from rest, straight up.
   const from = turn === 0 ? 0 : NEEDLE_SEEKS[(turn - 1) % count]!;
   const time = (spent - turn * NEEDLE_SEEK_MS) / 1000;
-  const pull = 15;
-  const drag = 0.4;
-  const beat = pull * Math.sqrt(1 - drag * drag);
-  const left = Math.exp(-drag * pull * time) * (Math.cos(beat * time) + ((drag * pull) / beat) * Math.sin(beat * time));
+  const pull = NEEDLE_PULL;
+  const drag = NEEDLE_DRAG;
+  const beat = NEEDLE_BEAT;
+  const left =
+    Math.exp(-drag * pull * time) *
+    (Math.cos(beat * time) + ((drag * pull) / beat) * Math.sin(beat * time));
   return to + (from - to) * left;
 }
 
