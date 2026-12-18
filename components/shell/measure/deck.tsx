@@ -22,7 +22,16 @@ import { Explain, ExplainComposer, type ComposerHandle } from "./explain";
 
 /** How far right a card of meanings is pulled before the bar is pointed at. */
 const ASK_AT_PX = 40;
-import { BLUE_SOFT, BLUE_TEXT, QUIET_TEXT, SURFACE, reducedMotion } from "./look";
+import {
+  BLUE_SOFT,
+  BLUE_TEXT,
+  EDGE,
+  NO_INK,
+  QUIET_TEXT,
+  SURFACE,
+  YES_INK,
+  reducedMotion,
+} from "./look";
 import { Bar, useSlow } from "./shimmer";
 
 /** Degrees per pixel of drag. The card hinges from below, so a little goes far. */
@@ -305,7 +314,10 @@ export function Deck({
         >
           <div
             aria-hidden
-            className="border-border bg-surface-secondary absolute inset-0 -z-10 rounded-[20px] border transition-opacity duration-300"
+            className={cn(
+              EDGE,
+              "bg-surface-secondary absolute inset-0 -z-10 rounded-[20px] border-[1.5px] border-b-[5px] transition-opacity duration-300",
+            )}
             style={{
               transform: `translateY(${BEHIND.y}px) scale(${BEHIND.scale})`,
               transformOrigin: "50% 100%",
@@ -703,18 +715,24 @@ function Face({ card }: { card: WordCard }) {
   // along the card is and is its own layer, so a drag changes opacities the
   // compositor already holds.
   return (
-    <div className={cn(SURFACE, "@container relative flex h-full flex-col overflow-hidden")}>
-      {/* The side's tint, faint, as strong as the hand is sure. */}
+    // Nothing on the face reaches its edge, so it is not clipped: the line in
+    // the answer's colour is drawn over the card's own, which is outside what
+    // a clip would keep.
+    <div className={cn(SURFACE, "@container relative flex h-full flex-col")}>
+      {/* The side the hand is going, as a picked option is shown: the card's
+          line and foot in the answer's colour and the faintest wash of it. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[#1fae5b]/[0.09] will-change-[opacity]"
+        className="pointer-events-none absolute inset-0 rounded-[18px] bg-[#1fae5b]/[0.07] will-change-[opacity]"
         style={{ opacity: TO_YES }}
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[#e0241b]/[0.07] will-change-[opacity]"
+        className="pointer-events-none absolute inset-0 rounded-[18px] bg-[#e5483f]/[0.06] will-change-[opacity]"
         style={{ opacity: TO_NO }}
       />
+      <Line ink={YES_INK} way={TO_YES} />
+      <Line ink={NO_INK} way={TO_NO} />
       {/* The answer the hand is giving, stamped where the tags were: on the
           corner the card is leaving behind, tipped the way it is going. */}
       <Stamp tone="yes" />
@@ -752,8 +770,8 @@ function Face({ card }: { card: WordCard }) {
               line: about 0.54em a letter at this weight. */}
           <p
             lang="en"
-            className="font-heading text-foreground leading-[1.02] font-medium tracking-[-0.035em]"
-            style={{ fontSize: `min(46px, calc((100cqw - 44px) / ${card.word.length * 0.54}))` }}
+            className="font-heading text-foreground leading-[1.02] font-bold tracking-[-0.035em]"
+            style={{ fontSize: `min(46px, calc((100cqw - 44px) / ${card.word.length * 0.58}))` }}
           >
             {card.word}
           </p>
@@ -765,6 +783,24 @@ function Face({ card }: { card: WordCard }) {
 
       </div>
     </div>
+  );
+}
+
+/**
+ * The card's line and foot redrawn in an answer's colour, over its own, as
+ * strong as the hand is sure. A layer of its own, so the drag changes an
+ * opacity and never the card's border.
+ */
+function Line({ ink, way }: { ink: string; way: string }) {
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute -inset-[1.5px] -bottom-[5px] z-10 rounded-[20px] will-change-[opacity]"
+      style={{
+        opacity: handover(way),
+        boxShadow: `inset 0 0 0 2px ${ink}, inset 0 -5px 0 0 ${ink}`,
+      }}
+    />
   );
 }
 
@@ -839,12 +875,7 @@ function Unsure({ onClick }: { onClick: () => void }) {
         onClick={onClick}
         aria-label={UNSURE}
         title={UNSURE}
-        className={cn(
-          "text-text-secondary flex size-10 cursor-pointer items-center justify-center rounded-full outline-none",
-          "bg-black/[0.05] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
-          "transition-[background-color,scale] duration-200 active:scale-95",
-          "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
-        )}
+        className={cn(KEY, "text-text-secondary size-10")}
       >
         <span aria-hidden className="font-heading text-[18px] leading-none font-semibold">
           ?
@@ -878,18 +909,21 @@ function Stamp({ tone }: { tone: "yes" | "no" | "write" }) {
       aria-hidden
       data-slot="card-stamp"
       className={cn(
-        "pointer-events-none absolute top-[14px] z-10 will-change-[opacity,scale]",
-        tone === "yes" && cn(GREEN_TEXT, "left-[16px]"),
-        tone === "write" && cn(BLUE_TEXT, "left-[16px]"),
-        tone === "no" && cn(RED_TEXT, "right-[16px]"),
+        // A small badge sitting on the card's corner, over its line, the way
+        // a picked option is marked: it says which answer without covering
+        // the word.
+        "pointer-events-none absolute -top-[11px] z-20 flex size-[34px] items-center justify-center rounded-[11px] text-white will-change-[opacity,scale]",
+        "shadow-[0_0_0_2.5px_var(--card)]",
+        right ? "-left-[11px]" : "-right-[11px]",
       )}
       style={{
+        background: tone === "yes" ? YES_INK : tone === "no" ? NO_INK : "#22a6d6",
         opacity: shown,
-        rotate: `${right ? -10 : 10}deg`,
-        scale: `calc(0.8 + 0.2 * ${shown})`,
+        rotate: `${right ? -8 : 8}deg`,
+        scale: `calc(0.6 + 0.4 * ${shown})`,
       }}
     >
-      <Icon className={tone === "write" ? "size-[52px]" : "size-[60px]"} strokeWidth={tone === "write" ? 3 : 3.5} />
+      <Icon className="size-[20px]" strokeWidth={3.5} />
     </span>
   );
 }
@@ -931,11 +965,21 @@ function Answer(props: Parameters<typeof Choice>[0]) {
 }
 
 /**
- * A round answer, the size and the soft drop of the call's two controls that
- * take this place afterwards.
- *
- * Green and red, as soft as each other: the colours say which is which, and
- * neither stands out as the screen's main button.
+ * A key: the card's own line with a foot under it, which it sinks onto when
+ * pressed. White, so the only colour on it is its mark.
+ */
+const KEY = cn(
+  "bg-card relative flex cursor-pointer items-center justify-center rounded-full border-[1.5px] outline-none",
+  EDGE,
+  "shadow-[0_4px_0_0_#dedee3] dark:shadow-[0_4px_0_0_rgb(255_255_255/0.16)]",
+  "transition-[translate,box-shadow] duration-100 ease-out",
+  "active:translate-y-[4px] active:shadow-[0_0_0_0_#dedee3] dark:active:shadow-[0_0_0_0_rgb(255_255_255/0.16)]",
+  "focus-visible:border-[#22a6d6]",
+);
+
+/**
+ * A round answer. Green and red marks on the same white key: the colours say
+ * which is which, and neither stands out as the screen's main button.
  */
 function Choice({
   label,
@@ -962,27 +1006,23 @@ function Choice({
       aria-label={label}
       title={label}
       className={cn(
-        "relative flex size-12 cursor-pointer items-center justify-center rounded-full outline-none",
-        "shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)]",
-        "transition-[background-color,scale] duration-200 active:scale-95",
-        "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
-        tone === "yes"
-          ? cn(GREEN_TEXT, "bg-[#1fae5b]/[0.26] hover:bg-[#1fae5b]/[0.34] dark:bg-[#1fae5b]/[0.28] dark:hover:bg-[#1fae5b]/[0.36]")
-          : cn(RED_TEXT, "bg-[#e0241b]/[0.2] hover:bg-[#e0241b]/[0.28] dark:bg-[#e0241b]/[0.28] dark:hover:bg-[#e0241b]/[0.36]"),
+        KEY,
+        "size-[52px]",
+        tone === "yes" ? GREEN_TEXT : RED_TEXT,
       )}
     >
-      {/* The same button in full colour, coming up as the card goes its way. */}
+      {/* The same key in full colour, coming up as the card goes its way. */}
       <span
         aria-hidden
-        className={cn(
-          "absolute inset-0 flex items-center justify-center rounded-full text-white transition-opacity duration-[var(--answers-ease,150ms)]",
-          tone === "yes" ? "bg-[#1fae5b]" : "bg-[#e0241b]",
-        )}
-        style={{ opacity: tone === "yes" ? "var(--yes, 0)" : "var(--no, 0)" }}
+        className="absolute -inset-[1.5px] flex items-center justify-center rounded-full text-white transition-opacity duration-[var(--answers-ease,150ms)]"
+        style={{
+          background: tone === "yes" ? YES_INK : NO_INK,
+          opacity: tone === "yes" ? "var(--yes, 0)" : "var(--no, 0)",
+        }}
       >
-        <Icon className="size-5" strokeWidth={3} />
+        <Icon className="size-[22px]" strokeWidth={3.25} />
       </span>
-      <Icon className="size-5" strokeWidth={3} />
+      <Icon className="size-[22px]" strokeWidth={3.25} />
     </button>
   );
 }
