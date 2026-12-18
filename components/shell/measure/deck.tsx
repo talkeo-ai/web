@@ -22,7 +22,7 @@ import { Explain, ExplainComposer, type ComposerHandle } from "./explain";
 
 /** How far right a card of meanings is pulled before the bar is pointed at. */
 const ASK_AT_PX = 40;
-import { QUIET_TEXT, SURFACE, TONES, reducedMotion } from "./look";
+import { SURFACE, TONES, reducedMotion } from "./look";
 import { Bar, useSlow } from "./shimmer";
 
 /** Degrees per pixel of drag. The card hinges from below, so a little goes far. */
@@ -305,8 +305,9 @@ export function Deck({
         >
           <div
             aria-hidden
-            className="bg-surface-secondary absolute inset-0 -z-10 rounded-[24px] border border-black/[0.09] transition-opacity duration-300 dark:border-white/[0.1]"
+            className="absolute inset-0 -z-10 rounded-[24px] border border-black/[0.09] transition-opacity duration-300 dark:border-white/[0.1]"
             style={{
+              background: `color-mix(in oklch, ${TONES.blue} 55%, var(--card))`,
               transform: `translateY(${BEHIND.y}px) scale(${BEHIND.scale})`,
               transformOrigin: "50% 100%",
               opacity: done ? 0 : 1,
@@ -716,15 +717,17 @@ function Face({ card }: { card: WordCard }) {
         className="pointer-events-none absolute inset-0 will-change-[opacity]"
         style={{ opacity: TO_NO, background: `color-mix(in oklch, ${TONES.no} 42%, transparent)` }}
       />
+      <Block />
       {/* The answer the hand is giving, stamped where the tags were: on the
           corner the card is leaving behind, tipped the way it is going. */}
       <Stamp tone="yes" />
       <Stamp tone="no" />
 
       <div
-        className="relative flex flex-1 flex-col p-[22px]"
+        className="relative flex flex-1 flex-col"
         style={{ animation: `card-focus ${IN_MS}ms var(--ease-entrance) 40ms backwards` }}
       >
+        <div className={cn(BLOCK_ROOM, "flex flex-col p-[22px] pb-[18px] text-[#111]")}>
         <div
           className="flex items-center justify-between gap-2 will-change-[opacity]"
           style={{ opacity: `calc(1 - ${handover(`max(${TO_YES}, ${TO_NO})`)})` }}
@@ -733,10 +736,9 @@ function Face({ card }: { card: WordCard }) {
               the same place on a card with tags and on one without. */}
           <span
             className={cn(
-              "rounded-full px-2.5 py-1 text-[12px] leading-4 font-semibold text-[#111]",
+              "rounded-full bg-[#111] px-2.5 py-1 text-[12px] leading-4 font-semibold text-white",
               !card.pos && "invisible",
             )}
-            style={{ background: TONES.blue }}
           >
             {card.pos ? POS[card.pos] : " "}
           </span>
@@ -748,53 +750,56 @@ function Face({ card }: { card: WordCard }) {
           )}
         </div>
 
-        <div className="mt-[18%]">
+        <div className="mt-auto">
           {/* Sized against the card, so the longest word still fits on one
-              line: about 0.54em a letter at this weight. */}
+              line: about 0.56em a letter at this weight. */}
           <p
             lang="en"
-            className="font-heading text-foreground leading-[1.02] font-medium tracking-[-0.035em]"
-            style={{ fontSize: `min(46px, calc((100cqw - 44px) / ${card.word.length * 0.54}))` }}
+            className="font-heading leading-[1.02] font-semibold tracking-[-0.035em]"
+            style={{ fontSize: `min(46px, calc((100cqw - 44px) / ${card.word.length * 0.56}))` }}
           >
             {card.word}
           </p>
-          {card.ipa && <p className={cn(QUIET_TEXT, "mt-2 text-[15px]")}>{card.ipa}</p>}
-          <p className="text-text-secondary mt-6 text-[16px] leading-snug">
-            ¿Sabés qué significa?
-          </p>
+          {card.ipa && <p className="mt-1.5 text-[15px] text-[#111]/60">{card.ipa}</p>}
+        </div>
         </div>
 
-        {/* The card's own drawing, in the hand of the result's: the question
-            it asks, as a bubble. It gives way as an answer comes up, and idles
-            with the slightest float so the card is not a still page. */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute right-[18px] bottom-[16px] w-[30cqw] max-w-[92px] will-change-[opacity]"
-          style={{ opacity: `calc(1 - ${handover(`max(${TO_YES}, ${TO_NO})`)})` }}
-        >
-          <svg
-            viewBox="0 0 124 124"
-            className="w-full overflow-visible motion-safe:animate-[sticker-float_3.4s_ease-in-out_infinite_alternate]"
-          >
-            <g stroke="#111" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round">
-              <path d={BUBBLE} transform="translate(4 4.5)" fill="#111" />
-              <path d={BUBBLE} fill={TONES.blue} />
-              <text
-                x="59"
-                y="63"
-                textAnchor="middle"
-                fontSize="46"
-                fontWeight="800"
-                fill="#111"
-                stroke="none"
-                className="font-heading"
-              >
-                ?
-              </text>
-            </g>
-          </svg>
-        </div>
+        <p className="text-text-secondary px-[22px] pt-[18px] text-[16px] leading-snug">
+          ¿Sabés qué significa?
+        </p>
       </div>
+    </div>
+  );
+}
+
+/** How much of the card its colour takes: the word sits at the foot of it. */
+const BLOCK_ROOM = "h-[58%] shrink-0";
+
+/**
+ * The card's colour: the brand's blue, flat, over the part the word is on, as
+ * each level's card in the result has its own. It turns to the answer's
+ * colour as the card goes that way, so the whole thing reads as a yes or a no
+ * before it is let go. A layer of its own under the face, so it is already
+ * there while the word is still coming and nothing jumps when it lands.
+ */
+function Block() {
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        BLOCK_ROOM,
+        "pointer-events-none absolute inset-x-0 top-0 border-b-[1.5px] border-[#111]",
+      )}
+      style={{ background: TONES.blue }}
+    >
+      <div
+        className="absolute inset-0 will-change-[opacity]"
+        style={{ opacity: handover(TO_YES), background: TONES.yes }}
+      />
+      <div
+        className="absolute inset-0 will-change-[opacity]"
+        style={{ opacity: handover(TO_NO), background: TONES.no }}
+      />
     </div>
   );
 }
@@ -816,7 +821,8 @@ function Waiting({ stuck, onRetry }: { stuck: boolean; onRetry?: () => void }) {
 
   return (
     <div className={cn(SURFACE, "@container relative flex h-full flex-col overflow-hidden")}>
-      <div className="relative flex flex-1 flex-col p-[22px]">
+      <Block />
+      <div className="relative flex flex-1 flex-col">
         <p className="sr-only" role="status">
           {stuck ? "No pudimos traer la próxima palabra" : "Trayendo la próxima palabra"}
         </p>
@@ -828,11 +834,11 @@ function Waiting({ stuck, onRetry }: { stuck: boolean; onRetry?: () => void }) {
             !bars && "scale-[0.98] opacity-0",
           )}
         >
-          <Bar className="h-[22px] w-[34%] rounded-[6px]" />
-          <div className="mt-[18%]">
-            <Bar className="h-[44px] w-[72%] rounded-[12px]" />
-            <Bar className="mt-6 h-[16px] w-[52%] rounded-[8px]" />
+          <div className={cn(BLOCK_ROOM, "flex flex-col p-[22px] pb-[18px]")}>
+            <Bar className="h-[22px] w-[34%] rounded-full bg-black/[0.1] dark:bg-black/[0.1]" />
+            <Bar className="mt-auto h-[44px] w-[72%] rounded-[12px] bg-black/[0.1] dark:bg-black/[0.1]" />
           </div>
+          <Bar className="mx-[22px] mt-[18px] h-[16px] w-[52%] rounded-[8px]" />
         </div>
         <div
           inert={!stuck}

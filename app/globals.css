@@ -697,20 +697,6 @@ body[data-scroll-locked] {
   }
 }
 
-/* A word card's drawing at rest: the slightest float, so the card is not a
-   still page while it is read. On the drawing's own layer, never the one
-   the hand moves. */
-@keyframes sticker-float {
-  from {
-    translate: 0 1px;
-    rotate: -5deg;
-  }
-  to {
-    translate: 0 -3px;
-    rotate: -2deg;
-  }
-}
-
 /* The mark on the person's own level as the climb reaches it: it lands a
    little past its size and settles. Opacity and size alone. */
 @keyframes level-pop {
