@@ -23,6 +23,7 @@ import { playThrow, preloadThrow, type Way } from "@/lib/sound/throw";
 import { cn } from "@/lib/utils";
 
 import { prefetchResult } from "../result/fetch";
+import { LevelsWaiting } from "../result/levels";
 import { DECK_OUT_MS, Deck, type DeckHandle, type Nudge, type Pending } from "./deck";
 import { SAMPLE_DICTATION } from "./explain";
 
@@ -465,6 +466,18 @@ export function Measure({
               told.current += 1;
             }}
           />
+        </div>
+        {/* The cards are over and the level is being worked out: the wait
+            starts here, while the last line is said, and not on an empty
+            screen. The result's own waiting is this same shape. */}
+        <div
+          inert
+          className={cn(
+            "absolute inset-0 transition-[opacity,scale] delay-200 duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+            !over && "scale-[0.98] opacity-0 delay-0",
+          )}
+        >
+          {over ? <LevelsWaiting /> : null}
         </div>
         {/* The cards could not be had. Said plainly, with the one thing there
             is to do about it. Always here, so it has a way in and a way out. */}

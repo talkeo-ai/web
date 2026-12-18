@@ -41,6 +41,11 @@ const OWN_COUNT_AFTER_MS = 260;
 const AFTER_COUNT_MS = OWN_COUNT_AFTER_MS + OWN_COUNT_MS - 250;
 
 const MOVE = "cubic-bezier(0.16, 1, 0.3, 1)";
+/** A turn that goes a little past and comes back. */
+const SPRING = "cubic-bezier(0.34, 1.56, 0.64, 1)";
+/** The levels the waiting tile goes through, and how long it rests on each. */
+const WAITING_BANDS = ["A1", "A2", "B1", "B2", "C1", "C2"];
+const WAITING_STEP_MS = 780;
 const SHORT = "[@media(max-height:760px)]";
 
 /**
@@ -808,40 +813,63 @@ function Arrow({
 }
 
 /**
- * The same screen before it has anything to say: the two lines, the card and
- * the levels, each where it will be.
+ * The screen while the level is on its way: one thing to look at, moving,
+ * and a line that says what is being done.
  */
 export function LevelsWaiting() {
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    if (reducedMotion()) return;
+    const timer = setInterval(() => setAt((now) => (now + 1) % WAITING_BANDS.length), WAITING_STEP_MS);
+    return () => clearInterval(timer);
+  }, []);
+  const band = WAITING_BANDS[at]!;
+
   return (
-    <div aria-hidden className={FRAME}>
-      <div className="flex shrink-0 flex-col items-center gap-2 px-6 pt-1">
-        <Bar className={cn("h-7 w-[230px] rounded-[10px]", `${SHORT}:h-6`)} />
-        <Bar className="h-4 w-[300px] max-w-full rounded-[6px]" />
-      </div>
-      <Bar className="h-[30px] w-[214px] shrink-0 rounded-full" />
-      <div className={STAGE}>
-        <div className={cn(CARD, CARD_SURFACE, "flex flex-col [grid-area:stack]")}>
-          <div
-            className="border-border flex shrink-0 flex-col border-b px-5"
-            style={{ paddingBlock: "clamp(12px, 4.2cqh, 20px)", gap: "clamp(6px, 2.4cqh, 12px)" }}
+    <div role="status" className={cn(FRAME, "justify-center gap-7")}>
+      {/* The level's tile, the same one the cards carry, going through the levels as if weighing each. */}
+      <div
+        aria-hidden
+        className="flex size-[112px] items-center justify-center rounded-[32px] bg-[var(--tone)]"
+        style={{
+          ...tone(band),
+          rotate: `${at % 2 === 0 ? -5 : 5}deg`,
+          transition: `rotate 640ms ${SPRING}, background-color 420ms ease`,
+        }}
+      >
+        <svg
+          key={band}
+          viewBox="0 0 96 96"
+          className="size-[80px] animate-[level-pop_460ms_var(--ease-entrance)_backwards] overflow-visible"
+        >
+          <rect x="18" y="19" width="68" height="68" rx="16" fill="#111" stroke="#111" strokeWidth="6" />
+          <rect x="11" y="11" width="68" height="68" rx="16" fill="#fff" stroke="#111" strokeWidth="6" />
+          <text
+            x="45"
+            y="57"
+            textAnchor="middle"
+            fontSize="32"
+            fontWeight="800"
+            letterSpacing="-1"
+            fill="#111"
+            className="font-heading"
           >
-            <Bar className="my-1 h-4 w-[120px] rounded-[6px]" />
-            <Bar className="w-[96px] rounded-[10px] [height:clamp(32px,10.5cqh,46px)]" />
-            <Bar className="h-[3px] w-full rounded-full" />
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col px-3 pt-2 pb-2.5">
-            <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-6 gap-x-1">
-              {Array.from({ length: PAGE }, (_, at) => (
-                <div key={at} className="flex min-h-0 items-center gap-2 px-2">
-                  <Bar className="size-[18px] shrink-0 rounded-full" />
-                  <Bar className={cn("h-3.5 rounded-[5px]", at % 3 === 0 ? "w-[52%]" : at % 3 === 1 ? "w-[68%]" : "w-[44%]")} />
-                </div>
-              ))}
-            </div>
-            <div className="h-8 shrink-0" />
-          </div>
-        </div>
+            {band}
+          </text>
+        </svg>
       </div>
+      <p className="text-text-secondary flex items-baseline text-[15px] leading-5">
+        Calculando tu nivel
+        <span aria-hidden className="ml-0.5 flex gap-[3px]">
+          {[0, 1, 2].map((dot) => (
+            <span
+              key={dot}
+              className="size-[3px] rounded-full bg-current motion-safe:animate-pulse"
+              style={{ animationDelay: `${dot * 180}ms`, animationDuration: "1.1s" }}
+            />
+          ))}
+        </span>
+      </p>
     </div>
   );
 }
