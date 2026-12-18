@@ -307,7 +307,7 @@ export function Deck({
             aria-hidden
             className="absolute inset-0 -z-10 rounded-[24px] border border-black/[0.09] transition-opacity duration-300 dark:border-white/[0.1]"
             style={{
-              background: `color-mix(in oklch, ${TONES.blue} 55%, var(--card))`,
+              background: `color-mix(in oklch, ${TONES.blue} 28%, var(--card))`,
               transform: `translateY(${BEHIND.y}px) scale(${BEHIND.scale})`,
               transformOrigin: "50% 100%",
               opacity: done ? 0 : 1,
@@ -727,7 +727,7 @@ function Face({ card }: { card: WordCard }) {
         className="relative flex flex-1 flex-col"
         style={{ animation: `card-focus ${IN_MS}ms var(--ease-entrance) 40ms backwards` }}
       >
-        <div className={cn(BLOCK_ROOM, "flex flex-col p-[22px] pb-[18px] text-[#111]")}>
+        <div className={cn(BLOCK_ROOM, "flex flex-col p-[22px] pb-[18px]")}>
         <div
           className="flex items-center justify-between gap-2 will-change-[opacity]"
           style={{ opacity: `calc(1 - ${handover(`max(${TO_YES}, ${TO_NO})`)})` }}
@@ -736,7 +736,7 @@ function Face({ card }: { card: WordCard }) {
               the same place on a card with tags and on one without. */}
           <span
             className={cn(
-              "rounded-full bg-[#111] px-2.5 py-1 text-[12px] leading-4 font-semibold text-white",
+              "text-foreground/60 py-1 text-[11px] leading-4 font-semibold tracking-[0.09em] uppercase",
               !card.pos && "invisible",
             )}
           >
@@ -744,7 +744,7 @@ function Face({ card }: { card: WordCard }) {
           </span>
           {/* The band as the result draws it: a white tile with a hard shade, leaning. */}
           {card.band && (
-            <span className="font-heading rotate-3 rounded-[8px] border-[1.5px] border-[#111] bg-white px-2 py-[3px] text-[13px] leading-4 font-extrabold tracking-[-0.02em] text-[#111] tabular-nums shadow-[2px_2.5px_0_#111]">
+            <span className="text-foreground/70 border-foreground/15 bg-card/60 rounded-full border px-2.5 py-[3px] text-[12px] leading-4 font-semibold tabular-nums">
               {card.band}
             </span>
           )}
@@ -755,12 +755,12 @@ function Face({ card }: { card: WordCard }) {
               line: about 0.56em a letter at this weight. */}
           <p
             lang="en"
-            className="font-heading leading-[1.02] font-semibold tracking-[-0.035em]"
+            className="font-heading text-foreground leading-[1.02] font-semibold tracking-[-0.035em]"
             style={{ fontSize: `min(46px, calc((100cqw - 44px) / ${card.word.length * 0.56}))` }}
           >
             {card.word}
           </p>
-          {card.ipa && <p className="mt-1.5 text-[15px] text-[#111]/60">{card.ipa}</p>}
+          {card.ipa && <p className="mt-1.5 text-[15px] text-foreground/55">{card.ipa}</p>}
         </div>
         </div>
 
@@ -776,29 +776,39 @@ function Face({ card }: { card: WordCard }) {
 const BLOCK_ROOM = "h-[58%] shrink-0";
 
 /**
- * The card's colour: the brand's blue, flat, over the part the word is on, as
- * each level's card in the result has its own. It turns to the answer's
- * colour as the card goes that way, so the whole thing reads as a yes or a no
- * before it is let go. A layer of its own under the face, so it is already
- * there while the word is still coming and nothing jumps when it lands.
+ * A colour as light falling on the card: strongest in the corner the word is
+ * read from, gone by the question. No edge and no flat field, which next to
+ * the type read as a toy (Joaquin, 17/dic: "infantil y poco premium").
+ */
+const wash = (tone: string) =>
+  [
+    `radial-gradient(120% 70% at 12% 0%, color-mix(in oklch, ${tone} 62%, transparent), transparent 72%)`,
+    `radial-gradient(90% 55% at 100% 8%, color-mix(in oklch, ${tone} 34%, transparent), transparent 70%)`,
+  ].join(", ");
+
+/**
+ * The card's colour: the brand's blue, washed over the part the word is on.
+ * It turns to the answer's colour as the card goes that way. A layer of its
+ * own under the face, so it is already there while the word is still coming
+ * and nothing jumps when it lands.
  */
 function Block() {
   return (
-    <div
-      aria-hidden
-      className={cn(
-        BLOCK_ROOM,
-        "pointer-events-none absolute inset-x-0 top-0 border-b-[1.5px] border-[#111]",
-      )}
-      style={{ background: TONES.blue }}
-    >
+    <div aria-hidden className="pointer-events-none absolute inset-0">
       <div
         className="absolute inset-0 will-change-[opacity]"
-        style={{ opacity: handover(TO_YES), background: TONES.yes }}
+        style={{
+          opacity: `calc(1 - ${handover(`max(${TO_YES}, ${TO_NO})`)})`,
+          background: wash(TONES.blueDeep),
+        }}
       />
       <div
         className="absolute inset-0 will-change-[opacity]"
-        style={{ opacity: handover(TO_NO), background: TONES.no }}
+        style={{ opacity: handover(TO_YES), background: wash(TONES.yesStrong) }}
+      />
+      <div
+        className="absolute inset-0 will-change-[opacity]"
+        style={{ opacity: handover(TO_NO), background: wash(TONES.noStrong) }}
       />
     </div>
   );
@@ -835,8 +845,8 @@ function Waiting({ stuck, onRetry }: { stuck: boolean; onRetry?: () => void }) {
           )}
         >
           <div className={cn(BLOCK_ROOM, "flex flex-col p-[22px] pb-[18px]")}>
-            <Bar className="h-[22px] w-[34%] rounded-full bg-black/[0.1] dark:bg-black/[0.1]" />
-            <Bar className="mt-auto h-[44px] w-[72%] rounded-[12px] bg-black/[0.1] dark:bg-black/[0.1]" />
+            <Bar className="h-[22px] w-[34%] rounded-full" />
+            <Bar className="mt-auto h-[44px] w-[72%] rounded-[12px]" />
           </div>
           <Bar className="mx-[22px] mt-[18px] h-[16px] w-[52%] rounded-[8px]" />
         </div>
