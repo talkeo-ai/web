@@ -48,22 +48,26 @@ const CARD = "h-full max-h-[472px] w-[min(372px,calc(100vw-56px))]";
  * and dark. It fills the top of its card, where the drawing is, and marks
  * what is known; the words stay on the neutral surface.
  */
-// A colour per pair, by how far along it is: green for the first two, amber
-// for the middle, coral for the last. The second of a pair is a shade apart,
-// so two cards side by side do not run into each other.
+// A colour per pair, read as how hard it is, the way a game marks its
+// levels: green for the first two, orange for the middle, red for the last,
+// each stronger than the one before. The second of a pair is the same colour
+// a touch deeper: enough for two cards side by side to stay apart.
 const TONE: Record<string, string> = {
-  A1: "oklch(0.87 0.17 135)",
-  A2: "oklch(0.85 0.15 152)",
-  B1: "oklch(0.89 0.14 95)",
-  B2: "oklch(0.84 0.13 72)",
-  C1: "oklch(0.8 0.12 40)",
-  C2: "oklch(0.77 0.13 22)",
+  A1: "oklch(0.88 0.1 158)",
+  A2: "oklch(0.85 0.11 158)",
+  B1: "oklch(0.83 0.14 68)",
+  B2: "oklch(0.8 0.15 62)",
+  C1: "oklch(0.7 0.19 27)",
+  C2: "oklch(0.66 0.21 25)",
 };
-const tone = (band: string) =>
-  ({
-    "--tone": TONE[band] ?? "oklch(0.87 0 0)",
-    "--tone-deep": `color-mix(in oklch, ${TONE[band] ?? "oklch(0.87 0 0)"}, black 45%)`,
-  }) as React.CSSProperties;
+const tone = (band: string) => {
+  const base = TONE[band] ?? "oklch(0.87 0 0)";
+  return {
+    "--tone": base,
+    "--tone-mid": `color-mix(in oklch, ${base}, black 16%)`,
+    "--tone-deep": `color-mix(in oklch, ${base}, black 45%)`,
+  } as React.CSSProperties;
+};
 const INK = "text-[#111]";
 const INK_CHIP = cn(
   INK,
@@ -108,12 +112,15 @@ const DRAWINGS: Record<string, Drawing> = {
     tilt: -6,
   },
   A2: {
-    shapes: ["M20 46H86V78a24 24 0 0 1-24 24H44A24 24 0 0 1 20 78Z"],
-    behind: ["M86 56h6a12 12 0 0 1 0 24h-6"],
+    shapes: [
+      "M22 42H84V70a24 24 0 0 1-24 24H46A24 24 0 0 1 22 70Z",
+      "M16 96H90a4 4 0 0 1 0 8H16a4 4 0 0 1 0-8Z",
+    ],
+    behind: ["M84 50h6a11 11 0 0 1 0 22h-6"],
     detail: (
       <>
-        <path d="M20 62H86V74H20Z" fill="var(--tone)" />
-        <path d="M42 34c-6-6 6-10 0-18M64 34c-6-6 6-10 0-18" fill="none" />
+        <path d="M22 54H84V66H22Z" fill="var(--tone-mid)" />
+        <path d="M43 30c-6-6 6-10 0-18M63 30c-6-6 6-10 0-18" fill="none" />
       </>
     ),
     tilt: 5,
@@ -123,8 +130,8 @@ const DRAWINGS: Record<string, Drawing> = {
     behind: ["M44 42V30a8 8 0 0 1 8-8H68a8 8 0 0 1 8 8V42"],
     detail: (
       <>
-        <path d="M38 42V102M82 42V102" fill="none" />
-        <circle cx="60" cy="72" r="10" fill="var(--tone)" />
+        <path d="M32 42H44V102H32Z" fill="var(--tone-mid)" />
+        <path d="M76 42H88V102H76Z" fill="var(--tone-mid)" />
       </>
     ),
     tilt: -5,
@@ -136,7 +143,7 @@ const DRAWINGS: Record<string, Drawing> = {
     ],
     detail: (
       <>
-        <path d="M36 32H84V68H36Z" fill="var(--tone)" strokeWidth="5" />
+        <path d="M36 32H84V68H36Z" fill="var(--tone-mid)" strokeWidth="5" />
         <path d="M46 44H68M46 56H60" fill="none" strokeWidth="5" />
       </>
     ),
@@ -154,7 +161,7 @@ const DRAWINGS: Record<string, Drawing> = {
           fill="none"
           strokeWidth="5"
         />
-        <path d="M84 24V46l6-5 6 5V26" fill="var(--tone)" strokeWidth="5" />
+        <path d="M84 24V46l6-5 6 5V26" fill="var(--tone-mid)" strokeWidth="5" />
       </>
     ),
     tilt: -5,
@@ -172,7 +179,7 @@ const DRAWINGS: Record<string, Drawing> = {
     detail: (
       <path
         d="M60 27l3.4 7 7.6 1-5.5 5.3 1.3 7.6L60 44.3l-6.8 3.6 1.3-7.6L49 35l7.6-1Z"
-        fill="var(--tone)"
+        fill="var(--tone-mid)"
         strokeWidth="4"
       />
     ),
@@ -192,7 +199,8 @@ function Art({ band }: { band: string }) {
     >
       <g stroke="#111" strokeWidth="6" strokeLinejoin="round" strokeLinecap="round">
         {drawing.shapes.map((d) => (
-          <path key={`deep-${d}`} d={d} transform="translate(9 8)" fill="var(--tone-deep)" />
+          // One solid shade behind, no line of its own: a second outline is what made them look busy.
+          <path key={`deep-${d}`} d={d} transform="translate(6 7)" fill="#111" />
         ))}
         {drawing.behind?.map((d) => (
           <path key={d} d={d} fill="none" />
