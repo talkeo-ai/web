@@ -89,6 +89,12 @@ export const MEASURE_LINES = {
   scope:
     "Esto es vocabulario. Cómo hablás y cómo entendés lo vemos en la charla y en las clases.",
   check: "Si querés, comprobalo.",
+  /**
+   * The way on from the result, said once they have been still a while with
+   * their level: the button by its first word, and what pressing it is for.
+   * The screen does not write this; the voice is where it is told.
+   */
+  invite: "Cuando quieras, tocá Empezar y armamos tu primera clase.",
 
   half: "Vas por la mitad.",
   almost: "Ya casi terminamos.",

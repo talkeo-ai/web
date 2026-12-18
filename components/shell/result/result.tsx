@@ -4,21 +4,22 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { Button as Cta } from "@/components/ui/button";
 import type { LevelCardsResult, MeasureResult } from "@/core/contracts";
-import { hush, sayMeasure } from "@/lib/audio/say";
-import { LEVEL_NAME, ownCard, spokenLines, type Level } from "@/lib/measure/result";
+import { hush, sayMeasure, speaking } from "@/lib/audio/say";
+import { ownCard, spokenLines } from "@/lib/measure/result";
 import { playSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
 import { ArrowRightIcon } from "../icons/generated/arrow-right-icon";
-import { BLUE_SOFT, BLUE_TEXT, SURFACE } from "../measure/look";
 import { takeLevels, takeResult } from "./fetch";
 import { Levels, LevelsWaiting } from "./levels";
 
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
+/** How long they are still, with nothing being said, before the voice says the way on. */
+const INVITE_AFTER_MS = 4_500;
 
 type Load =
   | { state: "loading" }
-  | { state: "ready"; result: MeasureResult; levels: LevelCardsResult | null }
+  | { state: "ready"; result: MeasureResult; levels: LevelCardsResult }
   | { state: "failed" };
 
 /**
@@ -39,13 +40,18 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
   const ask = useCallback(() => {
     setLoad({ state: "loading" });
     void Promise.all([takeResult(), takeLevels()]).then(([got, cards]) => {
-      // No cards (a run measured the old way, or they did not come) is still a
-      // result: the level alone.
-      const levels = cards.ok && cards.value.cards.length > 0 ? cards.value : null;
+      // The cards are the result. A run with none (they did not come, or it
+      // was measured before there were any) has nothing to show, and says so:
+      // there is no other screen for a level (Joaquin, 17/dic).
+      if (!got.ok || !cards.ok || cards.value.cards.length === 0) {
+        setLoad({ state: "failed" });
+        return;
+      }
+      const levels = cards.value;
       // The share the voice says is the one of their own level, as the screen's.
-      const own = levels ? ownCard(levels.cards, levels.estimate) : undefined;
-      if (got.ok) setHeard((first) => first ?? { result: got.value, share: own?.share ?? null });
-      setLoad(got.ok ? { state: "ready", result: got.value, levels } : { state: "failed" });
+      const own = ownCard(levels.cards, levels.estimate);
+      setHeard((first) => first ?? { result: got.value, share: own?.share ?? null });
+      setLoad({ state: "ready", result: got.value, levels });
     });
   }, []);
 
@@ -55,7 +61,6 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
     ask();
   }, [active, ask]);
 
-  const result = load.state === "ready" ? load.result : null;
   const levels = load.state === "ready" ? load.levels : null;
   const spoken = useRef(false);
   useEffect(() => {
@@ -69,6 +74,27 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
       spoken.current = false;
     }
   }, [active]);
+
+  // The way on is said once, when the level has been said and they have been
+  // still for a while: somebody going through the cards is not talked over,
+  // and somebody who stopped is told what comes next.
+  useEffect(() => {
+    if (!active || !heard) return;
+    let still = performance.now();
+    const moved = () => void (still = performance.now());
+    const events = ["pointerdown", "keydown", "wheel", "touchmove"] as const;
+    for (const event of events) window.addEventListener(event, moved, { passive: true });
+    const watch = setInterval(() => {
+      if (speaking()) still = performance.now();
+      if (performance.now() - still < INVITE_AFTER_MS) return;
+      clearInterval(watch);
+      void sayMeasure("invite", { after: true });
+    }, 400);
+    return () => {
+      clearInterval(watch);
+      for (const event of events) window.removeEventListener(event, moved);
+    };
+  }, [active, heard]);
 
   const next = () => {
     hush("measure");
@@ -84,10 +110,7 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
       >
         <div
           aria-busy={load.state === "loading"}
-          className={cn(
-            "relative mx-auto flex h-full w-full flex-col pt-3 pb-1",
-            !levels && result && "max-w-[420px] px-6 pt-5",
-          )}
+          className="relative mx-auto flex h-full w-full flex-col pt-3 pb-1"
         >
           <Part show={load.state === "loading"} className="absolute inset-x-0 top-3 bottom-1">
             <Waiting />
@@ -106,8 +129,6 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
             <Enter at={0} className="min-h-0 flex-1">
               <Levels data={levels} />
             </Enter>
-          ) : result ? (
-            <Found result={result} />
           ) : null}
         </div>
       </div>
@@ -117,41 +138,17 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
           line saying what the interview is for was one more thing to read. */}
       <div className="short:pt-2 shrink-0 px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex w-[min(372px,calc(100vw-56px))] flex-col items-center">
-          <Cta type="button" size="lg" onClick={next} className="w-full">
-            Empezar la entrevista
-            <ArrowRightIcon />
-          </Cta>
+          {/* Alive only once there is a level to go on from (`globals.css`). */}
+          <div className="result-cta w-full" data-alive={load.state === "ready"}>
+            <Cta type="button" size="lg" onClick={next} className="w-full overflow-hidden">
+              <span aria-hidden className="result-cta-sheen" />
+              <span className="relative">Empezar la entrevista</span>
+              <ArrowRightIcon className="result-cta-arrow" />
+            </Cta>
+          </div>
         </div>
       </div>
     </div>
-  );
-}
-
-function Found({ result }: { result: MeasureResult }) {
-  const level = (result.estimate ?? "A0") as Level;
-
-  return (
-    <Enter at={0}>
-      <div className={cn(SURFACE, "flex flex-col gap-3 p-[22px]")}>
-        <p className="text-text-secondary text-[13px] leading-4 font-medium">Tu nivel</p>
-        <div className="flex items-baseline gap-2.5">
-          <h1 className="font-heading text-foreground text-[28px] leading-8 font-semibold tracking-[-0.02em]">
-            {LEVEL_NAME[level]}
-          </h1>
-          {result.estimate ? (
-            <span
-              className={cn(
-                BLUE_TEXT,
-                BLUE_SOFT,
-                "rounded-[6px] px-2 py-[2px] text-[12px] font-medium tabular-nums",
-              )}
-            >
-              {result.estimate}
-            </span>
-          ) : null}
-        </div>
-      </div>
-    </Enter>
   );
 }
 

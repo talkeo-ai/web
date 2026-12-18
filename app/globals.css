@@ -621,6 +621,82 @@ body[data-scroll-locked] {
   }
 }
 
+/* The result's way on, asking to be pressed the whole time it is there
+   (Joaquin, 17/dic: a movement every few seconds went unseen). Three things,
+   none of which moves the button itself: a ring of the brand's blue that
+   leaves its edge and fades, like a breath; its arrow swaying the way it
+   points; a soft light crossing its face. */
+.result-cta {
+  /* The button's own corner: its `lg` size at a 16px label. */
+  border-radius: 16.7px;
+}
+
+.result-cta-arrow {
+  position: relative;
+}
+
+.result-cta-sheen {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 28%;
+  opacity: 0;
+  pointer-events: none;
+  transform: skewX(-14deg);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklch, var(--cta-face-text) 22%, transparent),
+    transparent
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .result-cta[data-alive="true"] {
+    animation: cta-halo 2.2s ease-out infinite;
+  }
+  .result-cta[data-alive="true"] .result-cta-arrow {
+    animation: cta-nudge 1.1s ease-in-out infinite alternate;
+  }
+  .result-cta[data-alive="true"] .result-cta-sheen {
+    animation: cta-sheen 3.3s ease-in-out infinite;
+  }
+}
+
+@keyframes cta-halo {
+  0% {
+    box-shadow: 0 0 0 0 rgb(34 166 214 / 0.5);
+  }
+  75%,
+  100% {
+    box-shadow: 0 0 0 12px rgb(34 166 214 / 0);
+  }
+}
+
+@keyframes cta-nudge {
+  from {
+    translate: -1px;
+  }
+  to {
+    translate: 5px;
+  }
+}
+
+@keyframes cta-sheen {
+  0% {
+    translate: -120%;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  45%,
+  100% {
+    translate: 380%;
+    opacity: 0;
+  }
+}
+
 /* The mark on the person's own level as the climb reaches it: it lands a
    little past its size and settles. Opacity and size alone. */
 @keyframes level-pop {
