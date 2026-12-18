@@ -67,14 +67,14 @@ const CARD = "h-full max-h-[472px] w-[min(372px,calc(100vw-56px))]";
 // a touch deeper: enough for two cards side by side to stay apart.
 const TONE: Record<string, string> = {
   // Kept light enough for black type to read on all of them, the red too,
-  // and held back: this is read in a company or a university as well, so the
-  // three are a sage, an ochre and a terracotta rather than sweets.
-  A1: "oklch(0.875 0.07 162)",
-  A2: "oklch(0.85 0.078 162)",
-  B1: "oklch(0.86 0.085 78)",
-  B2: "oklch(0.835 0.095 74)",
-  C1: "oklch(0.775 0.105 32)",
-  C2: "oklch(0.75 0.115 30)",
+  // and a step short of full strength: this is read in a company or a
+  // university as well. Alive, not sweets; any duller and they go flat.
+  A1: "oklch(0.87 0.1 160)",
+  A2: "oklch(0.845 0.11 160)",
+  B1: "oklch(0.855 0.12 74)",
+  B2: "oklch(0.83 0.13 70)",
+  C1: "oklch(0.755 0.15 29)",
+  C2: "oklch(0.73 0.16 28)",
 };
 const tone = (band: string) => {
   const base = TONE[band] ?? "oklch(0.87 0 0)";
