@@ -1,129 +1,155 @@
 import { BANDS, type Band, type Pos } from "@/lib/measure/deck";
 
+import { block, figure, type Cut, type Prism, type Tones } from "./iso";
+
 /**
  * What a word card says about its word, drawn: the kind of word as a small
- * figure, and its level as steps. One hand for all of them, the one a worked
- * diagram is drawn in: a light fill, a line a step deeper in the same hue,
- * and plain geometry. No faces and no outlines in black, which is what made
- * the earlier drawings read as a children's book (Joaquin, 17/dic).
+ * solid, and its level as a flight of steps. All of them seen from the same
+ * corner, in three flat tones and no line (Joaquin, 17/dic: flat glyphs on
+ * tinted tiles were "feos"; "algo isométrico").
  */
 
-type Hue = { soft: string; mid: string; deep: string };
-
-const hue = (h: number, chroma = 1): Hue => ({
-  soft: `oklch(0.94 ${0.045 * chroma} ${h})`,
-  mid: `oklch(0.82 ${0.1 * chroma} ${h})`,
-  deep: `oklch(0.56 ${0.15 * chroma} ${h})`,
-});
-
-const HUES: Record<Pos, Hue> = {
-  noun: hue(255),
-  verb: hue(55, 1.1),
-  adjective: hue(300),
-  adverb: hue(190),
-  preposition: hue(350),
-};
-
-/** The figure of each kind, on a 36 grid, drawn in the tile's own hue. */
-const FIGURES: Record<Pos, (c: Hue) => React.ReactNode> = {
-  // A thing: a block seen from a corner.
-  noun: (c) => (
-    <g strokeLinejoin="round" stroke={c.deep} strokeWidth="1.5">
-      <path d="M18 8.5 26.5 13 18 17.5 9.5 13Z" fill="#fff" />
-      <path d="M9.5 13 18 17.5V27.5L9.5 23Z" fill={c.mid} />
-      <path d="M26.5 13 18 17.5V27.5L26.5 23Z" fill={c.deep} />
-    </g>
-  ),
-  // Something done: a thing on its way.
-  verb: (c) => (
-    <g strokeLinecap="round" strokeLinejoin="round" fill="none">
-      <path d="M8.5 13.5h6M7 18h5.5M8.5 22.5h6" stroke={c.mid} strokeWidth="2" />
-      <path d="M17 11.5 27 18 17 24.5Z" fill={c.deep} stroke={c.deep} strokeWidth="1.5" />
-    </g>
-  ),
-  // What something is like: a shine on it.
-  adjective: (c) => (
-    <g strokeLinejoin="round" stroke={c.deep} strokeWidth="1.5">
-      <path
-        d="M16.5 8.5c.9 5 2.6 6.700 7.500 7.600-4.900.9-6.600 2.600-7.500 7.600-.9-5-2.600-6.700-7.500-7.600 4.900-.9 6.600-2.600 7.500-7.600Z"
-        fill={c.deep}
-      />
-      <path
-        d="M25.500 20.500c.4 2.300 1.200 3.100 3.500 3.500-2.300.4-3.100 1.200-3.500 3.500-.4-2.300-1.200-3.100-3.500-3.500 2.300-.4 3.100-1.200 3.500-3.500Z"
-        fill={c.mid}
-      />
-    </g>
-  ),
-  // The way something is done: the path it takes.
-  adverb: (c) => (
-    <g strokeLinecap="round" strokeLinejoin="round" fill="none">
-      <path
-        d="M8.5 24c3.500 0 4.500-3 6.500-6s3.500-6 7.500-6h4"
-        stroke={c.deep}
-        strokeWidth="2.25"
-      />
-      <path d="M23.500 8.500 27 12l-3.500 3.500" stroke={c.deep} strokeWidth="2.25" />
-      <circle cx="8.500" cy="24" r="2.250" fill="#fff" stroke={c.deep} strokeWidth="1.5" />
-    </g>
-  ),
-  // Where one thing is to another: a small one off the corner of a big one.
-  // Never one centred over the other, which reads as a person.
-  preposition: (c) => (
-    <g strokeLinejoin="round" stroke={c.deep} strokeWidth="1.5">
-      <rect x="8" y="14.5" width="14" height="13.5" rx="3" fill={c.mid} />
-      <circle cx="24.5" cy="11.5" r="4" fill={c.deep} />
-    </g>
-  ),
-};
+const INDIGO: Tones = { top: "#b9c2ff", left: "#6d7cf6", right: "#4352d4" };
+const ORANGE: Tones = { top: "#ffcf94", left: "#ff9a3d", right: "#e06c10" };
+const VIOLET: Tones = { top: "#d9c0ff", left: "#9d6df3", right: "#6f41cf" };
+const TEAL: Tones = { top: "#a4ece5", left: "#35c3b9", right: "#1c938b" };
+const PINK: Tones = { top: "#ffc0d6", left: "#f56c9d", right: "#cb3d72" };
+const STONE: Tones = { top: "#eef0f4", left: "#d6d9e1", right: "#bfc4cf" };
+const BLUE: Tones = { top: "#a9e3f6", left: "#3db5e0", right: "#1b8cba" };
 
 /**
- * The kind of word: its figure on a tile of its hue, and its name beside it.
- * With no kind it keeps its room and shows nothing, so the word sits in the
- * same place on a card that brings one and on a card that does not.
+ * A cut stone standing on its point: the four faces of it the eye sees, the
+ * two at the back first.
+ */
+function gem(wide: number, up: number, down: number, tones: Tones & { under: string }): Cut {
+  const top: [number, number, number] = [0, 0, up];
+  const foot: [number, number, number] = [0, 0, -down];
+  const [east, west]: [number, number, number][] = [
+    [wide, 0, 0],
+    [-wide, 0, 0],
+  ];
+  const [south, north]: [number, number, number][] = [
+    [0, wide, 0],
+    [0, -wide, 0],
+  ];
+  return {
+    cut: [
+      { corners: [top, east, north], fill: tones.left },
+      { corners: [top, west, south], fill: tones.left },
+      { corners: [top, east, south], fill: tones.top },
+      { corners: [foot, east, south], fill: tones.right },
+      { corners: [foot, west, south], fill: tones.under },
+      { corners: [foot, east, north], fill: tones.under },
+    ],
+  };
+}
+
+const FIGURES: Record<Pos, (Prism | Cut)[]> = {
+  // A thing: a block.
+  noun: [{ foot: block(0, 0, 2, 2), from: 0, to: 2, tones: INDIGO }],
+  // Something done: an arrow, on its way.
+  verb: [
+    {
+      foot: [
+        [1, 3.2],
+        [2, 3.2],
+        [2, 1.4],
+        [2.9, 1.4],
+        [1.5, -0.4],
+        [0.1, 1.4],
+        [1, 1.4],
+      ],
+      from: 0,
+      to: 0.7,
+      tones: ORANGE,
+    },
+  ],
+  // What something is like: a cut stone.
+  adjective: [gem(1.5, 1.5, 1.9, { ...VIOLET, under: "#5a31b3" })],
+  // The way something is done: an arrow that takes a turn to get there.
+  adverb: [
+    {
+      foot: [
+        [0, 2.4],
+        [1.6, 2.4],
+        [1.6, 1.3],
+        [0.8, 1.3],
+        [2, -0.2],
+        [3.2, 1.3],
+        [2.4, 1.3],
+        [2.4, 3.2],
+        [0, 3.2],
+      ],
+      from: 0,
+      to: 0.7,
+      tones: TEAL,
+    },
+  ],
+  // Where one thing is to another: a block on the corner of a slab.
+  preposition: [
+    { foot: block(0, 0, 3, 3), from: 0, to: 0.5, tones: STONE },
+    { foot: block(0.35, 0.35, 1.3, 1.3), from: 0.5, to: 1.8, tones: PINK },
+  ],
+};
+
+function Solid({ prisms, className }: { prisms: (Prism | Cut)[]; className: string }) {
+  const { faces, viewBox } = figure(prisms);
+  return (
+    <svg viewBox={viewBox} aria-hidden className={className}>
+      {faces.map((face, i) => (
+        // A hair of its own colour round each face closes the seams between them.
+        <polygon
+          key={i}
+          points={face.points}
+          fill={face.fill}
+          stroke={face.fill}
+          strokeWidth="0.03"
+          strokeLinejoin="round"
+        />
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * The kind of word: its solid, and its name beside it. With no kind it keeps
+ * its room and shows nothing, so the word sits in the same place on a card
+ * that brings one and on a card that does not.
  */
 export function Kind({ pos, children }: { pos?: Pos; children: React.ReactNode }) {
-  if (!pos) return <span aria-hidden className="invisible h-9" />;
-  const c = HUES[pos];
+  if (!pos) return <span aria-hidden className="invisible h-11" />;
   return (
-    <span className="flex items-center gap-2">
-      <svg viewBox="0 0 36 36" aria-hidden className="size-9 shrink-0">
-        <rect x="0.75" y="0.75" width="34.5" height="34.5" rx="10.5" fill={c.soft} stroke={c.mid} strokeWidth="1.5" />
-        {FIGURES[pos](c)}
-      </svg>
+    <span className="flex items-center gap-2.5">
+      <Solid prisms={FIGURES[pos]} className="size-11 shrink-0" />
       <span className="text-foreground/80 text-[13px] leading-4 font-semibold">{children}</span>
     </span>
   );
 }
 
+const STEP = { wide: 0.8, deep: 1.7, rise: 0.42 };
+
 /**
- * The level as steps going up, as many filled as the level is high, with its
- * name beside them: where the word sits is seen before the two letters are
+ * The level as a flight of steps, climbed as far as the level is high, with
+ * its name beside it: where the word sits is seen before the two letters are
  * read.
  */
 export function Steps({ band }: { band: Band }) {
   const reached = BANDS.indexOf(band);
-  const bars = BANDS.length;
+  // The flight goes up and away to the right, so no step hides the one after
+  // it; the highest is the farthest and is painted first.
+  const last = BANDS.length - 1;
+  const prisms = BANDS.map((_, index) => ({
+    foot: block(0, (last - index) * STEP.wide, STEP.deep, STEP.wide),
+    from: 0,
+    to: (index + 1) * STEP.rise,
+    tones: index <= reached ? BLUE : STONE,
+  })).reverse();
   return (
     <span className="flex items-center gap-2">
-      <svg viewBox={`0 0 ${bars * 6 - 2} 22`} aria-hidden className="h-[22px] shrink-0">
-        {BANDS.map((each, index) => {
-          const height = 6 + (16 * index) / Math.max(1, bars - 1);
-          return (
-            <rect
-              key={each}
-              x={index * 6}
-              y={22 - height}
-              width="4"
-              height={height}
-              rx="2"
-              className={index <= reached ? "fill-foreground" : "fill-foreground/15"}
-            />
-          );
-        })}
-      </svg>
       <span className="text-foreground/80 text-[13px] leading-4 font-semibold tabular-nums">
         {band}
       </span>
+      <Solid prisms={prisms} className="size-11 shrink-0" />
     </span>
   );
 }
