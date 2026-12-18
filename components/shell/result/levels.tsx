@@ -285,7 +285,9 @@ function Art({ band }: { band: string }) {
 const CARD_SURFACE = cn(
   // The same key the questions' options and the measurement's cards are: one
   // line all round and a thicker foot, and no soft shadow under it.
-  "bg-card overflow-hidden rounded-[20px] border-[1.5px] border-b-[5px] border-[#dedee3] dark:border-white/[0.16]",
+  // The line is the level's own colour, the one under the card's head: a grey
+  // line round a tinted head read as two cards, one inside the other.
+  "bg-card overflow-hidden rounded-[20px] border-[1.5px] border-b-[5px] border-[var(--tone-edge)]",
 );
 
 /**
