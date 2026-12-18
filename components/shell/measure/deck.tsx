@@ -966,20 +966,28 @@ function Answer(props: Parameters<typeof Choice>[0]) {
 
 /**
  * A key: the card's own line with a foot under it, which it sinks onto when
- * pressed. White, so the only colour on it is its mark.
+ * pressed. White unless it is given a colour.
  */
 const KEY = cn(
   "bg-card relative flex cursor-pointer items-center justify-center rounded-full border-[1.5px] outline-none",
-  EDGE,
-  "shadow-[0_4px_0_0_#dedee3] dark:shadow-[0_4px_0_0_rgb(255_255_255/0.16)]",
+  // The line and the foot are one colour, which a key of its own colour sets.
+  "[--edge:#dedee3] dark:[--edge:rgb(255_255_255/0.16)]",
+  "border-[var(--edge)] shadow-[0_4px_0_0_var(--edge)]",
   "transition-[translate,box-shadow] duration-100 ease-out",
-  "active:translate-y-[4px] active:shadow-[0_0_0_0_#dedee3] dark:active:shadow-[0_0_0_0_rgb(255_255_255/0.16)]",
+  "active:translate-y-[4px] active:shadow-[0_0_0_0_var(--edge)]",
   "focus-visible:border-[#22a6d6]",
 );
+/** A key in an answer's colour: a light fill of it, and its line and foot a step deeper. */
+const tinted = (ink: string) =>
+  ({
+    background: `color-mix(in oklch, ${ink} 20%, var(--card))`,
+    "--edge": `color-mix(in oklch, ${ink} 48%, var(--card))`,
+  }) as CSSProperties;
 
 /**
- * A round answer. Green and red marks on the same white key: the colours say
- * which is which, and neither stands out as the screen's main button.
+ * A round answer, each a key of its own colour, as light as the other: the
+ * colours say which is which, and neither stands out as the screen's main
+ * button (Joaquin, 17/dic: "más colorcito como antes").
  */
 function Choice({
   label,
@@ -1010,6 +1018,7 @@ function Choice({
         "size-[52px]",
         tone === "yes" ? GREEN_TEXT : RED_TEXT,
       )}
+      style={tinted(tone === "yes" ? YES_INK : NO_INK)}
     >
       {/* The same key in full colour, coming up as the card goes its way. */}
       <span
