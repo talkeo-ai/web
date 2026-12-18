@@ -44,9 +44,169 @@ const STAGE =
   "grid min-h-0 w-full flex-1 grid-rows-[minmax(0,1fr)] items-center justify-items-center py-2 [container-type:size] [grid-template-areas:'stack']";
 const CARD = "h-full max-h-[472px] w-[min(372px,calc(100vw-56px))]";
 /**
- * One material for the whole screen: the card's surface, a hairline and the
- * type's own black. No colour per level; what stands out is the number.
+ * A level's own colour: bright and flat, with black on it, the same in light
+ * and dark. It fills the top of its card, where the drawing is, and marks
+ * what is known; the words stay on the neutral surface.
  */
+// A colour per pair, by how far along it is: green for the first two, amber
+// for the middle, coral for the last. The second of a pair is a shade apart,
+// so two cards side by side do not run into each other.
+const TONE: Record<string, string> = {
+  A1: "oklch(0.87 0.17 135)",
+  A2: "oklch(0.85 0.15 152)",
+  B1: "oklch(0.89 0.14 95)",
+  B2: "oklch(0.84 0.13 72)",
+  C1: "oklch(0.8 0.12 40)",
+  C2: "oklch(0.77 0.13 22)",
+};
+const tone = (band: string) =>
+  ({
+    "--tone": TONE[band] ?? "oklch(0.87 0 0)",
+    "--tone-deep": `color-mix(in oklch, ${TONE[band] ?? "oklch(0.87 0 0)"}, black 45%)`,
+  }) as React.CSSProperties;
+const INK = "text-[#111]";
+const INK_CHIP = cn(
+  INK,
+  "rounded-[6px] bg-black/[0.1] px-1.5 py-0.5 font-mono text-[12px] leading-4 font-semibold",
+);
+
+/**
+ * A level's drawing: one object, thick black line, white and a darker shade
+ * of the level's colour behind it. Each is what that much English is for:
+ * saying hello, ordering a coffee, travelling, working, reading, and the cup.
+ */
+type Drawing = {
+  /** The object's closed shapes: drawn once behind in the darker shade and once in white. */
+  shapes: string[];
+  /** Open lines that sit behind the white (a handle). */
+  behind?: string[];
+  /** What is drawn on the white. It takes the same line unless it says otherwise. */
+  detail?: React.ReactNode;
+  tilt: number;
+};
+
+const DRAWINGS: Record<string, Drawing> = {
+  A1: {
+    shapes: [
+      "M34 14H84a22 22 0 0 1 22 22V60a22 22 0 0 1-22 22H58L35 105l2-23H34A22 22 0 0 1 12 60V36A22 22 0 0 1 34 14Z",
+    ],
+    detail: (
+      <text
+        x="59"
+        y="61"
+        textAnchor="middle"
+        fontSize="36"
+        fontWeight="800"
+        letterSpacing="-1"
+        fill="#111"
+        stroke="none"
+        className="font-heading"
+      >
+        Hi!
+      </text>
+    ),
+    tilt: -6,
+  },
+  A2: {
+    shapes: ["M20 46H86V78a24 24 0 0 1-24 24H44A24 24 0 0 1 20 78Z"],
+    behind: ["M86 56h6a12 12 0 0 1 0 24h-6"],
+    detail: (
+      <>
+        <path d="M20 62H86V74H20Z" fill="var(--tone)" />
+        <path d="M42 34c-6-6 6-10 0-18M64 34c-6-6 6-10 0-18" fill="none" />
+      </>
+    ),
+    tilt: 5,
+  },
+  B1: {
+    shapes: ["M28 42H92a12 12 0 0 1 12 12V90a12 12 0 0 1-12 12H28A12 12 0 0 1 16 90V54A12 12 0 0 1 28 42Z"],
+    behind: ["M44 42V30a8 8 0 0 1 8-8H68a8 8 0 0 1 8 8V42"],
+    detail: (
+      <>
+        <path d="M38 42V102M82 42V102" fill="none" />
+        <circle cx="60" cy="72" r="10" fill="var(--tone)" />
+      </>
+    ),
+    tilt: -5,
+  },
+  B2: {
+    shapes: [
+      "M32 20H88a8 8 0 0 1 8 8V80H24V28a8 8 0 0 1 8-8Z",
+      "M10 80H110V88a8 8 0 0 1-8 8H18a8 8 0 0 1-8-8Z",
+    ],
+    detail: (
+      <>
+        <path d="M36 32H84V68H36Z" fill="var(--tone)" strokeWidth="5" />
+        <path d="M46 44H68M46 56H60" fill="none" strokeWidth="5" />
+      </>
+    ),
+    tilt: 5,
+  },
+  C1: {
+    shapes: [
+      "M60 34C48 22 28 22 14 28V92C28 86 48 86 60 98Z",
+      "M60 34C72 22 92 22 106 28V92C92 86 72 86 60 98Z",
+    ],
+    detail: (
+      <>
+        <path
+          d="M26 44C33 42 41 43 48 47M26 60C33 58 41 59 48 63M72 47C79 43 87 42 94 44M72 63C79 59 87 58 94 60"
+          fill="none"
+          strokeWidth="5"
+        />
+        <path d="M84 24V46l6-5 6 5V26" fill="var(--tone)" strokeWidth="5" />
+      </>
+    ),
+    tilt: -5,
+  },
+  C2: {
+    shapes: [
+      "M36 16H84V44a24 24 0 0 1-48 0Z",
+      "M53 66H67V84H53Z",
+      "M40 84H80a5 5 0 0 1 5 5V102H35V89a5 5 0 0 1 5-5Z",
+    ],
+    behind: [
+      "M36 26H26a4 4 0 0 0-4 4v4a14 14 0 0 0 14 14",
+      "M84 26H94a4 4 0 0 1 4 4v4a14 14 0 0 1-14 14",
+    ],
+    detail: (
+      <path
+        d="M60 27l3.4 7 7.6 1-5.5 5.3 1.3 7.6L60 44.3l-6.8 3.6 1.3-7.6L49 35l7.6-1Z"
+        fill="var(--tone)"
+        strokeWidth="4"
+      />
+    ),
+    tilt: 5,
+  },
+};
+
+function Art({ band }: { band: string }) {
+  const drawing = DRAWINGS[band];
+  if (!drawing) return null;
+  return (
+    <svg
+      viewBox="0 0 128 124"
+      aria-hidden
+      className="h-full w-auto overflow-visible"
+      style={{ rotate: `${drawing.tilt}deg` }}
+    >
+      <g stroke="#111" strokeWidth="6" strokeLinejoin="round" strokeLinecap="round">
+        {drawing.shapes.map((d) => (
+          <path key={`deep-${d}`} d={d} transform="translate(9 8)" fill="var(--tone-deep)" />
+        ))}
+        {drawing.behind?.map((d) => (
+          <path key={d} d={d} fill="none" />
+        ))}
+        {drawing.shapes.map((d) => (
+          <path key={d} d={d} fill="#fff" />
+        ))}
+        {drawing.detail}
+      </g>
+    </svg>
+  );
+}
+
+/** One material for the whole screen: the card's surface and a hairline. */
 const CARD_SURFACE = cn(
   "bg-card border-border overflow-hidden rounded-[24px] border",
   "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_10px_24px_-14px_rgb(0_0_0/0.16)]",
@@ -229,12 +389,13 @@ export function Levels({ data }: { data: LevelCardsResult }) {
               aria-label={`Nivel ${card.band}`}
               aria-current={at === index}
               onClick={() => go(at)}
+              style={tone(card.band)}
               className={cn(
                 "relative h-7 min-w-9 cursor-pointer rounded-full px-2 text-[12px] leading-4 font-semibold tabular-nums outline-none",
                 "transition-[background-color,color,scale] duration-300 active:scale-[0.94]",
                 "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
                 at === index
-                  ? "bg-foreground text-background"
+                  ? "bg-[var(--tone)] text-[#111]"
                   : "text-text-secondary hover:text-foreground",
               )}
             >
@@ -243,7 +404,7 @@ export function Levels({ data }: { data: LevelCardsResult }) {
               <span
                 aria-hidden
                 className={cn(
-                  "absolute inset-x-0 bottom-[3px] mx-auto bg-foreground size-[3px] rounded-full transition-opacity duration-300",
+                  "absolute inset-x-0 bottom-[3px] mx-auto size-[3px] rounded-full bg-[var(--tone)] transition-opacity duration-300",
                   named && at === top && at !== index && arrived ? "opacity-100" : "opacity-0",
                 )}
               />
@@ -292,6 +453,7 @@ function Card({
     <div
       aria-hidden={!front}
       style={{
+        ...tone(card.band),
         gridArea: "stack",
         // Beside the one in front, a card stands behind it and shows an edge.
         translate: front ? "0" : `${side * (near ? 27 : 38)}%`,
@@ -318,14 +480,31 @@ function Card({
       ) : null}
 
       <div
-        className="border-border relative shrink-0 border-b px-5"
+        className={cn(INK, "relative shrink-0 bg-[var(--tone)] px-5")}
         style={{ paddingBlock: "clamp(12px, 4.2cqh, 20px)" }}
       >
+        {DRAWINGS[card.band] ? (
+          <div
+            key={front ? "front" : "behind"}
+            className={cn(
+              "pointer-events-none absolute right-4 transition-opacity duration-300",
+              front ? "animate-[level-pop_520ms_var(--ease-entrance)_backwards]" : "opacity-0",
+            )}
+            style={{
+              height: "clamp(58px, 21cqh, 98px)",
+              bottom: "calc(clamp(12px, 4.2cqh, 20px) + 14px)",
+            }}
+          >
+            <Art band={card.band} />
+          </div>
+        ) : null}
+
         {/* All a card behind another says of itself: which level it is. */}
         <span
           aria-hidden
           className={cn(
-            "text-text-secondary absolute top-4 font-mono text-[12px] leading-4 font-medium transition-opacity duration-300",
+            INK_CHIP,
+            "absolute top-4 transition-opacity duration-300",
             side < 0 ? "left-4" : "right-4",
             near ? "opacity-100" : "opacity-0",
           )}
@@ -341,14 +520,13 @@ function Card({
           )}
           style={{ gap: "clamp(6px, 2.4cqh, 12px)" }}
         >
-          <div className="flex h-6 items-center justify-between gap-3">
-            <p className="text-text-secondary text-[13px] leading-4">
-              <span className="text-foreground font-mono text-[12px] font-medium">{card.band}</span>
-              <span className="mx-1.5 opacity-50">·</span>
+          <div className="flex h-6 items-center gap-2">
+            <p className="flex items-center gap-2 text-[13px] leading-4 font-medium">
+              <span className={INK_CHIP}>{card.band}</span>
               {LEVEL_NAME[card.band as Level]}
             </p>
             {own && arrived ? (
-              <span className="bg-foreground text-background animate-[level-pop_520ms_var(--ease-entrance)_backwards] rounded-full px-2.5 py-1 text-[11px] leading-3 font-medium">
+              <span className="animate-[level-pop_520ms_var(--ease-entrance)_backwards] rounded-full bg-[#111] px-2.5 py-1 text-[11px] leading-3 font-medium text-white">
                 Tu nivel
               </span>
             ) : null}
@@ -356,18 +534,18 @@ function Card({
 
           <div className="flex items-baseline gap-2">
             <p
-              className="font-heading text-foreground font-semibold tracking-[-0.03em] tabular-nums"
+              className="font-heading font-semibold tracking-[-0.03em] tabular-nums"
               style={{ fontSize: "clamp(32px, 10.5cqh, 46px)", lineHeight: 1 }}
             >
               {counted}
-              <span className="text-text-secondary text-[0.5em] font-medium tracking-normal">%</span>
+              <span className="text-[0.5em] font-medium tracking-normal opacity-60">%</span>
             </p>
-            <p className="text-text-secondary text-[13px] leading-4">de este nivel</p>
+            <p className="text-[13px] leading-4 opacity-70">de este nivel</p>
           </div>
 
-          <div className="h-[3px] w-full overflow-hidden rounded-full bg-black/[0.07] dark:bg-white/[0.1]">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.12]">
             {/* It fills as the number rises, the first card's too. */}
-            <div className="bg-foreground h-full rounded-full" style={{ width: `${counted}%` }} />
+            <div className="h-full rounded-full bg-[#111]" style={{ width: `${counted}%` }} />
           </div>
         </div>
       </div>
@@ -503,7 +681,9 @@ function Dot({ known, fixed }: { known: boolean | null; fixed: boolean }) {
         "flex size-4 shrink-0 items-center justify-center rounded-full transition-[background-color,border-color,color,scale] duration-200",
         !fixed && known !== null && "animate-[level-pop_360ms_var(--ease-entrance)]",
         known === true &&
-          (fixed ? "bg-foreground text-background" : "border-foreground text-foreground border-[1.5px]"),
+          (fixed
+            ? "bg-[var(--tone)] text-[#111]"
+            : "border-[1.5px] border-[color:var(--tone-deep)] text-[color:var(--tone-deep)]"),
         known === false && "text-text-secondary/70",
         known === null &&
           "border-[1.5px] border-black/[0.14] text-transparent group-hover:border-black/40 dark:border-white/[0.2] dark:group-hover:border-white/50",
@@ -535,13 +715,13 @@ function Arrow({
       onClick={onClick}
       className={cn(
         className,
-        "text-foreground absolute inset-y-0 z-[4] my-auto flex size-10 cursor-pointer items-center justify-center rounded-full outline-none max-[719px]:hidden",
-        "bg-black/[0.045] hover:bg-black/[0.09] dark:bg-white/[0.07] dark:hover:bg-white/[0.14]",
-        "transition-[background-color,scale,opacity] duration-200 active:scale-[0.94] disabled:cursor-default disabled:opacity-30",
+        "text-foreground absolute inset-y-0 z-[4] my-auto flex size-11 cursor-pointer items-center justify-center rounded-full outline-none max-[719px]:hidden",
+        "bg-card border-border border shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_12px_-4px_rgb(0_0_0/0.14)] dark:shadow-[0_2px_8px_rgb(0_0_0/0.5)]",
+        "transition-[scale,opacity] duration-200 hover:scale-[1.06] active:scale-[0.94] disabled:pointer-events-none disabled:scale-90 disabled:opacity-0",
         "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
       )}
     >
-      <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <svg viewBox="0 0 16 16" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d={to === "back" ? "M10 3.5L5.5 8l4.5 4.5" : "M6 3.5L10.5 8 6 12.5"} />
       </svg>
     </button>
