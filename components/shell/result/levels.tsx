@@ -53,12 +53,13 @@ const CARD = "h-full max-h-[472px] w-[min(372px,calc(100vw-56px))]";
 // each stronger than the one before. The second of a pair is the same colour
 // a touch deeper: enough for two cards side by side to stay apart.
 const TONE: Record<string, string> = {
-  A1: "oklch(0.88 0.1 158)",
-  A2: "oklch(0.85 0.11 158)",
-  B1: "oklch(0.83 0.14 68)",
-  B2: "oklch(0.8 0.15 62)",
-  C1: "oklch(0.7 0.19 27)",
-  C2: "oklch(0.66 0.21 25)",
+  // Kept light enough for black type to read on all of them, the red too.
+  A1: "oklch(0.88 0.11 158)",
+  A2: "oklch(0.855 0.12 158)",
+  B1: "oklch(0.845 0.13 68)",
+  B2: "oklch(0.82 0.14 64)",
+  C1: "oklch(0.745 0.165 27)",
+  C2: "oklch(0.72 0.18 26)",
 };
 const tone = (band: string) => {
   const base = TONE[band] ?? "oklch(0.87 0 0)";
@@ -76,12 +77,14 @@ const INK_CHIP = cn(
 
 /**
  * A level's drawing: one object, thick black line, white and a darker shade
- * of the level's colour behind it. Each is what that much English is for:
- * saying hello, ordering a coffee, travelling, working, reading, and the cup.
+ * of the level's colour. Together they are one road, how far the voice
+ * goes: a first hello, a conversation, catching fire, taking off, the medal
+ * and the cup. The level's code is part of the drawing, as a tile
+ * beside it.
  */
 type Drawing = {
-  /** The object's closed shapes: drawn once behind in the darker shade and once in white. */
-  shapes: string[];
+  /** The object's closed shapes, white unless one names its fill: drawn once behind in black and once in front. */
+  shapes: Array<string | [d: string, fill: string]>;
   /** Open lines that sit behind the white (a handle). */
   behind?: string[];
   /** What is drawn on the white. It takes the same line unless it says otherwise. */
@@ -112,57 +115,67 @@ const DRAWINGS: Record<string, Drawing> = {
     tilt: -6,
   },
   A2: {
+    // Two bubbles: somebody answers.
     shapes: [
-      "M22 42H84V70a24 24 0 0 1-24 24H46A24 24 0 0 1 22 70Z",
-      "M16 96H90a4 4 0 0 1 0 8H16a4 4 0 0 1 0-8Z",
+      [
+        "M60 12H94a16 16 0 0 1 16 16V42a16 16 0 0 1-16 16h-2l2 14-16-14H60A16 16 0 0 1 44 42V28A16 16 0 0 1 60 12Z",
+        "var(--tone-mid)",
+      ],
+      "M28 46H66a18 18 0 0 1 18 18V76a18 18 0 0 1-18 18H46L26 110l2-16A18 18 0 0 1 10 76V64A18 18 0 0 1 28 46Z",
     ],
-    behind: ["M84 50h6a11 11 0 0 1 0 22h-6"],
     detail: (
-      <>
-        <path d="M22 54H84V66H22Z" fill="var(--tone-mid)" />
-        <path d="M43 30c-6-6 6-10 0-18M63 30c-6-6 6-10 0-18" fill="none" />
-      </>
+      <g fill="#111" stroke="none">
+        <circle cx="32" cy="70" r="4.5" />
+        <circle cx="47" cy="70" r="4.5" />
+        <circle cx="62" cy="70" r="4.5" />
+      </g>
     ),
     tilt: 5,
   },
   B1: {
-    shapes: ["M28 42H92a12 12 0 0 1 12 12V90a12 12 0 0 1-12 12H28A12 12 0 0 1 16 90V54A12 12 0 0 1 28 42Z"],
-    behind: ["M44 42V30a8 8 0 0 1 8-8H68a8 8 0 0 1 8 8V42"],
+    // A flame: it has caught.
+    shapes: [
+      "M66 8C74 28 92 46 92 72a32 32 0 0 1-64 0C28 58 36 52 38 40C46 45 51 52 53 60C50 42 56 24 66 8Z",
+    ],
     detail: (
-      <>
-        <path d="M32 42H44V102H32Z" fill="var(--tone-mid)" />
-        <path d="M76 42H88V102H76Z" fill="var(--tone-mid)" />
-      </>
+      <path
+        d="M60 102a17 17 0 0 1-17-17C43 74 54 70 59 57C63 68 77 73 77 85a17 17 0 0 1-17 17Z"
+        fill="var(--tone-mid)"
+        strokeWidth="5"
+      />
     ),
     tilt: -5,
   },
   B2: {
+    // A rocket: it takes off.
     shapes: [
-      "M32 20H88a8 8 0 0 1 8 8V80H24V28a8 8 0 0 1 8-8Z",
-      "M10 80H110V88a8 8 0 0 1-8 8H18a8 8 0 0 1-8-8Z",
+      ["M49 82H71L60 112Z", "var(--tone-mid)"],
+      ["M40 60L24 80V96L40 88Z", "var(--tone-mid)"],
+      ["M80 60L96 80V96L80 88Z", "var(--tone-mid)"],
+      "M60 8C76 22 82 42 82 62V86H38V62C38 42 44 22 60 8Z",
     ],
     detail: (
       <>
-        <path d="M36 32H84V68H36Z" fill="var(--tone-mid)" strokeWidth="5" />
-        <path d="M46 44H68M46 56H60" fill="none" strokeWidth="5" />
+        <circle cx="60" cy="46" r="10" fill="var(--tone-mid)" strokeWidth="5" />
+        <path d="M38 72H82" fill="none" strokeWidth="5" />
       </>
     ),
-    tilt: 5,
+    tilt: 8,
   },
   C1: {
+    // A medal.
     shapes: [
-      "M60 34C48 22 28 22 14 28V92C28 86 48 86 60 98Z",
-      "M60 34C72 22 92 22 106 28V92C92 86 72 86 60 98Z",
+      ["M38 10H58L66 46H46Z", "var(--tone-mid)"],
+      ["M82 10H62L54 46H74Z", "var(--tone-mid)"],
+      "M60 42a30 30 0 1 0 .01 0Z",
     ],
     detail: (
-      <>
-        <path
-          d="M26 44C33 42 41 43 48 47M26 60C33 58 41 59 48 63M72 47C79 43 87 42 94 44M72 63C79 59 87 58 94 60"
-          fill="none"
-          strokeWidth="5"
-        />
-        <path d="M84 24V46l6-5 6 5V26" fill="var(--tone-mid)" strokeWidth="5" />
-      </>
+      <path
+        d="M60 27l3.4 7 7.6 1-5.5 5.3 1.3 7.6L60 44.3l-6.8 3.6 1.3-7.6L49 35l7.6-1Z"
+        transform="translate(60 72) scale(1.6) translate(-60 -38)"
+        fill="var(--tone-mid)"
+        strokeWidth="3"
+      />
     ),
     tilt: -5,
   },
@@ -190,25 +203,43 @@ const DRAWINGS: Record<string, Drawing> = {
 function Art({ band }: { band: string }) {
   const drawing = DRAWINGS[band];
   if (!drawing) return null;
+  const shapes = drawing.shapes.map((shape) =>
+    typeof shape === "string" ? { d: shape, fill: "#fff" } : { d: shape[0], fill: shape[1] },
+  );
   return (
-    <svg
-      viewBox="0 0 128 124"
-      aria-hidden
-      className="h-full w-auto overflow-visible"
-      style={{ rotate: `${drawing.tilt}deg` }}
-    >
+    <svg viewBox="0 0 208 124" aria-hidden className="h-full w-auto overflow-visible">
       <g stroke="#111" strokeWidth="6" strokeLinejoin="round" strokeLinecap="round">
-        {drawing.shapes.map((d) => (
-          // One solid shade behind, no line of its own: a second outline is what made them look busy.
-          <path key={`deep-${d}`} d={d} transform="translate(6 7)" fill="#111" />
-        ))}
-        {drawing.behind?.map((d) => (
-          <path key={d} d={d} fill="none" />
-        ))}
-        {drawing.shapes.map((d) => (
-          <path key={d} d={d} fill="#fff" />
-        ))}
-        {drawing.detail}
+        {/* The level's own tile, leaning the other way: the two read as a pair. */}
+        <g transform={`rotate(${drawing.tilt < 0 ? 8 : -8} 46 66)`}>
+          <rect x="16" y="36" width="68" height="68" rx="16" fill="#111" />
+          <rect x="10" y="29" width="68" height="68" rx="16" fill="#fff" />
+          <text
+            x="44"
+            y="75"
+            textAnchor="middle"
+            fontSize="32"
+            fontWeight="800"
+            letterSpacing="-1"
+            fill="#111"
+            stroke="none"
+            className="font-heading"
+          >
+            {band}
+          </text>
+        </g>
+        <g transform={`translate(82 0) rotate(${drawing.tilt} 60 62)`}>
+          {shapes.map(({ d }) => (
+            // One solid shade behind, no line of its own: a second outline is what made them look busy.
+            <path key={`deep-${d}`} d={d} transform="translate(6 7)" fill="#111" />
+          ))}
+          {drawing.behind?.map((d) => (
+            <path key={d} d={d} fill="none" />
+          ))}
+          {shapes.map(({ d, fill }) => (
+            <path key={d} d={d} fill={fill} />
+          ))}
+          {drawing.detail}
+        </g>
       </g>
     </svg>
   );
@@ -216,7 +247,8 @@ function Art({ band }: { band: string }) {
 
 /** One material for the whole screen: the card's surface and a hairline. */
 const CARD_SURFACE = cn(
-  "bg-card border-border overflow-hidden rounded-[24px] border",
+  // A hairline of the type's own black, so it sits on the colour as well as on the white.
+  "bg-card overflow-hidden rounded-[24px] border border-black/[0.09] dark:border-white/[0.1]",
   "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_10px_24px_-14px_rgb(0_0_0/0.16)]",
   "dark:shadow-[0_1px_3px_rgb(0_0_0/0.35),0_12px_28px_-12px_rgb(0_0_0/0.6)]",
 );
@@ -529,10 +561,7 @@ function Card({
           style={{ gap: "clamp(6px, 2.4cqh, 12px)" }}
         >
           <div className="flex h-6 items-center gap-2">
-            <p className="flex items-center gap-2 text-[13px] leading-4 font-medium">
-              <span className={INK_CHIP}>{card.band}</span>
-              {LEVEL_NAME[card.band as Level]}
-            </p>
+            <p className="text-[14px] leading-5 font-semibold">{LEVEL_NAME[card.band as Level]}</p>
             {own && arrived ? (
               <span className="animate-[level-pop_520ms_var(--ease-entrance)_backwards] rounded-full bg-[#111] px-2.5 py-1 text-[11px] leading-3 font-medium text-white">
                 Tu nivel
@@ -546,9 +575,9 @@ function Card({
               style={{ fontSize: "clamp(32px, 10.5cqh, 46px)", lineHeight: 1 }}
             >
               {counted}
-              <span className="text-[0.5em] font-medium tracking-normal opacity-60">%</span>
+              <span className="text-[0.5em] font-semibold tracking-normal opacity-75">%</span>
             </p>
-            <p className="text-[13px] leading-4 opacity-70">de este nivel</p>
+            <p className="text-[13px] leading-4 font-medium opacity-80">de este nivel</p>
           </div>
 
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.12]">
@@ -583,7 +612,7 @@ function Card({
         </ul>
 
         <div className="flex h-8 shrink-0 items-center justify-between gap-2 pl-2">
-          <p className="text-text-secondary min-w-0 truncate text-[12px] leading-4">
+          <p className="text-text-secondary min-w-0 truncate text-[13px] leading-4">
             {open ? "Tocá las que conocés" : "Las que ya te preguntamos"}
           </p>
           {pages > 1 ? (
