@@ -128,6 +128,6 @@ test("a word asked again says so, and the cards lead to the result", async ({ pa
   const { received } = await control({});
   expect(JSON.stringify(received)).toContain('{"question_id":"q4","answer_id":"simple"}');
 
-  await page.getByRole("button", { name: "Seguir", exact: true }).click();
+  await page.getByRole("button", { name: "Empezar la entrevista", exact: true }).click();
   await expect(page.getByRole("button", { name: "Cortar" }).first()).toBeVisible();
 });

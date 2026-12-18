@@ -142,6 +142,6 @@ test("the level cards can be gone through, a word marked, and left whenever", as
   await page.getByRole("button", { name: "Nivel anterior" }).click();
   await expect(page.getByRole("button", { name: /^holiday/ })).toBeVisible();
 
-  await page.getByRole("button", { name: "Seguir", exact: true }).click();
+  await page.getByRole("button", { name: "Empezar la entrevista", exact: true }).click();
   await expect(page.getByRole("button", { name: "Cortar" }).first()).toBeVisible();
 });

@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Button as Cta } from "@/components/ui/button";
 import type { LevelCardsResult, MeasureResult } from "@/core/contracts";
 import { hush, sayMeasure } from "@/lib/audio/say";
 import { LEVEL_NAME, ownCard, spokenLines, type Level } from "@/lib/measure/result";
 import { playSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
+import { ArrowRightIcon } from "../icons/generated/arrow-right-icon";
 import { BLUE_SOFT, BLUE_TEXT, SURFACE } from "../measure/look";
 import { takeLevels, takeResult } from "./fetch";
 import { Levels, LevelsWaiting } from "./levels";
@@ -22,7 +24,8 @@ type Load =
 /**
  * What the measurement found, once the cards are over: the level, shown as a
  * card per level (`Levels`), and the voice saying it in two short lines
- * (Joaquin, 17/dic). "Seguir" is there from the first moment.
+ * (Joaquin, 17/dic). The way on, to the interview, is there from the first
+ * moment.
  *
  * The screen is as tall as the space it is given and no taller, so nothing
  * here scrolls on a screen with room for it; only one too short for the card
@@ -109,9 +112,17 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
         </div>
       </div>
 
-      <div className="shrink-0 px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex w-full max-w-[420px] justify-center">
-          <Button onClick={next}>Seguir</Button>
+      {/* The way on is the screen's one call: the app's own primary button, as
+          wide as the card above it, saying what comes and what it is for. */}
+      <div className="short:pt-2 shrink-0 px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex w-[min(372px,calc(100vw-56px))] flex-col items-center gap-2.5">
+          <p className="text-text-secondary short:hidden text-center text-[13px] leading-4">
+            Una charla corta para armar tu primera clase
+          </p>
+          <Cta type="button" size="lg" onClick={next} className="w-full">
+            Empezar la entrevista
+            <ArrowRightIcon />
+          </Cta>
         </div>
       </div>
     </div>
