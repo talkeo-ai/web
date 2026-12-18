@@ -15,16 +15,30 @@ type LevelCard = LevelCardsResult["cards"][number];
 type Word = LevelCard["words"][number];
 
 /**
- * Words a card shows at a time. "Ver más" brings the next twelve in their
- * place, twice at most, and then goes back to the first: the card keeps its
- * size and the page never grows under it.
+ * Words a card brings at a time. The list scrolls inside the card, which
+ * keeps its size, and the next twelve arrive when its end comes into view:
+ * nothing to press. A row and a half more than fits shows there is more.
  */
 const PAGE = 12;
-const PAGES = 3;
+const ROWS_IN_VIEW = 6.5;
+/** How long the next words take to settle in, so their arrival is seen. */
+const MORE_MS = 420;
 /** How long the climb rests on a level before going up to the next. */
-const FIRST_STEP_MS = 900;
-const STEP_MS = 1150;
-const COUNT_MS = 900;
+/**
+ * The arrival, as one movement with one thing happening at a time. The climb
+ * flicks through the levels on the way, quick, each card landing as the next
+ * leaves; then their own lands, its number rises alone, and only once it has
+ * stopped do "Tu nivel" and the line under the title come in. The number
+ * under the title does not count: two numbers rising together compete.
+ */
+const FIRST_STEP_MS = 650;
+const STEP_MS = 460;
+const CARD_MS = 520;
+/** A card they turn to themselves counts quick; the one the climb ends on, slower and after it has landed. */
+const COUNT_MS = 550;
+const OWN_COUNT_MS = 1100;
+const OWN_COUNT_AFTER_MS = 260;
+const AFTER_COUNT_MS = OWN_COUNT_AFTER_MS + OWN_COUNT_MS - 250;
 
 const MOVE = "cubic-bezier(0.16, 1, 0.3, 1)";
 const SHORT = "[@media(max-height:760px)]";
@@ -278,15 +292,19 @@ export function Levels({ data }: { data: LevelCardsResult }) {
   const [index, setIndex] = useState(0);
   const [climbing, setClimbing] = useState(top > 0);
   const [arrived, setArrived] = useState(top === 0);
-  const [seen, setSeen] = useState<ReadonlySet<number>>(new Set([0]));
-  const [pages, setPages] = useState<Record<string, number>>({});
+  // The cards seen so far, each with how long its number took to rise: settled when it was first shown.
+  const [seen, setSeen] = useState<ReadonlyMap<number, number>>(
+    new Map([[0, top === 0 ? OWN_COUNT_MS : 0]]),
+  );
   const [marks, setMarks] = useState<Record<string, boolean>>({});
 
   const show = useCallback(
-    (to: number) => {
+    (to: number, passing = false) => {
       const next = Math.min(Math.max(to, 0), last);
       setIndex(next);
-      setSeen((all) => (all.has(next) ? all : new Set(all).add(next)));
+      // One the climb only passes has its number there already; theirs rises slow, any other quick.
+      const count = next === top ? OWN_COUNT_MS : passing ? 0 : COUNT_MS;
+      setSeen((all) => (all.has(next) ? all : new Map(all).set(next, count)));
       if (next === top) setArrived(true);
     },
     [last, top],
@@ -302,7 +320,7 @@ export function Levels({ data }: { data: LevelCardsResult }) {
     const timer = setTimeout(
       () => {
         playSound(index + 1 === top ? "option.check" : "option.deselect");
-        show(index + 1);
+        show(index + 1, true);
       },
       reducedMotion() ? 0 : index === 0 ? FIRST_STEP_MS : STEP_MS,
     );
@@ -362,7 +380,6 @@ export function Levels({ data }: { data: LevelCardsResult }) {
   const title = arrived
     ? levelSentence(data.estimate).replace(/\.$/, "")
     : LEVEL_NAME[(cards[index]?.band ?? level) as Level];
-  const counted = useCount(percentOf(ownShare), arrived);
 
   return (
     <div className={FRAME}>
@@ -383,12 +400,46 @@ export function Levels({ data }: { data: LevelCardsResult }) {
             `${SHORT}:text-[14px]`,
             !arrived && "scale-[0.98] opacity-0",
           )}
-          style={{ transitionTimingFunction: MOVE }}
+          style={{
+            transitionTimingFunction: MOVE,
+            // After the card's number has stopped, when the climb brought them here.
+            transitionDelay: arrived && top > 0 && !reducedMotion() ? `${AFTER_COUNT_MS}ms` : "0ms",
+          }}
         >
           Conocés cerca del{" "}
-          <span className="text-foreground font-semibold tabular-nums">{counted}%</span>{" "}
+          <span className="text-foreground font-semibold tabular-nums">{percentOf(ownShare)}%</span>{" "}
           {named ? "de las palabras de este nivel." : "de las palabras más básicas."}
         </p>
+      </div>
+
+      {/* Above the cards, small: below them it stood beside "Seguir" and took from it. */}
+      <div className="flex shrink-0 items-center gap-0.5 rounded-full bg-black/[0.045] p-[3px] dark:bg-white/[0.07]">
+        {cards.map((card, at) => (
+          <button
+            key={card.band}
+            type="button"
+            aria-label={`Nivel ${card.band}`}
+            aria-current={at === index}
+            onClick={() => go(at)}
+            style={tone(card.band)}
+            className={cn(
+              "relative h-6 min-w-8 cursor-pointer rounded-full px-1.5 text-[11px] leading-4 font-semibold tabular-nums outline-none",
+              "transition-[background-color,color,scale] duration-300 active:scale-[0.94]",
+              "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
+              at === index ? "bg-[var(--tone)] text-[#111]" : "text-text-secondary hover:text-foreground",
+            )}
+          >
+            {card.band}
+            {/* Which of them is theirs, while they are looking at another. */}
+            <span
+              aria-hidden
+              className={cn(
+                "absolute inset-x-0 bottom-[2px] mx-auto size-[3px] rounded-full bg-[var(--tone)] transition-opacity duration-300",
+                named && at === top && at !== index && arrived ? "opacity-100" : "opacity-0",
+              )}
+            />
+          </button>
+        ))}
       </div>
 
       <div
@@ -410,47 +461,12 @@ export function Levels({ data }: { data: LevelCardsResult }) {
             offset={at - index}
             own={named && at === top}
             arrived={arrived}
-            seen={seen.has(at)}
-            page={pages[card.band] ?? 0}
+            count={seen.get(at)}
             marks={marks}
             onMark={mark}
-            onMore={(to) => setPages((all) => ({ ...all, [card.band]: to }))}
             onPick={() => go(at)}
           />
         ))}
-      </div>
-
-      <div className="flex shrink-0 items-center gap-2">
-        <div className="flex items-center gap-0.5 rounded-full bg-black/[0.045] p-1 dark:bg-white/[0.07]">
-          {cards.map((card, at) => (
-            <button
-              key={card.band}
-              type="button"
-              aria-label={`Nivel ${card.band}`}
-              aria-current={at === index}
-              onClick={() => go(at)}
-              style={tone(card.band)}
-              className={cn(
-                "relative h-7 min-w-9 cursor-pointer rounded-full px-2 text-[12px] leading-4 font-semibold tabular-nums outline-none",
-                "transition-[background-color,color,scale] duration-300 active:scale-[0.94]",
-                "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
-                at === index
-                  ? "bg-[var(--tone)] text-[#111]"
-                  : "text-text-secondary hover:text-foreground",
-              )}
-            >
-              {card.band}
-              {/* Which of them is theirs, while they are looking at another. */}
-              <span
-                aria-hidden
-                className={cn(
-                  "absolute inset-x-0 bottom-[3px] mx-auto size-[3px] rounded-full bg-[var(--tone)] transition-opacity duration-300",
-                  named && at === top && at !== index && arrived ? "opacity-100" : "opacity-0",
-                )}
-              />
-            </button>
-          ))}
-        </div>
       </div>
     </div>
   );
@@ -461,33 +477,54 @@ function Card({
   offset,
   own,
   arrived,
-  seen,
-  page,
+  count: countMs,
   marks,
   onMark,
-  onMore,
   onPick,
 }: {
   card: LevelCard;
   offset: number;
   own: boolean;
   arrived: boolean;
-  seen: boolean;
-  page: number;
+  /** How long its number takes to rise, once it has been shown; nothing until then. */
+  count: number | undefined;
   marks: Record<string, boolean>;
   onMark: (word: Word) => void;
-  onMore: (to: number) => void;
   onPick: () => void;
 }) {
   const front = offset === 0;
   const near = Math.abs(offset) === 1;
   const side = Math.sign(offset);
   const percent = percentOf(card.share);
-  const counted = useCount(percent, seen);
-  const pages = Math.min(PAGES, Math.ceil(card.words.length / PAGE));
-  const words = card.words.slice(page * PAGE, (page + 1) * PAGE);
-  const next = (page + 1) % Math.max(pages, 1);
+  const counted = useCount(
+    percent,
+    countMs !== undefined,
+    countMs ?? 0,
+    countMs === OWN_COUNT_MS ? OWN_COUNT_AFTER_MS : 0,
+  );
+  const [count, setCount] = useState(PAGE);
+  const [bringing, setBringing] = useState(false);
+  const words = card.words.slice(0, count);
+  const more = count < card.words.length;
   const open = words.some((word) => !word.measured);
+
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  /** The end of the list is in view: the next words are on their way. */
+  const onScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const box = event.currentTarget;
+    if (!more || bringing) return;
+    const row = box.clientHeight / ROWS_IN_VIEW;
+    if (box.scrollTop + box.clientHeight < box.scrollHeight - row * 0.5) return;
+    setBringing(true);
+    timer.current = setTimeout(
+      () => {
+        setCount((now) => now + PAGE);
+        setBringing(false);
+      },
+      reducedMotion() ? 0 : MORE_MS,
+    );
+  };
 
   return (
     <div
@@ -500,7 +537,7 @@ function Card({
         rotate: `${side * (near ? 3.5 : 6)}deg`,
         scale: front ? 1 : near ? 0.9 : 0.82,
         zIndex: front ? 3 : near ? 2 : 1,
-        transition: `translate 560ms ${MOVE}, rotate 560ms ${MOVE}, scale 560ms ${MOVE}, opacity 320ms ease`,
+        transition: `translate ${CARD_MS}ms ${MOVE}, rotate ${CARD_MS}ms ${MOVE}, scale ${CARD_MS}ms ${MOVE}, opacity 320ms ease`,
       }}
       className={cn(
         CARD,
@@ -563,7 +600,10 @@ function Card({
           <div className="flex h-6 items-center gap-2">
             <p className="text-[14px] leading-5 font-semibold">{LEVEL_NAME[card.band as Level]}</p>
             {own && arrived ? (
-              <span className="animate-[level-pop_520ms_var(--ease-entrance)_backwards] rounded-full bg-[#111] px-2.5 py-1 text-[11px] leading-3 font-medium text-white">
+              <span
+                className="animate-[level-pop_520ms_var(--ease-entrance)_backwards] rounded-full bg-[#111] px-2.5 py-1 text-[11px] leading-3 font-medium text-white"
+                style={{ animationDelay: reducedMotion() ? "0ms" : `${AFTER_COUNT_MS - 150}ms` }}
+              >
                 Tu nivel
               </span>
             ) : null}
@@ -594,45 +634,46 @@ function Card({
           !front && "opacity-0",
         )}
       >
-        {/* Six rows whatever the page holds, so a short last page does not move the card. */}
-        <ul className="grid min-h-0 flex-1 grid-cols-2 grid-rows-6 gap-x-1">
-          {words.map((word, at) => (
-            <li
-              key={word.item_id}
-              className="flex min-h-0 min-w-0 items-center"
-              style={
-                page > 0
-                  ? { animation: `result-in 320ms ${MOVE} ${(at * 22).toFixed(0)}ms backwards` }
-                  : undefined
-              }
-            >
-              <WordRow word={word} mark={marks[word.item_id]} onMark={onMark} />
-            </li>
-          ))}
-        </ul>
-
-        <div className="flex h-8 shrink-0 items-center justify-between gap-2 pl-2">
-          <p className="text-text-secondary min-w-0 truncate text-[13px] leading-4">
-            {open ? "Tocá las que conocés" : "Las que ya te preguntamos"}
-          </p>
-          {pages > 1 ? (
-            <button
-              type="button"
-              onClick={() => onMore(next)}
-              className={cn(
-                "flex shrink-0 cursor-pointer items-center gap-1 rounded-full py-1.5 pr-2 pl-3 text-[12px] leading-4 font-semibold outline-none",
-                "text-foreground bg-black/[0.05] hover:bg-black/[0.09] dark:bg-white/[0.08] dark:hover:bg-white/[0.14]",
-                "transition-[background-color,scale] duration-200 active:scale-[0.97]",
-                "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
-              )}
-            >
-              {next === 0 ? "Ver las primeras" : "Ver más palabras"}
-              <svg viewBox="0 0 16 16" aria-hidden className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d={next === 0 ? "M10 3.5L5.5 8l4.5 4.5" : "M6 3.5L10.5 8 6 12.5"} />
-              </svg>
-            </button>
-          ) : null}
+        {/* The card's one scroll. Its rows are a share of its height, so the same number shows on any screen; the last fades out where there is more below. */}
+        <div
+          onScroll={onScroll}
+          className={cn(
+            "min-h-0 flex-1 overflow-y-auto overscroll-contain [container-type:size] [scrollbar-width:none]",
+            "[mask-image:linear-gradient(to_bottom,black_calc(100%-26px),transparent)]",
+          )}
+        >
+          <ul
+            className="grid grid-cols-2 gap-x-1 pb-5"
+            style={{ gridAutoRows: `calc(100cqh / ${ROWS_IN_VIEW})` }}
+          >
+            {words.map((word, at) => (
+              <li
+                key={word.item_id}
+                className="flex min-h-0 min-w-0 items-center"
+                style={
+                  at >= PAGE && at >= count - PAGE
+                    ? { animation: `result-in 320ms ${MOVE} ${((at - (count - PAGE)) * 22).toFixed(0)}ms backwards` }
+                    : undefined
+                }
+              >
+                <WordRow word={word} mark={marks[word.item_id]} onMark={onMark} />
+              </li>
+            ))}
+            {/* The words still to come, in their own shape. */}
+            {more
+              ? [0, 1, 2, 3].map((at) => (
+                  <li key={`more-${at}`} aria-hidden className="flex min-h-0 items-center gap-2 px-2">
+                    <Bar className="size-4 shrink-0 rounded-full" />
+                    <Bar className={cn("h-3.5 rounded-[5px]", at % 2 === 0 ? "w-[58%]" : "w-[44%]")} />
+                  </li>
+                ))
+              : null}
+          </ul>
         </div>
+
+        <p className="text-text-secondary flex h-7 shrink-0 items-center truncate pl-2 text-[13px] leading-4">
+          {open ? "Tocá las que conocés" : "Las que ya te preguntamos"}
+        </p>
       </div>
     </div>
   );
@@ -667,7 +708,8 @@ function WordRow({
           known === false ? "text-text-secondary" : "text-foreground",
           word.measured && known === true && "font-medium",
         )}
-        style={{ fontSize: "clamp(13px, 3.7cqh, 15px)" }}
+        // In the list's own scroll the unit is its height, not the screen's: a row is 1/6.5 of it.
+        style={{ fontSize: "clamp(13px, 5.6cqh, 15px)" }}
       >
         {word.word}
       </span>
@@ -776,6 +818,7 @@ export function LevelsWaiting() {
         <Bar className={cn("h-7 w-[230px] rounded-[10px]", `${SHORT}:h-6`)} />
         <Bar className="h-4 w-[300px] max-w-full rounded-[6px]" />
       </div>
+      <Bar className="h-[30px] w-[214px] shrink-0 rounded-full" />
       <div className={STAGE}>
         <div className={cn(CARD, CARD_SURFACE, "flex flex-col [grid-area:stack]")}>
           <div
@@ -799,24 +842,24 @@ export function LevelsWaiting() {
           </div>
         </div>
       </div>
-      <Bar className="h-9 w-[316px] max-w-[calc(100%-48px)] shrink-0 rounded-full" />
     </div>
   );
 }
 
 /** A number rising to where it stands, once it is told to run. Arrives at once under reduced motion. */
-function useCount(target: number, run: boolean): number {
+function useCount(target: number, run: boolean, ms: number, after = 0): number {
   const [value, setValue] = useState(0);
   useEffect(() => {
     if (!run) return;
-    const still = reducedMotion();
-    const from = performance.now();
+    const still = reducedMotion() || ms <= 0;
+    const from = performance.now() + (still ? 0 : after);
     let frame = requestAnimationFrame(function tick(now) {
-      const along = still ? 1 : Math.min(1, (now - from) / COUNT_MS);
-      setValue(Math.round(target * (1 - (1 - along) ** 3)));
+      const along = still ? 1 : Math.min(1, Math.max(0, now - from) / ms);
+      // Fast off the mark and a long settle: the last few points are the ones that are read.
+      setValue(Math.round(target * (1 - (1 - along) ** 4)));
       if (along < 1) frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);
-  }, [target, run]);
+  }, [target, run, ms, after]);
   return value;
 }
