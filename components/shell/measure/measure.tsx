@@ -32,8 +32,12 @@ const TELL: readonly MeasureLine[] = ["tell", "tell_2", "tell_3"];
 
 /** How often a card that is not being answered is looked at. */
 const WATCH_MS = 400;
-/** The least and the most the last line is waited for before the screen moves on. */
-const LAST_LINE_MIN_MS = 900;
+/**
+ * The least and the most the last line is waited for before the screen moves
+ * on. The least is also how long the wait for the level is seen: under it the
+ * dial would be a flash, and the level something that was just there.
+ */
+const LAST_LINE_MIN_MS = 1_900;
 const LAST_LINE_MAX_MS = 6_000;
 
 /** Where the cards are drawn from, for whoever opens this screen on purpose. */
@@ -415,7 +419,20 @@ export function Measure({
         : null;
 
   return (
-    <div className="flex min-h-0 w-full flex-1 flex-col items-center px-6">
+    <div className="relative flex min-h-0 w-full flex-1 flex-col items-center px-6">
+      {/* The cards are over and the level is being worked out: the wait
+          starts here, while the last line is said, and not on an empty
+          screen. It stands where the result's own waiting does, so the one
+          becomes the other without a move. */}
+      <div
+        inert
+        className={cn(
+          "absolute inset-x-0 top-3 bottom-1 transition-[opacity,scale] delay-200 duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+          !over && "scale-[0.98] opacity-0 delay-0",
+        )}
+      >
+        {over ? <LevelsWaiting /> : null}
+      </div>
       {/* What to do, read: the name of the stage is in the progress pill, and
           the voice does not explain a gesture to somebody already making it.
           The two headings share one place, so nothing under them moves when
@@ -466,18 +483,6 @@ export function Measure({
               told.current += 1;
             }}
           />
-        </div>
-        {/* The cards are over and the level is being worked out: the wait
-            starts here, while the last line is said, and not on an empty
-            screen. The result's own waiting is this same shape. */}
-        <div
-          inert
-          className={cn(
-            "absolute inset-0 transition-[opacity,scale] delay-200 duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
-            !over && "scale-[0.98] opacity-0 delay-0",
-          )}
-        >
-          {over ? <LevelsWaiting /> : null}
         </div>
         {/* The cards could not be had. Said plainly, with the one thing there
             is to do about it. Always here, so it has a way in and a way out. */}

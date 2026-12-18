@@ -9,7 +9,6 @@ import { playSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
 import { BLUE_SOFT, BLUE_TEXT, SURFACE } from "../measure/look";
-import { useSlow } from "../measure/shimmer";
 import { takeLevels, takeResult } from "./fetch";
 import { Levels, LevelsWaiting } from "./levels";
 
@@ -213,17 +212,13 @@ function Part({
   );
 }
 
-/** The result's own shape while it is on its way: nothing at first, shapes if it is slow. */
+/**
+ * The wait for the level, carried on from the end of the cards, where it
+ * began: there from the first moment, so the one screen hands it to the other.
+ */
 function Waiting() {
-  const slow = useSlow();
   return (
-    <div
-      className={cn(
-        "h-full transition-[opacity,scale] duration-300",
-        EASE,
-        !slow && "scale-[0.98] opacity-0",
-      )}
-    >
+    <div className="h-full">
       <LevelsWaiting />
     </div>
   );

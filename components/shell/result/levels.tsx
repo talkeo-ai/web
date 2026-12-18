@@ -40,13 +40,7 @@ const OWN_COUNT_MS = 1100;
 const OWN_COUNT_AFTER_MS = 260;
 const AFTER_COUNT_MS = OWN_COUNT_AFTER_MS + OWN_COUNT_MS - 250;
 
-const MOVE = "cubic-bezier(0.16, 1, 0.3, 1)";
-/** A turn that goes a little past and comes back. */
-const SPRING = "cubic-bezier(0.34, 1.56, 0.64, 1)";
-/** The levels the waiting tile goes through, and how long it rests on each. */
-const WAITING_BANDS = ["A1", "A2", "B1", "B2", "C1", "C2"];
-const WAITING_STEP_MS = 780;
-const SHORT = "[@media(max-height:760px)]";
+const MOVE = "cubic-bezier(0.16, 1, 0.3, 1)";const SHORT = "[@media(max-height:760px)]";
 
 /**
  * The screen's own shape, shared with what stands in for it while it loads so
@@ -813,65 +807,156 @@ function Arrow({
 }
 
 /**
- * The screen while the level is on its way: one thing to look at, moving,
- * and a line that says what is being done.
+ * The screen while the level is on its way: the title where the result's
+ * will be, a line under it that says what is being done, and a dial whose
+ * needle goes from level to level looking for theirs.
  */
 export function LevelsWaiting() {
-  const [at, setAt] = useState(0);
+  const needle = useRef<SVGGElement>(null);
+  const segments = useRef<Array<SVGPathElement | null>>([]);
+  const [line, setLine] = useState(0);
+
   useEffect(() => {
-    if (reducedMotion()) return;
-    const timer = setInterval(() => setAt((now) => (now + 1) % WAITING_BANDS.length), WAITING_STEP_MS);
-    return () => clearInterval(timer);
+    const now = performance.now();
+    // The wait is one, whichever screen is showing it: a second one that
+    // mounts as the first leaves picks the movement up where it is.
+    if (waiting.since === null || now - waiting.seen > 1200) waiting.since = now;
+    const since = waiting.since;
+    const still = reducedMotion();
+    let frame = requestAnimationFrame(function tick(at) {
+      waiting.seen = at;
+      const spent = Math.max(0, at - since);
+      const angle = still ? 0 : needleAt(spent);
+      if (needle.current) needle.current.style.rotate = `${angle.toFixed(2)}deg`;
+      segments.current.forEach((segment, order) => {
+        if (!segment) return;
+        // A level lights up as the needle crosses it.
+        const away = Math.abs(angle - (-75 + order * 30));
+        segment.style.opacity = (0.4 + 0.6 * Math.max(0, 1 - away / 24)).toFixed(3);
+      });
+      setLine(Math.min(WAITING_LINES.length - 1, Math.floor(spent / WAITING_LINE_MS)));
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
-  const band = WAITING_BANDS[at]!;
 
   return (
-    <div role="status" className={cn(FRAME, "justify-center gap-7")}>
-      {/* The level's tile, the same one the cards carry, going through the levels as if weighing each. */}
-      <div
-        aria-hidden
-        className="flex size-[112px] items-center justify-center rounded-[32px] bg-[var(--tone)]"
-        style={{
-          ...tone(band),
-          rotate: `${at % 2 === 0 ? -5 : 5}deg`,
-          transition: `rotate 640ms ${SPRING}, background-color 420ms ease`,
-        }}
-      >
-        <svg
-          key={band}
-          viewBox="0 0 96 96"
-          className="size-[80px] animate-[level-pop_460ms_var(--ease-entrance)_backwards] overflow-visible"
+    <div role="status" className={FRAME}>
+      <div className="flex shrink-0 flex-col items-center gap-1 px-6 text-center">
+        <h1
+          className={cn(
+            "font-heading text-foreground text-[30px] leading-9 font-semibold tracking-[-0.02em]",
+            `${SHORT}:text-[25px] ${SHORT}:leading-8`,
+          )}
         >
-          <rect x="18" y="19" width="68" height="68" rx="16" fill="#111" stroke="#111" strokeWidth="6" />
-          <rect x="11" y="11" width="68" height="68" rx="16" fill="#fff" stroke="#111" strokeWidth="6" />
-          <text
-            x="45"
-            y="57"
-            textAnchor="middle"
-            fontSize="32"
-            fontWeight="800"
-            letterSpacing="-1"
-            fill="#111"
-            className="font-heading"
+          Calculando tu nivel
+        </h1>
+        <p
+          key={line}
+          className={cn(
+            "text-text-secondary animate-[result-in_420ms_var(--ease-entrance)_backwards] text-[15px] leading-[1.4]",
+            `${SHORT}:text-[14px]`,
+          )}
+        >
+          {WAITING_LINES[line]}
+        </p>
+      </div>
+
+      <div className="flex min-h-0 w-full flex-1 items-center justify-center pb-6">
+        <svg
+          aria-hidden
+          viewBox="0 0 258 196"
+          className="w-[min(280px,72vw)] animate-[level-pop_620ms_var(--ease-entrance)_backwards] overflow-visible"
+        >
+          <g fill="none" strokeLinecap="round">
+            <path d={GAUGE_ARC} transform="translate(6 7)" stroke="#111" strokeWidth="42" />
+            <path d={GAUGE_ARC} stroke="#111" strokeWidth="42" />
+            <path d={GAUGE_ARC} stroke="#fff" strokeWidth="30" strokeLinecap="butt" />
+          </g>
+          <g fill="none" strokeWidth="30">
+            {WAITING_BANDS.map((band, order) => (
+              <path
+                key={band}
+                ref={(element) => void (segments.current[order] = element)}
+                d={gaugeSegment(order)}
+                stroke={TONE[band]}
+                opacity="0.4"
+              />
+            ))}
+          </g>
+          <g
+            ref={needle}
+            stroke="#111"
+            strokeWidth="6"
+            strokeLinejoin="round"
+            style={{ transformBox: "view-box", transformOrigin: `${GAUGE.x}px ${GAUGE.y}px` }}
           >
-            {band}
-          </text>
+            <path d={GAUGE_NEEDLE} transform="translate(4 5)" fill="#111" />
+            <path d={GAUGE_NEEDLE} fill="#fff" />
+          </g>
+          <circle cx={GAUGE.x + 4} cy={GAUGE.y + 5} r="16" fill="#111" />
+          <circle cx={GAUGE.x} cy={GAUGE.y} r="16" fill="#fff" stroke="#111" strokeWidth="6" />
+          <circle cx={GAUGE.x} cy={GAUGE.y} r="5" fill="#111" />
+          <g className="fill-text-secondary font-mono" fontSize="13" fontWeight="600" textAnchor="middle">
+            <text x={GAUGE.x - GAUGE.r} y="190">
+              A1
+            </text>
+            <text x={GAUGE.x + GAUGE.r} y="190">
+              C2
+            </text>
+          </g>
         </svg>
       </div>
-      <p className="text-text-secondary flex items-baseline text-[15px] leading-5">
-        Calculando tu nivel
-        <span aria-hidden className="ml-0.5 flex gap-[3px]">
-          {[0, 1, 2].map((dot) => (
-            <span
-              key={dot}
-              className="size-[3px] rounded-full bg-current motion-safe:animate-pulse"
-              style={{ animationDelay: `${dot * 180}ms`, animationDuration: "1.1s" }}
-            />
-          ))}
-        </span>
-      </p>
     </div>
   );
+}
+
+/** The dial: half a ring over its centre, a level to each sixth of it. */
+const GAUGE = { x: 126, y: 138, r: 94 };
+const GAUGE_ARC = `M${GAUGE.x - GAUGE.r} ${GAUGE.y}A${GAUGE.r} ${GAUGE.r} 0 0 1 ${GAUGE.x + GAUGE.r} ${GAUGE.y}`;
+const GAUGE_NEEDLE = `M${GAUGE.x - 8} ${GAUGE.y}L${GAUGE.x} ${GAUGE.y - GAUGE.r + 8}L${GAUGE.x + 8} ${GAUGE.y}Z`;
+const WAITING_BANDS = ["A1", "A2", "B1", "B2", "C1", "C2"];
+
+function gaugeSegment(order: number): string {
+  const at = (degrees: number) => {
+    const turn = (degrees * Math.PI) / 180;
+    return `${(GAUGE.x + GAUGE.r * Math.cos(turn)).toFixed(2)} ${(GAUGE.y - GAUGE.r * Math.sin(turn)).toFixed(2)}`;
+  };
+  // A sliver of the ring's black between one level and the next.
+  return `M${at(180 - order * 30 - 1.6)}A${GAUGE.r} ${GAUGE.r} 0 0 1 ${at(180 - (order + 1) * 30 + 1.6)}`;
+}
+
+/** What the line under the title says as the wait goes on. It stays on the last. */
+const WAITING_LINES = [
+  "Repasando las palabras que conocés",
+  "Comparando con cada nivel",
+  "Armando tu resultado",
+];
+const WAITING_LINE_MS = 1900;
+
+/** When the wait began and when it was last on screen, shared by whoever draws it. */
+const waiting: { since: number | null; seen: number } = { since: null, seen: 0 };
+
+/**
+ * Where the needle is, in degrees from straight up, so long into the wait.
+ * It tries one level after another, and gets to each the way something with
+ * weight does: fast, a little past, and back. A spring's own curve, worked
+ * out for the moment asked, so two drawings of it are always in step.
+ */
+const NEEDLE_SEEKS = [-62, 16, -32, 54, -8, 70, -44, 34];
+const NEEDLE_SEEK_MS = 860;
+function needleAt(spent: number): number {
+  const turn = Math.floor(spent / NEEDLE_SEEK_MS);
+  const count = NEEDLE_SEEKS.length;
+  const to = NEEDLE_SEEKS[turn % count]!;
+  // It starts from rest, straight up.
+  const from = turn === 0 ? 0 : NEEDLE_SEEKS[(turn - 1) % count]!;
+  const time = (spent - turn * NEEDLE_SEEK_MS) / 1000;
+  const pull = 15;
+  const drag = 0.4;
+  const beat = pull * Math.sqrt(1 - drag * drag);
+  const left = Math.exp(-drag * pull * time) * (Math.cos(beat * time) + ((drag * pull) / beat) * Math.sin(beat * time));
+  return to + (from - to) * left;
 }
 
 /** A number rising to where it stands, once it is told to run. Arrives at once under reduced motion. */
