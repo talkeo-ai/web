@@ -91,10 +91,11 @@ export const MEASURE_LINES = {
   check: "Si querés, comprobalo.",
   /**
    * The way on from the result, said once they have been still a while with
-   * their level: the button by its first word, and what pressing it is for.
-   * The screen does not write this; the voice is where it is told.
+   * their level: what comes, asked and not announced, and then the gesture,
+   * without hurry (Joaquin's words, 17/dic). The screen does not write this;
+   * the voice is where it is told.
    */
-  invite: "Cuando quieras, tocá Empezar y armamos tu primera clase.",
+  invite: "¿Seguimos con una entrevista para conocernos mejor? Tocá el botón cuando quieras.",
 
   half: "Vas por la mitad.",
   almost: "Ya casi terminamos.",

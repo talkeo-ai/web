@@ -153,8 +153,9 @@ const TAKES: Record<string, { file: string; sampleRate: number }> = {
   "Esto es vocabulario. Cómo hablás y cómo entendés lo vemos en la charla y en las clases.":
     take("measure-scope.pcm"),
   "Si querés, comprobalo.": take("measure-check.pcm"),
-  // One take, not the best of three, and not yet approved by ear (17/dic).
-  "Cuando quieras, tocá Empezar y armamos tu primera clase.": take("measure-invite.pcm"),
+  // Joaquin's pick by ear, the third of three (17/dic).
+  "¿Seguimos con una entrevista para conocernos mejor? Tocá el botón cuando quieras.":
+    take("measure-invite.pcm"),
   "Vas por la mitad.": take("measure-half.pcm"),
   "Ya casi terminamos.": take("measure-almost.pcm"),
   "Listo, ya tengo tu nivel.": take("measure-done.pcm"),
