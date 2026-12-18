@@ -108,34 +108,40 @@ test("the last card leaves the screen to the result", async ({ page }) => {
   await expect(page.locator('[inert] [data-slot="card-deck"]')).toHaveCount(1, {
     timeout: 10_000,
   });
-  await expect(page.getByRole("heading", { name: "Intermedio" })).toBeVisible();
-  await expect(page.getByText("Tu vocabulario está en B1.")).toBeVisible();
-  await expect(
-    page.getByText('Vos dijiste "Recién empiezo". Lo que vi está un poco más arriba.'),
-  ).toBeVisible();
-  await expect(page.getByText("Esto es vocabulario.")).toBeVisible();
+  // The cards climb from A1 to the person's own level and say how much of it they know.
+  await expect(page.getByRole("heading", { name: "Tu nivel es intermedio" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText("Tu nivel", { exact: true })).toBeVisible();
+  await expect(page.getByText("de las palabras de este nivel.")).toBeVisible();
 });
 
-test("the result can be checked with words, one level at a time, and left whenever", async ({ page }) => {
+test("the level cards can be gone through, a word marked, and left whenever", async ({ page }) => {
   await reachTheCards(page);
   await playAllTheCards(page);
-  await expect(page.getByRole("heading", { name: "Intermedio" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText("Tu nivel", { exact: true })).toBeVisible({ timeout: 10_000 });
 
-  await page.getByRole("button", { name: "Comprobalo vos" }).click();
-  await expect(page.getByText("Nivel A1")).toBeVisible();
-  for (const name of ["kettle", "ladder", "pillow", "spoon", "broom", "towel", "plindor"]) {
-    await page.getByRole("button", { name, exact: true }).click();
-  }
-  await page.getByRole("button", { name: "Listo", exact: true }).click();
-  await expect(page.getByText("A1: conocés 6 de 6.")).toBeVisible();
-  // They tapped the one that does not exist, and are told so plainly.
-  await expect(page.getByText("Esa no existe, la pusimos para ver.")).toBeVisible();
+  // A word the cards did not ask is theirs to mark; one they asked is not a button.
+  const open = page.getByRole("button", { name: "generous: tocá si la conocés" });
+  await open.click();
+  await expect(page.getByRole("button", { name: "generous: la conocés" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^reliable/ })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Seguir con A2" }).click();
-  await expect(page.getByText("Nivel A2")).toBeVisible();
-  await page.getByRole("button", { name: "Dejar acá" }).click();
-  await expect(page.getByText("A1: conocés 6 de 6.")).toBeVisible();
+  // More words take the place of the ones shown: the screen does not grow to hold them.
+  const scroll = page.locator('[data-slot="result-scroll"]');
+  const fits = () => scroll.evaluate((box) => box.scrollHeight <= box.clientHeight);
+  expect(await fits()).toBe(true);
+  await page.getByRole("button", { name: "Ver más palabras" }).click();
+  await expect(page.getByRole("button", { name: /^damage/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^generous/ })).toHaveCount(0);
+  expect(await fits()).toBe(true);
 
-  await page.getByRole("button", { name: "Seguir", exact: true }).click();
+  // The levels above their own are there to look at too.
+  await page.getByRole("button", { name: "Nivel siguiente" }).click();
+  await expect(page.getByRole("button", { name: /^tenant/ })).toBeVisible();
+  await page.getByRole("button", { name: "Nivel B1" }).click();
+
+  await page.getByRole("button", { name: "Nivel anterior" }).click();
+  await expect(page.getByRole("button", { name: /^holiday/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Empezar la entrevista", exact: true }).click();
   await expect(page.getByRole("button", { name: "Cortar" }).first()).toBeVisible();
 });

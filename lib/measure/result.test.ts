@@ -7,9 +7,12 @@ import {
   LEVEL_NAME,
   compare,
   comparisonSentence,
+  doubtSentences,
   levelSentence,
+  ownCard,
   movedSentence,
   outcomeSentence,
+  percentOf,
   rangeSentence,
   spokenLines,
 } from "./result";
@@ -25,17 +28,31 @@ const result = (more: Partial<MeasureResult> = {}): MeasureResult => ({
   level_from_yesno_only: false,
   not_measured: ["conversation", "listening"],
   self_rating: "simple",
+  doubts: [],
   ...more,
+});
+
+describe("what did not hang together", () => {
+  it("says each doubt the service sent, in plain words", () => {
+    const lines = doubtSentences(result({ doubts: ["invented_word_claimed", "many_yeses_wrong"] }));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("no existe");
+    expect(lines[1]).toContain("no las pudiste explicar");
+  });
+
+  it("says nothing of a doubt it has no sentence for, nor when there are none", () => {
+    expect(doubtSentences(result({ doubts: ["something_new"] }))).toEqual([]);
+    expect(doubtSentences(result())).toEqual([]);
+  });
 });
 
 describe("what the result says", () => {
   it("has a sentence for every level and says it the way the voice does", () => {
     for (const level of ["A0", "A1", "A2", "B1", "B2", "C1", "C2"] as const) {
-      expect(levelSentence(level).length).toBeGreaterThan(20);
       expect(LEVEL_NAME[level]).toBeTruthy();
+      if (level !== "A0") expect(levelSentence(level)).toBe(`Tu nivel es ${LEVEL_NAME[level].toLowerCase()}.`);
     }
     expect(levelSentence("B2")).toBe(MEASURE_LINES.level_B2);
-    expect(levelSentence("B2")).toContain("en las menos frecuentes te empezás a perder");
   });
 
   it("says a level nobody sustained as a start and not as a failure", () => {
@@ -63,18 +80,30 @@ describe("what the result says", () => {
     expect(compare(result({ self_rating: "me_defiendo" }))).toBeNull();
   });
 
-  it("speaks the three parts and then invites, and leaves out what it cannot say", () => {
-    expect(spokenLines(result({ self_rating: "words" }))).toEqual([
-      "level_B2",
-      "above",
-      "scope",
-      "check",
-    ]);
-    expect(spokenLines(result({ self_rating: null, not_measured: [] }))).toEqual([
-      "level_B2",
-      "check",
-    ]);
-    expect(MEASURE_LINES.check).toBe("Si querés, comprobalo.");
+  it("says how much of the level they know, to the ten", () => {
+    expect(spokenLines(result(), 0.702)).toEqual(["level_B2", "share_70"]);
+    expect(spokenLines(result(), 0.55)).toEqual(["level_B2", "share_60"]);
+    expect(spokenLines(result(), 0.97)).toEqual(["level_B2", "share_90"]);
+    expect(spokenLines(result(), 0.02)).toEqual(["level_B2", "share_10"]);
+    expect(MEASURE_LINES.share_70).toContain("70%");
+    expect(percentOf(0.702)).toBe(70);
+  });
+
+  it("takes the share from the card of their own level, whichever cards came", () => {
+    const cards = [
+      { band: "A1", share: 0.95 },
+      { band: "B1", share: 0.7 },
+      { band: "C2", share: 0.03 },
+    ];
+    expect(ownCard(cards, "B1")?.share).toBe(0.7);
+    // Below the first level nothing was sustained: the first card speaks for them.
+    expect(ownCard(cards, null)?.share).toBe(0.95);
+    expect(ownCard([], "B1")).toBeUndefined();
+  });
+
+  it("says only the level", () => {
+    expect(spokenLines(result({ self_rating: "words" }))).toEqual(["level_B2"]);
+    expect(spokenLines(result({ self_rating: null, not_measured: [] }))).toEqual(["level_B2"]);
   });
 
   it("reports a band as what they know of what was real", () => {

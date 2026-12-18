@@ -34,7 +34,7 @@ const ALMOST_LEFT = 5;
  */
 export const OPENING: readonly MeasureLine[] = ["intro", "right", "left"];
 /** The part of it that is about how to answer. */
-const HOW: readonly MeasureLine[] = ["right", "left", "explain", "again", "type"];
+const HOW: readonly MeasureLine[] = ["right", "left", "explain", "verify", "again", "type"];
 const DOUBTS: readonly MeasureLine[] = ["doubt", "sounds", "time"];
 /** The ones that name the answer for a doubt, which only a bare word has. */
 const TO_THE_MIDDLE: readonly MeasureLine[] = ["doubt", "sounds"];
@@ -53,6 +53,8 @@ export type Run = {
   over: boolean;
   /** The card that followed asks to say a meaning. */
   explainNext?: boolean;
+  /** And the word is one the person said they know: their yeses are being checked. */
+  verifyNext?: boolean;
   /** It is the same word again, because the last answer showed nothing either way. */
   askAgain?: boolean;
   /** It offers typing, after answers that could not be read. */
@@ -66,7 +68,10 @@ export function afterAnswer(run: Run, said: Said): MeasureLine | null {
   // The way of answering just changed, which outranks any mark.
   if (run.askAgain && !said.has("again")) return "again";
   if (run.offerTyping && !said.has("type")) return "type";
-  if (run.explainNext && !said.has("explain")) return "explain";
+  // One introduction to the card of meanings: the one that says why, when it is why.
+  const introduced = said.has("explain") || said.has("verify");
+  if (run.explainNext && run.verifyNext && !introduced) return "verify";
+  if (run.explainNext && !introduced) return "explain";
 
   const half = Math.floor(run.expected / 2);
   const almost = run.expected - ALMOST_LEFT;

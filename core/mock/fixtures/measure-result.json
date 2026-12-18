@@ -72,5 +72,49 @@
       "not_measured": ["conversation", "pronunciation", "grammar", "listening", "reading", "writing"],
       "self_rating": "me_defiendo"
     }
+  },
+  "get_level_cards": {
+    "schema_version": 1,
+    "estimate": "A2",
+    "cards": [
+      {
+        "band": "A1",
+        "share": 0.93,
+        "words": [
+          {"item_id": "voc:kitchen:noun", "word": "kitchen", "known": true, "measured": true},
+          {"item_id": "voc:hospital:noun", "word": "hospital", "known": null, "measured": false}
+        ]
+      },
+      {
+        "band": "A2",
+        "share": 0.71,
+        "words": [
+          {"item_id": "voc:taste:verb", "word": "taste", "known": false, "measured": true},
+          {"item_id": "voc:airport:noun", "word": "airport", "known": true, "measured": false}
+        ]
+      }
+    ]
+  },
+  "submit_level_taps": {
+    "schema_version": 1,
+    "estimate": "A2",
+    "cards": [
+      {
+        "band": "A1",
+        "share": 0.93,
+        "words": [
+          {"item_id": "voc:kitchen:noun", "word": "kitchen", "known": true, "measured": true},
+          {"item_id": "voc:hospital:noun", "word": "hospital", "known": null, "measured": false}
+        ]
+      },
+      {
+        "band": "A2",
+        "share": 0.71,
+        "words": [
+          {"item_id": "voc:taste:verb", "word": "taste", "known": false, "measured": true},
+          {"item_id": "voc:airport:noun", "word": "airport", "known": true, "measured": false}
+        ]
+      }
+    ]
   }
 }

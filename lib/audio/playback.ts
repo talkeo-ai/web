@@ -93,9 +93,22 @@ export function createPlayback(): Playback {
   // whatever size there is room for, so the two do not line up.
   let pending: Float32Array[] = [];
   let sentOfHead = 0;
-  // Room in the ring, as last reported. Spent as frames go out and refilled by
-  // every report, so it is never an over-estimate between them.
+  // Room in the ring: spent as frames go out and refilled by every report.
+  //
+  // ⚠ A report says how full the ring was when it was written, and frames
+  // sent since may not have reached the worklet by then. Taken as it comes,
+  // such a report gives back room that is already spent: the queue sends as
+  // much again, the ring overruns and drops its oldest, and a line longer
+  // than the ring is heard from its middle (17/dic: of a 4.5 s line only "Tocá
+  // el botón cuando quieras" was heard). So the worklet also says how many
+  // frames of this turn it has been given, and what was sent and not yet
+  // counted there is taken off the room it reports.
   let room = 0;
+  let capacity = 0;
+  let sent = 0;
+  // Which turn the counts belong to, so a report from before the turn began
+  // is not read against this turn's.
+  let epoch = 0;
   // A turn said everything it had. The worklet is told once the queue is empty,
   // because until then there is more coming even though the socket is done.
   let finishing = false;
@@ -111,6 +124,7 @@ export function createPlayback(): Playback {
       const chunk = head.slice(sentOfHead, sentOfHead + take);
       node.port.postMessage({ kind: "frames", samples: chunk }, [chunk.buffer]);
       room -= take;
+      sent += take;
       sentOfHead += take;
       if (sentOfHead >= head.length) {
         pending.shift();
@@ -142,18 +156,23 @@ export function createPlayback(): Playback {
         buffered: number;
         room: number;
         drained: boolean;
+        turn: number;
+        written: number;
       };
       if (report.kind === "ready") {
-        room = report.room;
+        capacity = report.room;
+        room = Math.max(0, capacity - sent);
         feed();
         return;
       }
       if (report.kind !== "played") return;
+      // Of the turn before: its clock and its ring are not this one's.
+      if (report.turn !== epoch) return;
       heardMs = (report.frames / sampleRate) * 1000;
       anchorAt = performance.now();
       playing = report.buffered > 0;
       isDrained = report.drained;
-      room = report.room;
+      room = Math.max(0, report.room - (sent - report.written));
       feed();
     };
     context = ctx;
@@ -194,7 +213,11 @@ export function createPlayback(): Playback {
       // worklet counts what it has played and that count is what the screen
       // reads as how far into THIS turn the voice is, so a count carried over
       // from the turn before puts the reveal past the end before a word is said.
-      node?.port.postMessage({ kind: "begins" });
+      epoch += 1;
+      sent = 0;
+      // The ring is emptied by this message, so all of it is this turn's.
+      room = capacity;
+      node?.port.postMessage({ kind: "begins", turn: epoch });
       heardMs = 0;
       anchorAt = performance.now();
       // ⚠ Cancelled, not assigned. `stop()` leaves a ramp to zero on the

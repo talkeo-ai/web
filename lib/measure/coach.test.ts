@@ -71,6 +71,15 @@ describe("when the voice speaks during the word cards", () => {
     expect(points("explain")).toBeNull();
   });
 
+  it("introduces checking their own yeses with its own line, and only one introduction is said", () => {
+    const checking = at(15, { explainNext: true, verifyNext: true });
+    expect(afterAnswer(checking, said())).toBe("verify");
+    expect(afterAnswer(checking, said("verify"))).toBe("half");
+    expect(afterAnswer(checking, said("explain"))).toBe("half");
+    expect(afterAnswer(at(15, { explainNext: true }), said("verify"))).toBe("half");
+    expect(yields("verify")).toBe(true);
+  });
+
   it("asks for another way when the same word comes back, and offers typing, each once and before the rest", () => {
     expect(afterAnswer(at(15, { explainNext: true, askAgain: true }), said())).toBe("again");
     expect(afterAnswer(at(15, { explainNext: true, askAgain: true }), said("again"))).toBe("explain");

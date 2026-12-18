@@ -122,6 +122,8 @@ export const meaningExplainPayloadSchema = z.object({
   ask_again: z.boolean().default(false),
   /** After answers nobody could read: the surface offers typing over speaking. */
   offer_typing: z.boolean().default(false),
+  /** A word the person said they know, asked again to check the yes. */
+  verify: z.boolean().default(false),
 });
 
 /** Build the sentence from a bank; the prompt is in the user's language. */
