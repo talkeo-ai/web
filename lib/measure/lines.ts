@@ -99,6 +99,11 @@ export const MEASURE_LINES = {
 
   half: "Vas por la mitad.",
   almost: "Ya casi terminamos.",
+  /**
+   * Not said since 17/dic (Joaquin): the cards end on the dial and the next
+   * thing heard is the level. Kept as what `afterAnswer` returns when the
+   * cards are over, which is how the screen knows to end.
+   */
   done: "Listo, ya tengo tu nivel.",
 } as const;
 

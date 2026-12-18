@@ -10,7 +10,7 @@ import { playSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
 import { ArrowRightIcon } from "../icons/generated/arrow-right-icon";
-import { takeLevels, takeResult } from "./fetch";
+import { peekBoth, takeBoth, takeLevels, takeResult, type Both } from "./fetch";
 import { Levels, LevelsWaiting } from "./levels";
 
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
@@ -33,25 +33,27 @@ type Load =
  * does.
  */
 export function Result({ active, onDone }: { active: boolean; onDone: () => void }) {
-  const [load, setLoad] = useState<Load>({ state: "loading" });
-  const [heard, setHeard] = useState<{ result: MeasureResult; share: number | null } | null>(null);
-  const started = useRef(false);
+  // The cards hand over once the result has come, so it opens with its level
+  // and has no waiting of its own to show and take away. Looked at and not
+  // taken here: this runs more than once.
+  const [load, setLoad] = useState<Load>(() => {
+    const here = peekBoth();
+    return here ? read(here) : { state: "loading" };
+  });
+  const [heard, setHeard] = useState<{ result: MeasureResult; share: number | null } | null>(() =>
+    load.state === "ready" ? said(load) : null,
+  );
+  // Opened on what had come: nothing to ask for, and it is taken so the next
+  // visit asks again.
+  const started = useRef(load.state !== "loading");
+  useEffect(() => void takeBoth(), []);
 
   const ask = useCallback(() => {
     setLoad({ state: "loading" });
-    void Promise.all([takeResult(), takeLevels()]).then(([got, cards]) => {
-      // The cards are the result. A run with none (they did not come, or it
-      // was measured before there were any) has nothing to show, and says so:
-      // there is no other screen for a level (Joaquin, 17/dic).
-      if (!got.ok || !cards.ok || cards.value.cards.length === 0) {
-        setLoad({ state: "failed" });
-        return;
-      }
-      const levels = cards.value;
-      // The share the voice says is the one of their own level, as the screen's.
-      const own = ownCard(levels.cards, levels.estimate);
-      setHeard((first) => first ?? { result: got.value, share: own?.share ?? null });
-      setLoad({ state: "ready", result: got.value, levels });
+    void Promise.all([takeResult(), takeLevels()]).then(([result, levels]) => {
+      const next = read({ result, levels });
+      if (next.state === "ready") setHeard((first) => first ?? said(next));
+      setLoad(next);
     });
   }, []);
 
@@ -150,6 +152,23 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
       </div>
     </div>
   );
+}
+
+/**
+ * What came, as what the screen shows. The cards are the result: a run with
+ * none (they did not come, or it was measured before there were any) has
+ * nothing to show, and says so. There is no other screen for a level
+ * (Joaquin, 17/dic).
+ */
+function read({ result, levels }: Both): Load {
+  if (!result.ok || !levels.ok || levels.value.cards.length === 0) return { state: "failed" };
+  return { state: "ready", result: result.value, levels: levels.value };
+}
+
+/** What the voice says of it. The share is the one of their own level, as the screen's. */
+function said(ready: Extract<Load, { state: "ready" }>) {
+  const own = ownCard(ready.levels.cards, ready.levels.estimate);
+  return { result: ready.result, share: own?.share ?? null };
 }
 
 /** What is set in place as the screen arrives: opacity and scale, a beat after the one before. */

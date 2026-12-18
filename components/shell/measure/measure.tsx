@@ -23,7 +23,7 @@ import { preloadDial } from "@/lib/sound/dial";
 import { playThrow, preloadThrow, type Way } from "@/lib/sound/throw";
 import { cn } from "@/lib/utils";
 
-import { prefetchResult } from "../result/fetch";
+import { peekBoth, prefetchResult } from "../result/fetch";
 import { LevelsWaiting } from "../result/levels";
 import { DECK_OUT_MS, Deck, type DeckHandle, type Nudge, type Pending } from "./deck";
 import { SAMPLE_DICTATION } from "./explain";
@@ -34,12 +34,14 @@ const TELL: readonly MeasureLine[] = ["tell", "tell_2", "tell_3"];
 /** How often a card that is not being answered is looked at. */
 const WATCH_MS = 400;
 /**
- * The least and the most the last line is waited for before the screen moves
- * on. The least is also how long the wait for the level is seen: under it the
- * dial would be a flash, and the level something that was just there.
+ * How long the wait for the level is seen at the least: under it the dial
+ * would be a flash, and the level something that was just there. And the
+ * most it waits, for a line still being said and for the result to come;
+ * past that the next screen does its own waiting.
  */
-const LAST_LINE_MIN_MS = 1_900;
+const WAIT_MIN_MS = 1_900;
 const LAST_LINE_MAX_MS = 6_000;
+const RESULT_MAX_MS = 8_000;
 
 /** Where the cards are drawn from, for whoever opens this screen on purpose. */
 export type MeasureFrom = {
@@ -196,25 +198,31 @@ export function Measure({
   const unknownRun = useRef(0);
   const answeredAt = useRef(0);
 
-  // The end waits for its own line and not for a guess at its length; with
-  // no voice to wait for, it does not wait.
+  // The end says nothing (Joaquin, 17/dic: no "Listo, ya tengo tu nivel"): the
+  // dial is what says the level is being worked out. It hands over once the
+  // result has come, so the next screen opens on the level and not on a wait
+  // of its own, which was the dial leaving, coming back and leaving again. It
+  // also lets a line still being said finish, and gives up on both in time.
   const finish = useCallback(() => {
     const wait = (from: number) => {
-      if (speaking() && performance.now() - from < LAST_LINE_MAX_MS) {
-        return later(() => wait(from), 150);
+      const spent = performance.now() - from;
+      if (
+        (speaking() && spent < LAST_LINE_MAX_MS) ||
+        (peekBoth() === null && spent < RESULT_MAX_MS)
+      ) {
+        return later(() => wait(from), 100);
       }
       onDone();
     };
     const sinceAnswer = performance.now() - answeredAt.current;
     later(
       () => {
-        speak("done");
         const from = performance.now();
-        later(() => wait(from), LAST_LINE_MIN_MS);
+        later(() => wait(from), WAIT_MIN_MS);
       },
       Math.max(0, DECK_OUT_MS / 2 - sinceAnswer),
     );
-  }, [later, onDone, speak]);
+  }, [later, onDone]);
 
   /** What the service, or the list, says is on the table now. */
   const land = useCallback(
@@ -242,8 +250,8 @@ export function Measure({
         said.current,
       );
       if (line === "done") {
-        // The result is asked for while the last line is said, so the screen
-        // that follows has it by the time it is there.
+        // The result is asked for as the cards end, so the screen that
+        // follows has it by the time it is there.
         prefetchResult();
         finish();
       }
