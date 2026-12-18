@@ -22,7 +22,7 @@ import { Explain, ExplainComposer, type ComposerHandle } from "./explain";
 
 /** How far right a card of meanings is pulled before the bar is pointed at. */
 const ASK_AT_PX = 40;
-import { INKS, SURFACE, TONES, reducedMotion } from "./look";
+import { INKS, SURFACE, TONES, inkOf, reducedMotion } from "./look";
 import { Bar, useSlow } from "./shimmer";
 
 /** Degrees per pixel of drag. The card hinges from below, so a little goes far. */
@@ -307,7 +307,7 @@ export function Deck({
             aria-hidden
             className="absolute inset-0 -z-10 rounded-[24px] border border-black/[0.09] transition-opacity duration-300 dark:border-white/[0.1]"
             style={{
-              background: `color-mix(in oklch, ${INKS.blue} 55%, var(--card))`,
+              background: `color-mix(in oklch, ${inkOf(index + 1)} 60%, var(--card))`,
               transform: `translateY(${BEHIND.y}px) scale(${BEHIND.scale})`,
               transformOrigin: "50% 100%",
               opacity: done ? 0 : 1,
@@ -660,9 +660,9 @@ function Card({
         }
       >
         {card === null ? (
-          <Waiting stuck={pending === "stuck"} onRetry={onRetry} />
+          <Waiting ink={inkOf(id)} stuck={pending === "stuck"} onRetry={onRetry} />
         ) : card.kind === "word" ? (
-          <Face card={card} />
+          <Face card={card} ink={inkOf(id)} />
         ) : (
           // Swiped left it is stamped like a no, on the same corner.
           <div className="relative h-full">
@@ -698,14 +698,14 @@ const handover = (way: string) => `min(1, calc(${way} * 2))`;
  * how hard it is would be answering for the person. The list in the page
  * brings all three.
  */
-function Face({ card }: { card: WordCard }) {
+function Face({ card, ink }: { card: WordCard; ink: string }) {
 
   // Nothing here is drawn again as the card moves: each piece reads how far
   // along the card is and is its own layer, so a drag changes opacities the
   // compositor already holds.
   return (
     <div className={cn(SURFACE, "@container relative flex h-full flex-col overflow-hidden")}>
-      <Block />
+      <Block ink={ink} />
       {/* The answer the hand is giving, stamped where the tags were: on the
           corner the card is leaving behind, tipped the way it is going. */}
       <Stamp tone="yes" />
@@ -715,7 +715,7 @@ function Face({ card }: { card: WordCard }) {
         className="relative flex flex-1 flex-col"
         style={{ animation: `card-focus ${IN_MS}ms var(--ease-entrance) 40ms backwards` }}
       >
-        <div className={cn(BLOCK_ROOM, "flex flex-col p-[22px] pb-[18px]")}>
+        <div className={cn(BLOCK_ROOM, "flex flex-col p-[22px] pb-0")}>
         <div
           className="flex items-center justify-between gap-2 will-change-[opacity]"
           style={{ opacity: `calc(1 - ${handover(`max(${TO_YES}, ${TO_NO})`)})` }}
@@ -743,8 +743,8 @@ function Face({ card }: { card: WordCard }) {
               line: about 0.56em a letter at this weight. */}
           <p
             lang="en"
-            className="font-heading leading-[1.02] font-semibold tracking-[-0.035em] text-white"
-            style={{ fontSize: `min(46px, calc((100cqw - 44px) / ${card.word.length * 0.56}))` }}
+            className="font-heading leading-[1.02] font-bold tracking-[-0.035em] text-white"
+            style={{ fontSize: `min(52px, calc((100cqw - 44px) / ${card.word.length * 0.58}))` }}
           >
             {card.word}
           </p>
@@ -752,7 +752,7 @@ function Face({ card }: { card: WordCard }) {
         </div>
         </div>
 
-        <p className="px-[22px] pt-[18px] text-[16px] leading-snug text-white/80">
+        <p className="px-[22px] pt-3.5 pb-[26px] text-[15px] leading-[20px] text-white/75">
           ¿Sabés qué significa?
         </p>
       </div>
@@ -761,7 +761,7 @@ function Face({ card }: { card: WordCard }) {
 }
 
 /** How much of the card its colour takes: the word sits at the foot of it. */
-const BLOCK_ROOM = "h-[58%] shrink-0";
+const BLOCK_ROOM = "min-h-0 flex-1";
 /** A place a word will take, on the card's colour. */
 const ON_INK = "bg-white/[0.14] dark:bg-white/[0.14]";
 
@@ -771,12 +771,12 @@ const ON_INK = "bg-white/[0.14] dark:bg-white/[0.14]";
  * face, so it is already there while the word is still coming and nothing
  * jumps when it lands.
  */
-function Block() {
+function Block({ ink }: { ink: string }) {
   return (
     <div
       aria-hidden
       className="pointer-events-none absolute inset-0"
-      style={{ background: INKS.blue }}
+      style={{ background: ink }}
     >
       <div
         className="absolute inset-0 will-change-[opacity]"
@@ -786,9 +786,25 @@ function Block() {
         className="absolute inset-0 will-change-[opacity]"
         style={{ opacity: handover(TO_NO), background: INKS.no }}
       />
+      {/* Over whichever colour is showing, so the card is one material. */}
+      <div className="absolute inset-0 opacity-70 mix-blend-soft-light" style={{ backgroundImage: GRAIN }} />
+      <div className="absolute inset-0 opacity-50" style={{ backgroundImage: SPECKS }} />
     </div>
   );
 }
+
+const svg = (body: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='320' height='400'>${body}</svg>`,
+  )}")`;
+/** Paper: a fine even noise, which is what keeps a flat colour from reading as a screen fill. */
+const GRAIN = svg(
+  "<filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 1.1 -0.25'/></filter><rect width='100%' height='100%' filter='url(#g)'/>",
+);
+/** And a few dark flecks in it, sparse. */
+const SPECKS = svg(
+  "<filter id='s'><feTurbulence type='fractalNoise' baseFrequency='0.55' numOctaves='1' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.08  0 0 0 0 0.08  0 0 0 0 0.08  0 0 0 14 -9.6'/></filter><rect width='100%' height='100%' filter='url(#s)'/>",
+);
 
 /** A speech bubble, the one the first level's card is drawn with. */
 const BUBBLE =
@@ -802,12 +818,20 @@ const BUBBLE =
  * The word fills this same card when it lands, so nothing here is swapped
  * for it: its own face comes into focus over what was left.
  */
-function Waiting({ stuck, onRetry }: { stuck: boolean; onRetry?: () => void }) {
+function Waiting({
+  ink,
+  stuck,
+  onRetry,
+}: {
+  ink: string;
+  stuck: boolean;
+  onRetry?: () => void;
+}) {
   const bars = useSlow() && !stuck;
 
   return (
     <div className={cn(SURFACE, "@container relative flex h-full flex-col overflow-hidden")}>
-      <Block />
+      <Block ink={ink} />
       <div className="relative flex flex-1 flex-col">
         <p className="sr-only" role="status">
           {stuck ? "No pudimos traer la próxima palabra" : "Trayendo la próxima palabra"}
@@ -820,11 +844,11 @@ function Waiting({ stuck, onRetry }: { stuck: boolean; onRetry?: () => void }) {
             !bars && "scale-[0.98] opacity-0",
           )}
         >
-          <div className={cn(BLOCK_ROOM, "flex flex-col p-[22px] pb-[18px]")}>
+          <div className={cn(BLOCK_ROOM, "flex flex-col p-[22px] pb-0")}>
             <Bar className={cn(ON_INK, "h-[22px] w-[34%] rounded-full")} />
-            <Bar className={cn(ON_INK, "mt-auto h-[44px] w-[72%] rounded-[12px]")} />
+            <Bar className={cn(ON_INK, "mt-auto h-[48px] w-[72%] rounded-[12px]")} />
           </div>
-          <Bar className={cn(ON_INK, "mx-[22px] mt-[18px] h-[16px] w-[52%] rounded-[8px]")} />
+          <Bar className={cn(ON_INK, "mx-[22px] mt-4 mb-[28px] h-[16px] w-[52%] rounded-[8px]")} />
         </div>
         <div
           inert={!stuck}

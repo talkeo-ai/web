@@ -37,15 +37,27 @@ export const TONES = {
   blueDeep: "oklch(0.74 0.1 228)",
 } as const;
 /**
- * What a word card is made of: one deep colour edge to edge with white type
- * on it, the same in light and dark. No pastel and no fade: a field of one
- * confident colour is what reads as finished (Joaquin, 17/dic, on the flat
- * pastel block and then on the gradient: "infantil", "degradado barato").
+ * What a word card is made of: one muted colour edge to edge, with a fine
+ * grain over it and white type, the same in light and dark. Each card takes
+ * the next colour, so the deck is a hand of different cards and not one
+ * page repeated; none of them is near the green or the red an answer turns
+ * the card to. The colour says nothing about the word.
+ *
+ * Arrived at by elimination (Joaquin, 17/dic): a flat pastel block read as
+ * childish, a wash as a cheap gradient, one saturated blue as dated.
  */
 export const INKS = {
-  blue: "oklch(0.52 0.15 250)",
-  yes: "oklch(0.56 0.13 157)",
-  no: "oklch(0.58 0.19 27)",
+  cards: [
+    "oklch(0.56 0.075 250)",
+    "oklch(0.66 0.105 72)",
+    "oklch(0.5 0.075 320)",
+    "oklch(0.58 0.06 205)",
+    "oklch(0.4 0.012 70)",
+  ],
+  blue: "oklch(0.56 0.075 250)",
+  yes: "oklch(0.58 0.1 157)",
+  no: "oklch(0.6 0.14 27)",
 } as const;
+export const inkOf = (card: number) => INKS.cards[card % INKS.cards.length];
 /** How long a card's face takes to come into focus as it rises. */
 export const FACE_IN_MS = 300;
