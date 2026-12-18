@@ -358,17 +358,17 @@ export function ShellMock() {
               mode !== "voice" && "pointer-events-none scale-[0.98] opacity-0",
             )}
           >
-            {/* Lower on a tall window and higher on a short one, so the longest
-              question still fits under it without the panel scrolling. */}
-            {/* The cards need more of the height than a question does, so the orb
-              and what is under it rise for them, and come back down after. */}
+            {/* In one place on every stage, high: the questions used to hold it
+              lower than the cards and the result do, and on a laptop the
+              longest list of options then ran under the way on and scrolled
+              (Joaquin, 17/dic). The call that follows keeps its own, lower. */}
             <div
               className={cn(
                 "relative shrink-0 transition-[margin-top] duration-500",
                 EASE,
                 // On a phone the progress pill reaches under the orb's place,
                 // so the orb never rises past the pill's foot there.
-                measuring || resulting
+                before || measuring || resulting
                   ? "mt-[clamp(20px,6.5dvh,72px)] max-sm:mt-[clamp(66px,9dvh,84px)]"
                   : "mt-[clamp(40px,14dvh,128px)] max-sm:mt-[clamp(66px,calc(22dvh_-_76px),128px)]",
               )}
