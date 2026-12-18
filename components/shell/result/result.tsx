@@ -15,7 +15,7 @@ import { Levels, LevelsWaiting } from "./levels";
 
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 /** How long they are still, with nothing being said, before the voice says the way on. */
-const INVITE_AFTER_MS = 4_500;
+const INVITE_AFTER_MS = 3_000;
 
 type Load =
   | { state: "loading" }
