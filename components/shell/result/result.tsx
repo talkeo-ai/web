@@ -113,12 +113,10 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
       </div>
 
       {/* The way on is the screen's one call: the app's own primary button, as
-          wide as the card above it, saying what comes and what it is for. */}
+          wide as the card above it, saying what comes. Nothing beside it: a
+          line saying what the interview is for was one more thing to read. */}
       <div className="short:pt-2 shrink-0 px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex w-[min(372px,calc(100vw-56px))] flex-col items-center gap-2.5">
-          <p className="text-text-secondary short:hidden text-center text-[13px] leading-4">
-            Una charla corta para armar tu primera clase
-          </p>
+        <div className="mx-auto flex w-[min(372px,calc(100vw-56px))] flex-col items-center">
           <Cta type="button" size="lg" onClick={next} className="w-full">
             Empezar la entrevista
             <ArrowRightIcon />
