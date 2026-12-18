@@ -89,8 +89,14 @@ const tone = (band: string) => {
   const base = TONE[band] ?? "oklch(0.87 0 0)";
   return {
     "--tone": base,
-    "--tone-mid": `color-mix(in oklch, ${base}, black 16%)`,
-    "--tone-deep": `color-mix(in oklch, ${base}, black 45%)`,
+    // Deeper by lightness with the colour kept, not by adding black, which
+    // turned the orange to mud.
+    "--tone-mid": `oklch(from ${base} calc(l - 0.1) calc(c + 0.045) h)`,
+    "--tone-deep": `oklch(from ${base} calc(l - 0.3) calc(c + 0.02) h)`,
+    // The level's colour as a surface and as that surface's line and foot,
+    // the way an answer's key is tinted in the measurement.
+    "--tone-soft": `color-mix(in oklch, ${base} 34%, var(--card))`,
+    "--tone-edge": `color-mix(in oklch, ${base} 78%, var(--card))`,
   } as React.CSSProperties;
 };
 const INK = "text-[#111]";
@@ -164,7 +170,7 @@ const DRAWINGS: Record<string, Drawing> = {
     detail: (
       <path
         d="M60 102a17 17 0 0 1-17-17C43 74 54 70 59 57C63 68 77 73 77 85a17 17 0 0 1-17 17Z"
-        fill="var(--tone-mid)"
+        fill="var(--tone-deep)"
         strokeWidth="4"
       />
     ),
@@ -180,7 +186,7 @@ const DRAWINGS: Record<string, Drawing> = {
     ],
     detail: (
       <>
-        <circle cx="60" cy="46" r="10" fill="var(--tone-mid)" strokeWidth="4" />
+        <circle cx="60" cy="46" r="10" fill="var(--tone-deep)" strokeWidth="4" />
         <path d="M38 72H82" fill="none" strokeWidth="4" />
       </>
     ),
@@ -197,7 +203,7 @@ const DRAWINGS: Record<string, Drawing> = {
       <path
         d="M60 27l3.4 7 7.6 1-5.5 5.3 1.3 7.6L60 44.3l-6.8 3.6 1.3-7.6L49 35l7.6-1Z"
         transform="translate(60 72) scale(1.6) translate(-60 -38)"
-        fill="var(--tone-mid)"
+        fill="var(--tone-deep)"
         strokeWidth="3"
       />
     ),
@@ -216,7 +222,7 @@ const DRAWINGS: Record<string, Drawing> = {
     detail: (
       <path
         d="M60 27l3.4 7 7.6 1-5.5 5.3 1.3 7.6L60 44.3l-6.8 3.6 1.3-7.6L49 35l7.6-1Z"
-        fill="var(--tone-mid)"
+        fill="var(--tone-deep)"
         strokeWidth="4"
       />
     ),
@@ -228,42 +234,47 @@ function Art({ band }: { band: string }) {
   const drawing = DRAWINGS[band];
   if (!drawing) return null;
   const shapes = drawing.shapes.map((shape) =>
-    typeof shape === "string" ? { d: shape, fill: "#fff" } : { d: shape[0], fill: shape[1] },
+    typeof shape === "string"
+      ? { d: shape, fill: "var(--tone-mid)" }
+      : { d: shape[0], fill: "var(--tone-deep)" },
   );
+  // Flat, in the hand of the questions' icons: the object in the level's
+  // colour, its second parts and what is drawn on it a step deeper, and no
+  // black line or hard shade round it (Joaquin, 17/dic: the stickers read as
+  // childish). The lines that are left take the deeper tone.
   return (
     <svg viewBox="0 0 208 124" aria-hidden className="h-full w-auto overflow-visible">
-      {/* A finer line, a shorter shade and less of a lean than a sticker would have: drawn, not toy-like. */}
-      <g stroke="#111" strokeWidth="4.5" strokeLinejoin="round" strokeLinecap="round">
-        {/* The level's own tile, leaning the other way: the two read as a pair. */}
-        <g transform={`rotate(${drawing.tilt < 0 ? 4 : -4} 46 66)`}>
-          <rect x="13.5" y="33" width="68" height="68" rx="16" fill="#111" />
-          <rect x="10" y="29" width="68" height="68" rx="16" fill="#fff" />
+      <g
+        stroke="var(--tone-deep)"
+        strokeWidth="4.5"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      >
+        {/* The level's own tile: a key, as everything pressed on these screens is. */}
+        <g stroke="none">
+          <rect x="10" y="33" width="68" height="68" rx="16" fill="var(--tone-edge)" />
+          <rect x="10" y="27" width="68" height="68" rx="16" fill="#fff" />
           <text
             x="44"
-            y="75"
+            y="73"
             textAnchor="middle"
             fontSize="32"
             fontWeight="800"
             letterSpacing="-1"
-            fill="#111"
-            stroke="none"
+            fill="#25252b"
             className="font-heading"
           >
             {band}
           </text>
         </g>
-        <g transform={`translate(82 0) rotate(${drawing.tilt * 0.5} 60 62)`}>
-          {shapes.map(({ d }) => (
-            // One solid shade behind, no line of its own: a second outline is what made them look busy.
-            <path key={`deep-${d}`} d={d} transform="translate(3.5 4)" fill="#111" />
-          ))}
+        <g transform="translate(82 0)">
           {drawing.behind?.map((d) => (
-            <path key={d} d={d} fill="none" />
+            <path key={d} d={d} fill="none" strokeWidth="6" />
           ))}
           {shapes.map(({ d, fill }) => (
-            <path key={d} d={d} fill={fill} />
+            <path key={d} d={d} fill={fill} stroke="none" />
           ))}
-          {drawing.detail}
+          <g strokeWidth="0">{drawing.detail}</g>
         </g>
       </g>
     </svg>
@@ -272,10 +283,9 @@ function Art({ band }: { band: string }) {
 
 /** One material for the whole screen: the card's surface and a hairline. */
 const CARD_SURFACE = cn(
-  // A hairline of the type's own black, so it sits on the colour as well as on the white.
-  "bg-card overflow-hidden rounded-[24px] border border-black/[0.09] dark:border-white/[0.1]",
-  "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_10px_24px_-14px_rgb(0_0_0/0.16)]",
-  "dark:shadow-[0_1px_3px_rgb(0_0_0/0.35),0_12px_28px_-12px_rgb(0_0_0/0.6)]",
+  // The same key the questions' options and the measurement's cards are: one
+  // line all round and a thicker foot, and no soft shadow under it.
+  "bg-card overflow-hidden rounded-[20px] border-[1.5px] border-b-[5px] border-[#dedee3] dark:border-white/[0.16]",
 );
 
 /**
@@ -605,16 +615,16 @@ function Card({
       {own && arrived ? (
         <span
           className={cn(
-            INK,
-            "absolute -top-2.5 left-5 z-20 flex h-6 -rotate-3 items-center gap-1 rounded-full border-[1.5px] border-[#111] bg-white pr-2.5 pl-2",
-            "text-[11px] leading-3 font-semibold shadow-[2px_2.5px_0_#111]",
+            // A small badge on the card's line, as the answer's is on a word card.
+            "absolute -top-2.5 left-5 z-20 flex h-6 items-center gap-1 rounded-[9px] bg-[#25252b] pr-2.5 pl-2 text-white",
+            "text-[11px] leading-3 font-semibold shadow-[0_0_0_2.5px_var(--card)]",
             "animate-[level-pop_520ms_var(--ease-entrance)_backwards]",
           )}
           style={{
             animationDelay: reducedMotion() ? "0ms" : `${AFTER_COUNT_MS - 150}ms`,
           }}
         >
-          <svg viewBox="0 0 12 12" aria-hidden className="size-3" fill="#111">
+          <svg viewBox="0 0 12 12" aria-hidden className="size-3" fill="#fff">
             <path d="M6 .8a3.9 3.9 0 0 0-3.9 3.9c0 2.7 3 5.7 3.6 6.3a.45.45 0 0 0 .6 0c.6-.6 3.6-3.6 3.6-6.3A3.9 3.9 0 0 0 6 .8Zm0 5.4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z" />
           </svg>
           Tu nivel
@@ -632,7 +642,10 @@ function Card({
         ) : null}
 
         <div
-          className={cn(INK, "relative shrink-0 bg-[var(--tone)] px-5")}
+          className={cn(
+            INK,
+            "relative shrink-0 border-b-[1.5px] border-[var(--tone-edge)] bg-[var(--tone-soft)] px-5 dark:text-white",
+          )}
           style={{ paddingBlock: "clamp(12px, 4.2cqh, 20px)" }}
         >
           {DRAWINGS[card.band] ? (
@@ -692,9 +705,12 @@ function Card({
               <p className="text-[13px] leading-4 font-medium opacity-80">de este nivel</p>
             </div>
 
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.12]">
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.12]">
               {/* It fills as the number rises, the first card's too. */}
-              <div className="h-full rounded-full bg-[#111]" style={{ width: `${counted}%` }} />
+              <div
+                className="h-full rounded-full bg-[var(--tone-mid)]"
+                style={{ width: `${counted}%` }}
+              />
             </div>
           </div>
         </div>
@@ -901,9 +917,10 @@ function Arrow({
       className={cn(
         className,
         "text-foreground absolute inset-y-0 z-[4] my-auto flex size-11 cursor-pointer items-center justify-center rounded-full outline-none max-[719px]:hidden",
-        "bg-card border-border border shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_12px_-4px_rgb(0_0_0/0.14)] dark:shadow-[0_2px_8px_rgb(0_0_0/0.5)]",
-        "transition-[scale,opacity] duration-200 hover:scale-[1.06] active:scale-[0.94] disabled:pointer-events-none disabled:scale-90 disabled:opacity-0",
-        "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
+        // A key, and it sinks onto its foot when pressed.
+        "bg-card border-[1.5px] [--edge:#dedee3] dark:[--edge:rgb(255_255_255/0.16)] border-[var(--edge)] shadow-[0_4px_0_0_var(--edge)]",
+        "transition-[translate,box-shadow,scale,opacity] duration-150 active:translate-y-[4px] active:shadow-[0_0_0_0_var(--edge)] disabled:pointer-events-none disabled:scale-90 disabled:opacity-0",
+        "focus-visible:border-[#22a6d6]",
       )}
     >
       <svg
