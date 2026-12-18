@@ -22,7 +22,7 @@ import { Explain, ExplainComposer, type ComposerHandle } from "./explain";
 
 /** How far right a card of meanings is pulled before the bar is pointed at. */
 const ASK_AT_PX = 40;
-import { SURFACE, TONES, reducedMotion } from "./look";
+import { INKS, SURFACE, TONES, reducedMotion } from "./look";
 import { Bar, useSlow } from "./shimmer";
 
 /** Degrees per pixel of drag. The card hinges from below, so a little goes far. */
@@ -307,7 +307,7 @@ export function Deck({
             aria-hidden
             className="absolute inset-0 -z-10 rounded-[24px] border border-black/[0.09] transition-opacity duration-300 dark:border-white/[0.1]"
             style={{
-              background: `color-mix(in oklch, ${TONES.blue} 28%, var(--card))`,
+              background: `color-mix(in oklch, ${INKS.blue} 55%, var(--card))`,
               transform: `translateY(${BEHIND.y}px) scale(${BEHIND.scale})`,
               transformOrigin: "50% 100%",
               opacity: done ? 0 : 1,
@@ -705,18 +705,6 @@ function Face({ card }: { card: WordCard }) {
   // compositor already holds.
   return (
     <div className={cn(SURFACE, "@container relative flex h-full flex-col overflow-hidden")}>
-      {/* The side's tint, faint, as strong as the hand is sure: the same
-          green and red the answers under the deck are. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 will-change-[opacity]"
-        style={{ opacity: TO_YES, background: `color-mix(in oklch, ${TONES.yes} 42%, transparent)` }}
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 will-change-[opacity]"
-        style={{ opacity: TO_NO, background: `color-mix(in oklch, ${TONES.no} 42%, transparent)` }}
-      />
       <Block />
       {/* The answer the hand is giving, stamped where the tags were: on the
           corner the card is leaving behind, tipped the way it is going. */}
@@ -736,7 +724,7 @@ function Face({ card }: { card: WordCard }) {
               the same place on a card with tags and on one without. */}
           <span
             className={cn(
-              "text-foreground/60 py-1 text-[11px] leading-4 font-semibold tracking-[0.09em] uppercase",
+              "py-1 text-[11px] leading-4 font-semibold tracking-[0.09em] text-white/70 uppercase",
               !card.pos && "invisible",
             )}
           >
@@ -744,7 +732,7 @@ function Face({ card }: { card: WordCard }) {
           </span>
           {/* The band as the result draws it: a white tile with a hard shade, leaning. */}
           {card.band && (
-            <span className="text-foreground/70 border-foreground/15 bg-card/60 rounded-full border px-2.5 py-[3px] text-[12px] leading-4 font-semibold tabular-nums">
+            <span className="rounded-full bg-white/[0.16] px-2.5 py-1 text-[12px] leading-4 font-semibold text-white tabular-nums">
               {card.band}
             </span>
           )}
@@ -755,16 +743,16 @@ function Face({ card }: { card: WordCard }) {
               line: about 0.56em a letter at this weight. */}
           <p
             lang="en"
-            className="font-heading text-foreground leading-[1.02] font-semibold tracking-[-0.035em]"
+            className="font-heading leading-[1.02] font-semibold tracking-[-0.035em] text-white"
             style={{ fontSize: `min(46px, calc((100cqw - 44px) / ${card.word.length * 0.56}))` }}
           >
             {card.word}
           </p>
-          {card.ipa && <p className="mt-1.5 text-[15px] text-foreground/55">{card.ipa}</p>}
+          {card.ipa && <p className="mt-1.5 text-[15px] text-white/65">{card.ipa}</p>}
         </div>
         </div>
 
-        <p className="text-text-secondary px-[22px] pt-[18px] text-[16px] leading-snug">
+        <p className="px-[22px] pt-[18px] text-[16px] leading-snug text-white/80">
           ¿Sabés qué significa?
         </p>
       </div>
@@ -774,41 +762,29 @@ function Face({ card }: { card: WordCard }) {
 
 /** How much of the card its colour takes: the word sits at the foot of it. */
 const BLOCK_ROOM = "h-[58%] shrink-0";
+/** A place a word will take, on the card's colour. */
+const ON_INK = "bg-white/[0.14] dark:bg-white/[0.14]";
 
 /**
- * A colour as light falling on the card: strongest in the corner the word is
- * read from, gone by the question. No edge and no flat field, which next to
- * the type read as a toy (Joaquin, 17/dic: "infantil y poco premium").
- */
-const wash = (tone: string) =>
-  [
-    `radial-gradient(120% 70% at 12% 0%, color-mix(in oklch, ${tone} 62%, transparent), transparent 72%)`,
-    `radial-gradient(90% 55% at 100% 8%, color-mix(in oklch, ${tone} 34%, transparent), transparent 70%)`,
-  ].join(", ");
-
-/**
- * The card's colour: the brand's blue, washed over the part the word is on.
- * It turns to the answer's colour as the card goes that way. A layer of its
- * own under the face, so it is already there while the word is still coming
- * and nothing jumps when it lands.
+ * The card's colour, edge to edge: a deep blue, which turns whole to the
+ * answer's colour as the card goes that way. A layer of its own under the
+ * face, so it is already there while the word is still coming and nothing
+ * jumps when it lands.
  */
 function Block() {
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0">
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0"
+      style={{ background: INKS.blue }}
+    >
       <div
         className="absolute inset-0 will-change-[opacity]"
-        style={{
-          opacity: `calc(1 - ${handover(`max(${TO_YES}, ${TO_NO})`)})`,
-          background: wash(TONES.blueDeep),
-        }}
+        style={{ opacity: handover(TO_YES), background: INKS.yes }}
       />
       <div
         className="absolute inset-0 will-change-[opacity]"
-        style={{ opacity: handover(TO_YES), background: wash(TONES.yesStrong) }}
-      />
-      <div
-        className="absolute inset-0 will-change-[opacity]"
-        style={{ opacity: handover(TO_NO), background: wash(TONES.noStrong) }}
+        style={{ opacity: handover(TO_NO), background: INKS.no }}
       />
     </div>
   );
@@ -845,10 +821,10 @@ function Waiting({ stuck, onRetry }: { stuck: boolean; onRetry?: () => void }) {
           )}
         >
           <div className={cn(BLOCK_ROOM, "flex flex-col p-[22px] pb-[18px]")}>
-            <Bar className="h-[22px] w-[34%] rounded-full" />
-            <Bar className="mt-auto h-[44px] w-[72%] rounded-[12px]" />
+            <Bar className={cn(ON_INK, "h-[22px] w-[34%] rounded-full")} />
+            <Bar className={cn(ON_INK, "mt-auto h-[44px] w-[72%] rounded-[12px]")} />
           </div>
-          <Bar className="mx-[22px] mt-[18px] h-[16px] w-[52%] rounded-[8px]" />
+          <Bar className={cn(ON_INK, "mx-[22px] mt-[18px] h-[16px] w-[52%] rounded-[8px]")} />
         </div>
         <div
           inert={!stuck}
@@ -858,13 +834,13 @@ function Waiting({ stuck, onRetry }: { stuck: boolean; onRetry?: () => void }) {
             !stuck && "pointer-events-none scale-[0.98] opacity-0",
           )}
         >
-          <p className="text-text-secondary text-[15px] leading-[1.4]">
+          <p className="text-[15px] leading-[1.4] text-white/85">
             No pudimos traer la próxima palabra.
           </p>
           <button
             type="button"
             onClick={onRetry}
-            className="bg-foreground text-background cursor-pointer rounded-full px-5 py-2.5 text-[14px] font-medium outline-none transition-[scale,opacity] duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]"
+            className="cursor-pointer rounded-full bg-white px-5 py-2.5 text-[14px] font-medium text-[#111] outline-none transition-[scale,opacity] duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:shadow-[0_0_0_3px_rgb(255_255_255/0.4)]"
           >
             Reintentar
           </button>
@@ -937,30 +913,30 @@ function Stamp({ tone }: { tone: "yes" | "no" | "write" }) {
         scale: `calc(0.8 + 0.2 * ${shown})`,
       }}
     >
-      {/* A sticker in the result's hand: a flat disc of the answer's colour,
-          a thick black line and one hard shade. */}
-      <svg viewBox="0 0 72 72" className="size-[62px] overflow-visible">
-        <g stroke="#111" strokeWidth="4.5" strokeLinejoin="round" strokeLinecap="round">
+      {/* A white disc with the mark in the answer's colour: it reads on the
+          card's colour and on the white card of meanings alike. */}
+      <svg
+        viewBox="0 0 72 72"
+        className="size-[52px] overflow-visible drop-shadow-[0_2px_6px_rgb(0_0_0/0.18)]"
+      >
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <circle cx="36" cy="36" r="30" fill="#fff" />
           {tone === "write" ? (
-            <g transform="translate(2 4) scale(0.56)">
-              <path d={BUBBLE} transform="translate(6 7)" fill="#111" strokeWidth="8" />
-              <path d={BUBBLE} fill={TONES.blue} strokeWidth="8" />
-              <g fill="#111" stroke="none">
+            <g transform="translate(9 10.5) scale(0.46)" stroke="none">
+              <path d={BUBBLE} fill={INKS.blue} />
+              <g fill="#fff">
                 <circle cx="40" cy="48" r="6" />
                 <circle cx="59" cy="48" r="6" />
                 <circle cx="78" cy="48" r="6" />
               </g>
             </g>
           ) : (
-            <>
-              <circle cx="39.5" cy="40" r="29" fill="#111" />
-              <circle cx="36" cy="36" r="29" fill={tone === "yes" ? TONES.yesStrong : TONES.noStrong} />
-              <path
-                d={tone === "yes" ? "M23 37.5l9 9 17.5-19" : "M26 26l20 20M46 26L26 46"}
-                fill="none"
-                strokeWidth="6.5"
-              />
-            </>
+            <path
+              d={tone === "yes" ? "M23 37.5l9 9 17.5-19" : "M26 26l20 20M46 26L26 46"}
+              fill="none"
+              stroke={tone === "yes" ? INKS.yes : INKS.no}
+              strokeWidth="6.5"
+            />
           )}
         </g>
       </svg>

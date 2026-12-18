@@ -36,5 +36,16 @@ export const TONES = {
   blue: "oklch(0.87 0.07 225)",
   blueDeep: "oklch(0.74 0.1 228)",
 } as const;
+/**
+ * What a word card is made of: one deep colour edge to edge with white type
+ * on it, the same in light and dark. No pastel and no fade: a field of one
+ * confident colour is what reads as finished (Joaquin, 17/dic, on the flat
+ * pastel block and then on the gradient: "infantil", "degradado barato").
+ */
+export const INKS = {
+  blue: "oklch(0.52 0.15 250)",
+  yes: "oklch(0.56 0.13 157)",
+  no: "oklch(0.58 0.19 27)",
+} as const;
 /** How long a card's face takes to come into focus as it rises. */
 export const FACE_IN_MS = 300;
