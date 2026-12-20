@@ -367,7 +367,7 @@ export function ShellMock() {
                 share="shell-orb"
                 default="none"
               >
-                <div className="bg-surface-secondary border-border shadow-raised relative size-14 overflow-hidden rounded-full border">
+                <div className="bg-surface-secondary border-border shadow-raised relative z-10 size-14 overflow-hidden rounded-full border">
                   <div className="relative h-full w-full">
                     <OrbWidget />
                   </div>
