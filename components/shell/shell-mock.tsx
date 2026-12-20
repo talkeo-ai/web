@@ -53,12 +53,13 @@ import { cn } from "@/lib/utils";
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
 /**
- * Frosted glass, the way iOS draws what floats over content: a see-through
- * fill that blurs and saturates what is behind it, a bright hairline on top
- * and a soft drop under it.
+ * Frosted glass, the way iOS draws what floats over content: a nearly solid
+ * fill that blurs what passes behind it, a border that reads on white, a
+ * bright hairline on top and a soft drop under it. Mostly see-through it
+ * lost its edge on the white panel (Joaquin, 20/dic).
  */
 const GLASS =
-  "bg-white/55 backdrop-blur-xl backdrop-saturate-150 border border-white/70 shadow-[inset_0_1px_0_rgb(255_255_255/0.8),0_8px_24px_-10px_rgb(0_0_0/0.18),0_1px_2px_rgb(0_0_0/0.06)] dark:bg-white/[0.08] dark:border-white/[0.12] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_8px_24px_-10px_rgb(0_0_0/0.6)]";
+  "bg-white/85 backdrop-blur-xl backdrop-saturate-150 border border-black/[0.09] shadow-[inset_0_1px_0_rgb(255_255_255/0.9),0_8px_24px_-10px_rgb(0_0_0/0.18),0_1px_2px_rgb(0_0_0/0.06)] dark:bg-[#262626]/85 dark:border-white/[0.12] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_8px_24px_-10px_rgb(0_0_0/0.6)]";
 
 export function ShellMock() {
   // The screen opens on the tapped questions, becomes the call when the last
@@ -377,7 +378,7 @@ export function ShellMock() {
               <p
                 aria-hidden={before}
                 className={cn(
-                  `text-foreground absolute top-full left-1/2 mt-2 -translate-x-1/2 rounded-full px-4 py-1 text-[15px] font-semibold whitespace-nowrap transition-[opacity,scale] duration-300 ${GLASS}`,
+                  `text-foreground absolute top-full left-1/2 -mt-1.5 -translate-x-1/2 rounded-full px-4 py-1 text-[15px] font-semibold whitespace-nowrap transition-[opacity,scale] duration-300 ${GLASS}`,
                   EASE,
                   before && "scale-90 opacity-0",
                 )}
