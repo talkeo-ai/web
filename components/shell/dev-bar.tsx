@@ -77,6 +77,12 @@ const STAGES: readonly {
     ],
   },
   {
+    id: "call",
+    label: "Llamada",
+    real: [["Abrir", { stage: "call", at: "run" }]],
+    preview: [["De muestra", { stage: "call", at: "run" }]],
+  },
+  {
     id: "measure",
     label: "Tarjetas",
     real: [
@@ -94,12 +100,6 @@ const STAGES: readonly {
     label: "Resultado",
     real: [["Abrir", { stage: "result", at: "run" }]],
     preview: [["De muestra", { stage: "result", at: "run" }]],
-  },
-  {
-    id: "call",
-    label: "Llamada",
-    real: [["Abrir", { stage: "call", at: "run" }]],
-    preview: [["De muestra", { stage: "call", at: "run" }]],
   },
 ];
 
@@ -194,18 +194,15 @@ export function DevBar({
       if (words) return setAsking({ kind: "overwrite", words, jump });
     }
 
-    if (jump.stage === "measure" && !got.questions) {
+    if ((jump.stage === "measure" || jump.stage === "call") && !got.questions) {
       return setAsking({
         kind: "complete",
         upTo: "questions",
         jump,
-        words: `A ${who} le ${missing === 1 ? "falta 1 pregunta" : `faltan ${missing || got.of || "las"} preguntas`}. Se completan con respuestas de prueba y se abren las tarjetas.`,
+        words: `A ${who} le ${missing === 1 ? "falta 1 pregunta" : `faltan ${missing || got.of || "las"} preguntas`}. Se completan con respuestas de prueba y ${jump.stage === "call" ? "se abre la llamada" : "se abren las tarjetas"}.`,
       });
     }
-    if (
-      (jump.stage === "result" || jump.stage === "call") &&
-      got.measure !== "done"
-    ) {
+    if (jump.stage === "result" && got.measure !== "done") {
       return setAsking({
         kind: "complete",
         upTo: "measure",

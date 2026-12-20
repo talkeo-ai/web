@@ -55,9 +55,9 @@ import { cn } from "@/lib/utils";
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
 export function ShellMock() {
-  // The screen opens on the tapped questions, becomes the word cards when the
-  // last one is answered, and the call when the last card is. All three sit
-  // under the same orb, which never moves.
+  // The screen opens on the tapped questions, becomes the call when the last
+  // one is answered, the word cards when the call is hung up, and the result
+  // when the last card is. All of them sit under the same orb.
   const [stage, setStage] = useState<Stage>("questions");
   // Counted up by every jump made with the development switch, so the stage
   // jumped to starts over instead of showing how it was left.
@@ -85,11 +85,18 @@ export function ShellMock() {
   // saying so, including through the calls that come after.
   const [call, setCall] = useState(1);
   const [ended, setEnded] = useState(false);
+  // Hanging up the call after the questions is what opens the cards.
   const hangUp = () => {
     setInCall(false);
     setEnded(true);
     setMuted(false);
-    setMode("chat");
+    setMode("voice");
+    setStage("measure");
+  };
+  const toCall = () => {
+    setStage("call");
+    setInCall(true);
+    setCall((value) => value + 1);
   };
   // Two ways in. From the field's own button the call starts where they are,
   // in the chat. From the switch, going to voice changes the mode and starts
@@ -285,26 +292,26 @@ export function ShellMock() {
             {/* It never opens on zero: the first question already counts as
                 being on the way, and every answer moves it. */}
             <Progress
-              done={
-                asking ? (step === 0 ? 1 : 2) : measuring || resulting ? 3 : 4
-              }
+              done={asking ? (step === 0 ? 1 : 2) : stage === "call" ? 2 : 3}
               part={
                 asking
                   ? step === 0
                     ? 0
                     : (step - 1) / 6
-                  : measuring
-                    ? cards.answered / cards.of
-                    : resulting
-                      ? 1
-                      : 0
+                  : stage === "call"
+                    ? 1
+                    : measuring
+                      ? cards.answered / cards.of
+                      : 1
               }
               percent={
                 asking
                   ? 5 + step * 5
-                  : measuring
-                    ? 40 + Math.round((cards.answered / cards.of) * 30)
-                    : 70
+                  : stage === "call"
+                    ? 38
+                    : measuring
+                      ? 40 + Math.round((cards.answered / cards.of) * 30)
+                      : 70
               }
             />
             {/* The corner holds one control at a time: the sound while there
@@ -408,7 +415,7 @@ export function ShellMock() {
                     onStep={setStep}
                     onDone={(answers) => {
                       setQuestions(answers);
-                      setStage("measure");
+                      toCall();
                     }}
                   />
                 ) : null}
@@ -427,7 +434,7 @@ export function ShellMock() {
                     : "pointer-events-none scale-[0.98] opacity-0",
                 )}
               >
-                {asking || !ready ? null : (
+                {asking || stage === "call" || !ready ? null : (
                   <Measure
                     key={visit}
                     from={measureFrom}
@@ -450,15 +457,11 @@ export function ShellMock() {
                     : "pointer-events-none scale-[0.98] opacity-0",
                 )}
               >
-                {resulting || stage === "call" ? (
+                {resulting ? (
                   <Result
                     key={visit}
                     active={resulting && mode === "voice"}
-                    onDone={() => {
-                      setStage("call");
-                      setInCall(true);
-                      setCall((value) => value + 1);
-                    }}
+                    onDone={() => {}}
                   />
                 ) : null}
               </div>
