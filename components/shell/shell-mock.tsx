@@ -273,6 +273,7 @@ export function ShellMock() {
             {/* It never opens on zero: the first question already counts as
                 being on the way, and every answer moves it. */}
             <Progress
+              compact={!before}
               done={asking ? (step === 0 ? 1 : 2) : stage === "call" ? 2 : 3}
               part={
                 asking
@@ -359,7 +360,9 @@ export function ShellMock() {
                 // so the orb never rises past the pill's foot there.
                 before
                   ? "mt-[clamp(20px,6.5dvh,72px)] max-sm:mt-[clamp(66px,9dvh,84px)]"
-                  : "mt-6 max-sm:mt-[62px]",
+                  : // Its top on the line of the progress pill and the call
+                    // button, the same 16px from the edge on every size.
+                    "mt-4",
               )}
             >
               <ViewTransition
@@ -624,7 +627,7 @@ function ChatMock({
 
   return (
     // The top clears the orb and the name pill under it.
-    <div className="flex w-full max-w-[640px] flex-1 flex-col pt-[138px] pb-4 max-sm:pt-[172px]">
+    <div className="flex w-full max-w-[640px] flex-1 flex-col pt-[118px] pb-4">
       {/* What they sent, in order. Nothing answers yet. */}
       <div className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-4">
         {sent.map((message, index) => (
@@ -807,7 +810,13 @@ function Progress({
   done,
   part,
   percent,
+  compact = false,
 }: {
+  /**
+   * On a phone the closed pill keeps only the ring and the figure, so the
+   * orb at the top of the conversation fits beside it.
+   */
+  compact?: boolean;
   /** Which step is in progress, counted from one. */
   done: number;
   /** How far through that step, 0 to 1. */
@@ -920,11 +929,19 @@ function Progress({
               className="animate-[shell-ring_900ms_cubic-bezier(0.2,0.8,0,1)_500ms_both] transition-[--ring-to] duration-500 ease-[cubic-bezier(0.2,0.8,0,1)]"
             />
           </svg>
-          <span className="text-foreground text-[13px] font-[500] tracking-[-0.005em]">
+          <span
+            className={cn(
+              "text-foreground text-[13px] font-[500] tracking-[-0.005em]",
+              compact && "max-sm:hidden",
+            )}
+          >
             {STEPS[done - 1]![0]}
           </span>
           <span
-            className="bg-text-secondary/40 size-[3px] rounded-full"
+            className={cn(
+              "bg-text-secondary/40 size-[3px] rounded-full",
+              compact && "max-sm:hidden",
+            )}
             aria-hidden
           />
           <span className="text-text-secondary text-[13px] tabular-nums">
