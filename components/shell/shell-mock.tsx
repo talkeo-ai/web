@@ -44,6 +44,7 @@ import {
   type Answers,
 } from "@/lib/onboarding/questions";
 
+import { ArrowRightIcon } from "./icons/generated/arrow-right-icon";
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
 import { cn } from "@/lib/utils";
 
@@ -328,9 +329,10 @@ export function ShellMock() {
               <button
                 type="button"
                 onClick={hangUp}
-                className={`text-foreground flex h-11 cursor-pointer items-center rounded-full px-4 text-[14px] font-[500] transition-[scale] duration-200 active:scale-95 ${GLASS}`}
+                className={`text-foreground flex h-11 cursor-pointer items-center gap-1.5 rounded-full pr-3.5 pl-4 text-[14px] font-[500] transition-[scale] duration-200 active:scale-95 ${GLASS}`}
               >
                 Saltar
+                <ArrowRightIcon size={16} />
               </button>
               <div
                 className={cn(
