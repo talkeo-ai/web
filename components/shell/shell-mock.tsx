@@ -314,20 +314,47 @@ export function ShellMock() {
             >
               <SoundToggle />
             </div>
-            <button
-              type="button"
-              aria-label="Llamar a Talkeo"
-              title="Llamar"
-              inert={before || inCall}
-              onClick={startCall}
+            {/* In the conversation: skip it, which opens the cards the way
+                hanging up does, and call Talkeo when no call is on. The call
+                button folds away during a call, so skip keeps the corner. */}
+            <div
+              inert={before}
               className={cn(
-                `text-foreground absolute top-4 right-4 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-300 active:scale-95 ${GLASS}`,
+                "absolute top-4 right-4 z-10 flex items-center transition-[opacity,scale] duration-300",
                 EASE,
-                (before || inCall) && "scale-90 opacity-0",
+                before && "scale-90 opacity-0",
               )}
             >
-              <PhoneIcon size={20} />
-            </button>
+              <button
+                type="button"
+                onClick={hangUp}
+                className={`text-foreground flex h-11 cursor-pointer items-center rounded-full px-4 text-[14px] font-[500] transition-[scale] duration-200 active:scale-95 ${GLASS}`}
+              >
+                Saltar
+              </button>
+              <div
+                className={cn(
+                  "flex justify-end overflow-visible transition-[width] duration-300",
+                  EASE,
+                  inCall ? "w-0" : "w-[52px]",
+                )}
+              >
+                <button
+                  type="button"
+                  aria-label="Llamar a Talkeo"
+                  title="Llamar"
+                  inert={inCall}
+                  onClick={startCall}
+                  className={cn(
+                    `text-foreground flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-300 active:scale-95 ${GLASS}`,
+                    EASE,
+                    inCall && "scale-90 opacity-0",
+                  )}
+                >
+                  <PhoneIcon size={20} />
+                </button>
+              </div>
+            </div>
             {DEVELOPMENT ? (
               // In line with the progress pill above it. The framework's own
               // badge is sent to the other corner in `next.config.ts`.
