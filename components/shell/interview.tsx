@@ -17,7 +17,6 @@ import {
   type OpenedInterview,
 } from "@/app/[locale]/(app)/onboarding/actions";
 import { MicNotice } from "@/components/onboarding/mic-notice";
-import { Surface } from "@/components/onboarding/surface";
 import { VoiceGlow } from "@/components/onboarding/voice-glow";
 import { Button } from "@/components/ui/button";
 import { voice } from "@/lib/audio/voice";
@@ -202,7 +201,7 @@ function useClosing(run: Run | null, onDone: () => void) {
 
 /**
  * The interview by voice, under the orb: what Talkeo is saying, what it heard,
- * the card it is asking about, and the call's two controls. Before the call
+ * and the call's two controls. Before the call
  * there is one thing to do, start talking, and the way to write instead.
  */
 export function InterviewVoice({
@@ -227,7 +226,6 @@ export function InterviewVoice({
 
   const words = saying(run);
   const heard = heardSoFar(run.conversation.transcript);
-  const card = run.surfaceReady ? run.surface : null;
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col items-center">
@@ -250,20 +248,6 @@ export function InterviewVoice({
         >
           {heard}
         </p>
-        {card ? (
-          <div
-            key={`${card.kind}:${card.card ?? ""}`}
-            className="mt-4 w-full max-w-[400px] animate-[shell-arrive_340ms_cubic-bezier(0.2,0.8,0,1)_backwards] pb-2"
-          >
-            <Surface
-              surface={card}
-              pending={run.outbox.pending.some(
-                (edit) => edit.card === card.card,
-              )}
-              onAnswer={run.answerSurface}
-            />
-          </div>
-        ) : null}
         {run.callNotice ? (
           <MicNotice notice={run.callNotice} className="mt-4 max-w-[400px]" />
         ) : null}
@@ -352,7 +336,7 @@ export function InterviewVoice({
 }
 
 /**
- * The same interview, written: the thread, the card being asked about, and the
+ * The same interview, written: the thread and the
  * field. A call can go on under it; the field's row carries its controls.
  */
 export function InterviewChat({
@@ -384,7 +368,6 @@ export function InterviewChat({
   if (!run) return null;
   const { conversation } = run;
   const action = composerAction({ text, inCall: run.inCall });
-  const card = run.surfaceReady ? run.surface : null;
 
   return (
     <div className="flex w-full max-w-[640px] flex-1 flex-col pt-20 pb-4">
@@ -406,20 +389,6 @@ export function InterviewChat({
           <p className="text-foreground max-w-[80%] self-start py-1 text-[14px] leading-[1.5] whitespace-pre-wrap select-text">
             {live}
           </p>
-        ) : null}
-        {card ? (
-          <div
-            key={`${card.kind}:${card.card ?? ""}`}
-            className="w-full max-w-[400px] animate-[shell-arrive_340ms_cubic-bezier(0.2,0.8,0,1)_backwards]"
-          >
-            <Surface
-              surface={card}
-              pending={run.outbox.pending.some(
-                (edit) => edit.card === card.card,
-              )}
-              onAnswer={run.answerSurface}
-            />
-          </div>
         ) : null}
         <div ref={foot} />
       </div>
