@@ -82,6 +82,22 @@ describe("a turn", () => {
     ]);
   });
 
+  it("waits unlit for the call's voice, lights up as it plays, and keeps a cut", () => {
+    let state = through([started]);
+    expect(state.heard).toEqual({ turn: "tt_1", words: 0 });
+    state = advance(state, {
+      kind: "message",
+      message: { kind: "heard_until", turn_id: "tt_1", words: 2, cut: false },
+    });
+    expect(state.heard).toEqual({ turn: "tt_1", words: 2 });
+    state = advance(state, {
+      kind: "message",
+      message: { kind: "heard_until", turn_id: "tt_1", words: 3, cut: true },
+    });
+    expect(state.cuts).toEqual({ tt_1: 3 });
+    expect(state.heard).toBeNull();
+  });
+
   it("is settled by its result and not by the fragments", () => {
     const state = through([
       started,

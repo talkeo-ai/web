@@ -77,9 +77,18 @@ export type Conversation = {
    * other stage gets the same distinction from the card's own state.
    */
   confirmed: readonly string[];
+  /**
+   * How far the call's voice has got into its turn, as the room plays it: the
+   * words up to there are lit. Null when the call is not speaking.
+   */
+  heard: { turn: string; words: number } | null;
+  /** Turns they cut, by id: how many words were heard before they did. */
+  cuts: Readonly<Record<string, number>>;
 };
 
 export const noConversation: Conversation = {
+  heard: null,
+  cuts: {},
   thread: [],
   turn: null,
   transcript: { settled: "", guess: "" },
@@ -97,6 +106,8 @@ export type ConversationAction =
   | { kind: "message"; message: InterviewMessage }
   /** They typed something and it went out. Shown here rather than waited for. */
   | { kind: "said"; text: string }
+  /** A call started or ended: how far its voice had got starts over. */
+  | { kind: "call changed" }
   /** Everything the service already knows, on a screen that just opened. */
   | {
       kind: "restored";
@@ -175,6 +186,10 @@ export function advance(
     };
   }
 
+  if (action.kind === "call changed") {
+    return state.heard ? { ...state, heard: null } : state;
+  }
+
   if (action.kind === "restored") {
     // ⚠ It arrives late — the cache is read asynchronously — and by then the
     // socket may already have said something. What is on screen is then ahead of
@@ -235,6 +250,8 @@ function fold(state: Conversation, message: InterviewMessage): Conversation {
           timings: [],
           at: (spoken.thread ?? state.thread).length,
         },
+        // Nothing of it played yet: in a call its words wait unlit for the room.
+        heard: { turn: message.turn_id, words: 0 },
         stage: message.stage || state.stage,
         stagesTotal: message.stages_total || state.stagesTotal,
         answering: true,
@@ -326,6 +343,15 @@ function fold(state: Conversation, message: InterviewMessage): Conversation {
         answering: false,
         failed: message.error.message,
       };
+
+    case "heard_until":
+      return message.cut
+        ? {
+            ...state,
+            heard: null,
+            cuts: { ...state.cuts, [message.turn_id]: message.words },
+          }
+        : { ...state, heard: { turn: message.turn_id, words: message.words } };
 
     // Whether a room is attached is the call's business and not part of what
     // was said: the hook reads it before it gets here.

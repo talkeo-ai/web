@@ -752,19 +752,26 @@ export function ChatView({
   const live = shown && inCall;
   const [text, setText] = useState("");
   const action = composerAction({ text, inCall });
+  // The newest line in view as it arrives or grows, unless they scrolled up to
+  // read something: then the thread stays where they put it until they come
+  // back down.
+  const following = useRef(true);
   const send = () => {
     const words = text.trim();
     if (!words) return;
+    // What they just sent is what they look at.
+    following.current = true;
     onSend(words);
     setText("");
   };
   const mic = useMicMeter(live && !muted && !glow);
   const thread = useRef<HTMLDivElement>(null);
-  // The newest line in view as it arrives or grows.
   const last = messages.at(-1);
   useEffect(() => {
     const box = thread.current;
-    if (box) box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+    if (box && following.current) {
+      box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+    }
   }, [messages.length, last?.text]);
   // Read through a ref-free closure each frame, the way the glow expects
   // Talkeo's meter: for now the mic is drawn in Talkeo's blue, because their
@@ -780,12 +787,19 @@ export function ChatView({
 
   return (
     // The top clears the orb and the name pill under it.
-    <div className="flex w-full max-w-[720px] flex-1 flex-col pt-[118px] pb-4">
+    // `min-h-0` keeps it to the screen: without it the column grew with the
+    // thread and took the field down past the bottom (Joaquin, 20/dic).
+    <div className="flex min-h-0 w-full max-w-[720px] flex-1 flex-col pt-[118px] pb-4">
       {/* The thread, Talkeo on the left and them on the right. A little
           narrower and a point bigger than a plain chat, so a message reads at
           a glance; 340px and 17px went too far (Joaquin, 20/dic). */}
       <div
         ref={thread}
+        onScroll={(event) => {
+          const box = event.currentTarget;
+          following.current =
+            box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+        }}
         className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-4"
       >
         {messages.map((line) => (

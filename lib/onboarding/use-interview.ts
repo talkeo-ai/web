@@ -73,6 +73,9 @@ function lastTold(thread: Said[]): TalkeoTurn | null {
   };
 }
 
+/** A cut that says the whole turn was taken in: the most the contract allows. */
+const HEARD_ALL = 5000;
+
 export function useInterview(
   opened: OpenedInterview,
   // Handed each mark as the voice reaches its word. It comes from the component
@@ -205,6 +208,8 @@ export function useInterview(
         // Whether a room is attached is the call's, not the conversation's.
         if (message.kind === "call_state") {
           setCallLive(message.live);
+          // What the last call played says nothing about this one.
+          dispatch({ kind: "call changed" });
           return;
         }
         // ⚠ Nothing is played from the socket during a call: the room carries
@@ -473,8 +478,9 @@ export function useInterview(
   const talkingAloud =
     voiced !== "" && voiced === (conversation.turn?.id ?? told?.turn_id);
   useEffect(() => {
-    speaking.current = [conversation.turn?.id ?? "", voiced];
-  }, [conversation.turn?.id, voiced]);
+    speaking.current =
+      talking && !inCall ? [conversation.turn?.id ?? "", voiced] : [];
+  }, [conversation.turn?.id, voiced, talking, inCall]);
   /** The turn whose voice is being heard now, outside a call; "" if none. */
   const aloud = !inCall && voiceOn && talkingAloud ? voiced : "";
 
@@ -517,7 +523,15 @@ export function useInterview(
       for (const edit of what.edits) open.cardEdited(edit);
       // Cutting the voice off when they answer, rather than talking over them.
       player.stop();
-      for (const id of speaking.current) if (id) cut.current.add(id);
+      // And the Core is told, so it stops making the rest. Out of a call the
+      // whole text is on screen before the voice, so it counts as read: the cut
+      // carries all of it. In a call the room says where it was, and from what
+      // was played.
+      for (const id of speaking.current) {
+        if (!id || cut.current.has(id)) continue;
+        cut.current.add(id);
+        open.cut(id, HEARD_ALL);
+      }
       // Its voice is over: nothing is waited on for it, and nothing is lit.
       setVoiced("");
       if (what.text) {

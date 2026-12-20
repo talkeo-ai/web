@@ -276,6 +276,9 @@ export function openMockInterview(sessionId = ""): InterviewChannel {
     setVoice: () => {
       // Nothing to silence: this channel never speaks.
     },
+    cut: () => {
+      // Nothing to cut: this channel never speaks.
+    },
     close: () => {
       progress.set(sessionId, { next, named, bodies, goalsShown, nameTaken });
       closed = true;

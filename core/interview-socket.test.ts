@@ -65,6 +65,7 @@ describe("what goes up the socket", () => {
     expect(Object.keys(channel).sort()).toEqual([
       "cardEdited",
       "close",
+      "cut",
       "messages",
       "resume",
       "say",

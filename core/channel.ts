@@ -74,6 +74,13 @@ export interface InterviewChannel {
    */
   setVoice(on: boolean): void;
 
+  /**
+   * They stopped Talkeo's voice after `words` words of this turn, by writing
+   * over it. The Core stops making the rest and remembers the turn as heard
+   * only up to there, so its next answer does not take the rest for granted.
+   */
+  cut(turnId: string, words: number): void;
+
   close(): void;
 }
 

@@ -81,6 +81,8 @@ export function openInterviewSocket(
     say: (text) => send({ kind: "say", text, via: "typed" }),
     cardEdited: (edit: CardEdit) => send({ kind: "card_edited", edit }),
     setVoice: (on) => send({ kind: "set_voice", on }),
+    cut: (turnId, words) =>
+      send({ kind: "heard_until", turn_id: turnId, words, cut: true }),
     close: () => {
       stop();
       socket.close();

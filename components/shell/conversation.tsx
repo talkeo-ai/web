@@ -113,12 +113,29 @@ function Live({
     // Said aloud, the line shows how far the voice has got: what is still to
     // be said is lighter, like ChatGPT's voice mode (Joaquin, 20/dic). Only the
     // turn being heard, and only while it is.
-    if (run.aloud && !run.playback.done) {
-      const line = lines.find((each) => each.id === run.aloud);
-      if (line) line.spoken = run.playback.spokenWords;
+    // In a call the room says how far it has played. A turn they cut keeps
+    // what was never said lighter, so it reads as not heard.
+    for (const line of lines) {
+      if (line.from !== "talkeo") continue;
+      const cutAt = conversation.cuts[line.id];
+      if (cutAt !== undefined) line.spoken = cutAt;
+      else if (run.inCall && conversation.heard?.turn === line.id) {
+        line.spoken = conversation.heard.words;
+      } else if (line.id === run.aloud && !run.playback.done) {
+        line.spoken = run.playback.spokenWords;
+      }
     }
     return lines;
-  }, [conversation.thread, conversation.turn, heard, run.aloud, run.playback]);
+  }, [
+    conversation.thread,
+    conversation.turn,
+    conversation.cuts,
+    conversation.heard,
+    heard,
+    run.aloud,
+    run.inCall,
+    run.playback,
+  ]);
 
   // The microphone is asked for once Talkeo's first line has been said
   // through, and never over a call or while it is still talking.

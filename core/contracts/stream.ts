@@ -138,6 +138,19 @@ export const callStateSchema = z.object({
   live: z.boolean(),
 });
 
+/**
+ * How far into a turn the voice has got, and, with `cut`, where it was stopped.
+ * Both ways: the call's comes from the Core as the room plays it; this screen
+ * sends its own cut when it plays the Core's voice. `words` counts the turn's
+ * text split on whitespace.
+ */
+export const heardUntilSchema = z.object({
+  kind: z.literal("heard_until"),
+  turn_id: z.string(),
+  words: z.number().int().min(0),
+  cut: z.boolean().default(false),
+});
+
 export const turnDoneSchema = z.object({
   kind: z.literal("turn_done"),
   result: talkeoTurnResultSchema,
@@ -158,6 +171,7 @@ export const talkeoStreamOutSchema = z.discriminatedUnion("kind", [
   turnTranscriptSchema,
   nothingHeardSchema,
   callStateSchema,
+  heardUntilSchema,
   turnDoneSchema,
   streamErrorSchema,
 ]);
@@ -203,6 +217,7 @@ export const talkeoStreamInSchema = z.discriminatedUnion("kind", [
   cardEditedSchema,
   resumeSchema,
   setVoiceSchema,
+  heardUntilSchema,
 ]);
 
 export type TurnStarted = z.infer<typeof turnStartedSchema>;
@@ -214,6 +229,7 @@ export type TurnWordTimings = z.infer<typeof turnWordTimingsSchema>;
 export type TurnTranscript = z.infer<typeof turnTranscriptSchema>;
 export type NothingHeard = z.infer<typeof nothingHeardSchema>;
 export type CallState = z.infer<typeof callStateSchema>;
+export type HeardUntil = z.infer<typeof heardUntilSchema>;
 export type TurnDone = z.infer<typeof turnDoneSchema>;
 export type StreamError = z.infer<typeof streamErrorSchema>;
 export type TalkeoStreamOut = z.infer<typeof talkeoStreamOutSchema>;
