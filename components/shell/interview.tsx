@@ -104,7 +104,7 @@ function Live({
   opened: OpenedInterview;
   onRun: (run: Run | null) => void;
 }) {
-  const run = useInterview(opened);
+  const run = useInterview(opened, { held: true });
   useEffect(() => onRun(run));
   useEffect(() => () => onRun(null), [onRun]);
   return null;
@@ -181,6 +181,13 @@ function saying(run: Run): string {
   return "";
 }
 
+/**
+ * What the screen says before anything is asked: Talkeo's own hello comes in
+ * the call, so this only says what the conversation is for and how to enter.
+ */
+const INVITE =
+  "Ahora charlemos un momento para conocerte, así tu primera clase es tuya. Tocá el botón y hablamos.";
+
 /** Once the last turn has been said, the interview is over and the cards come. */
 function useClosing(run: Run | null, onDone: () => void) {
   const closed = Boolean(run?.conversation.closed && run.saidThrough);
@@ -234,11 +241,14 @@ export function InterviewVoice({
           aria-live="polite"
           className="text-foreground mt-6 max-w-[400px] text-center text-[17px] leading-[1.45] font-[550] text-balance select-text"
         >
-          {words || (
-            <span className="shell-status text-[14px] font-[450]">
-              Conectando
-            </span>
-          )}
+          {words ||
+            (run.waiting && !run.inCall ? (
+              INVITE
+            ) : (
+              <span className="shell-status text-[14px] font-[450]">
+                Conectando
+              </span>
+            ))}
         </p>
         <p
           className={cn(
@@ -274,7 +284,10 @@ export function InterviewVoice({
           </Button>
           <button
             type="button"
-            onClick={onWrite}
+            onClick={() => {
+              run.begin();
+              onWrite();
+            }}
             className="text-text-secondary hover:text-foreground h-9 cursor-pointer px-3 text-[14px] font-[550] transition-colors duration-200"
           >
             Prefiero escribir
@@ -364,6 +377,12 @@ export function InterviewChat({
     run.say(words);
     setText("");
   }, [run, text]);
+
+  // Choosing to write is a way in too, from the button or from the switch.
+  const begin = run?.begin;
+  useEffect(() => {
+    if (shown) begin?.();
+  }, [shown, begin]);
 
   if (!run) return null;
   const { conversation } = run;
