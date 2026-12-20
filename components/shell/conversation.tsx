@@ -96,6 +96,8 @@ function Live({
   }, [onCall, inCall, startCall, hangUp]);
 
   const heard = heardSoFar(conversation.transcript);
+  /** How many of those words the transcription will not revise. */
+  const firm = conversation.transcript.settled.split(/\s+/).filter(Boolean).length;
   const messages = useMemo<ChatLine[]>(() => {
     const lines: ChatLine[] = conversation.thread.map((said) => ({
       id: said.id,
@@ -109,7 +111,17 @@ function Live({
         text: conversation.turn.text,
       });
     }
-    if (heard) lines.push({ id: "heard", from: "you", text: heard, pending: true });
+    // Under the id it will have once it is theirs in the thread: the bubble is
+    // the same one before and after, and it used to be swapped for a new one
+    // the moment they finished, which read as a blink (Joaquin, 20/dic).
+    if (heard) {
+      lines.push({
+        id: `you-${conversation.thread.length}`,
+        from: "you",
+        text: heard,
+        firm,
+      });
+    }
     // Said aloud, the line shows how far the voice has got: what is still to
     // be said is lighter, like ChatGPT's voice mode (Joaquin, 20/dic). Only the
     // turn being heard, and only while it is.
@@ -132,6 +144,7 @@ function Live({
     conversation.cuts,
     conversation.heard,
     heard,
+    firm,
     run.aloud,
     run.inCall,
     run.playback,

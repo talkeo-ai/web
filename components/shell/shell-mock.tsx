@@ -697,7 +697,35 @@ export type ChatLine = {
   pending?: boolean;
   /** Being said aloud: how many of its words the voice has reached. */
   spoken?: number;
+  /** Being heard as they say it: how many of its words will not change. */
+  firm?: number;
 };
+
+/**
+ * What they are saying, as it is heard. Each word fades in as it arrives
+ * instead of the line jumping a few words at a time, and the words the
+ * transcription may still revise are a little lighter (Joaquin, 20/dic).
+ */
+function HeardSoFar({ text, firm }: { text: string; firm: number }) {
+  let word = -1;
+  return text.split(/(\s+)/).map((piece) => {
+    if (/^\s*$/.test(piece)) return piece;
+    word += 1;
+    return (
+      <span
+        // Keyed by place and word: a revised word fades in again, a kept one
+        // stays put.
+        key={`${word}-${piece}`}
+        className={cn(
+          "animate-[message-in_220ms_ease-out_both] transition-opacity duration-300",
+          word >= firm && "opacity-75",
+        )}
+      >
+        {piece}
+      </span>
+    );
+  });
+}
 
 /** The words already said at full strength, the rest lighter, easing over as the voice reaches them. */
 function SpokenSoFar({ text, spoken }: { text: string; spoken: number }) {
@@ -813,7 +841,9 @@ export function ChatView({
               line.pending && "opacity-60",
             )}
           >
-            {line.spoken === undefined ? (
+            {line.firm !== undefined ? (
+              <HeardSoFar text={line.text} firm={line.firm} />
+            ) : line.spoken === undefined ? (
               line.text
             ) : (
               <SpokenSoFar text={line.text} spoken={line.spoken} />
