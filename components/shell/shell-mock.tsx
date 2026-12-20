@@ -641,7 +641,7 @@ function ChatMock({
 
   return (
     // The top clears the orb and the name pill under it.
-    <div className="flex w-full max-w-[640px] flex-1 flex-col pt-[118px] pb-4">
+    <div className="flex w-full max-w-[720px] flex-1 flex-col pt-[118px] pb-4">
       {/* Talkeo opens, then what they sent, in order. Nothing answers yet. */}
       <div className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-4">
         {/* A little narrower and a point bigger than a plain chat, so a
