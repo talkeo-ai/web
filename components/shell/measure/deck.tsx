@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, X } from "lucide-react";
+import { Check, MessageCircleMore, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -18,8 +18,20 @@ import { CARD_COMMIT_PX, useCardDrag, type Side } from "@/lib/measure/use-card-d
 import type { Way } from "@/lib/sound/throw";
 import { cn } from "@/lib/utils";
 
-import { Explain } from "./explain";
-import { BLUE_SOFT, BLUE_TEXT, QUIET_TEXT, SURFACE, reducedMotion } from "./look";
+import { Explain, ExplainComposer, type ComposerHandle } from "./explain";
+
+/** How far right a card of meanings is pulled before the bar is pointed at. */
+const ASK_AT_PX = 40;
+import {
+  BLUE_SOFT,
+  BLUE_TEXT,
+  EDGE,
+  NO_INK,
+  QUIET_TEXT,
+  SURFACE,
+  YES_INK,
+  reducedMotion,
+} from "./look";
 import { Bar, useSlow } from "./shimmer";
 
 /** Degrees per pixel of drag. The card hinges from below, so a little goes far. */
@@ -132,7 +144,6 @@ const POS: Record<Pos, string> = {
 const YES = "La conozco";
 const NO = "No la conozco";
 const UNSURE = "Dudo";
-const NOT_KNOWN = "No la sé";
 
 export type DeckCard = MeasureCard;
 /** An answer given from outside. One that does not fit the card on top is dropped. */
@@ -195,12 +206,15 @@ export function Deck({
   onAnswer,
   onTouch,
   onListen,
+  onWantsMeaning,
   ref,
 }: {
   /** Where a spoken answer is sent, or null where there is nowhere to send one. */
   dictation?: string | null;
   /** A microphone is about to open on a card. */
   onListen?: () => void;
+  /** A card of meanings was pulled right, the way a known word goes. */
+  onWantsMeaning?: () => void;
   /** The card on top, or null while the next one is on its way and once the deck is played. */
   card: DeckCard | null;
   /** How many were answered before it. */
@@ -230,16 +244,23 @@ export function Deck({
   // One answer to a card, however many hands reach it in the same moment: the
   // state that takes the card away has not been drawn yet.
   const answeredIndex = useRef(-1);
-  const answer = (reply: Reply, speed?: number) => {
+  const answer = (reply: Reply, speed?: number, thrown?: Way) => {
     if (!card || reply.kind !== card.kind || answeredIndex.current === index) return;
     answeredIndex.current = index;
-    const way = wayOf(reply);
+    const way = thrown ?? wayOf(reply);
     live.current?.leave(way, speed);
     setGone((all) => [...all, { key: index, card }]);
     onAnswer(reply, way, speed);
   };
   const claim = (side: Side, speed?: number) =>
     answer({ kind: "word", answer: side === "right" ? "yes" : "no" }, speed);
+  const pass = (speed?: number, thrown?: Way) =>
+    answer({ kind: "explain", text: null, via: "typed" }, speed, thrown);
+
+  // Whether the card of meanings on top may be swiped away: only while
+  // nothing is written for it, so a slip never throws an answer away.
+  const [draftEmpty, setDraftEmpty] = useState(true);
+  const composer = useRef<ComposerHandle>(null);
   useImperativeHandle(ref, () => ({ answer: (reply) => answer(reply) }));
 
   // Which answers are under the deck. They follow the card on top, and while
@@ -293,7 +314,10 @@ export function Deck({
         >
           <div
             aria-hidden
-            className="border-border bg-surface-secondary absolute inset-0 -z-10 rounded-[20px] border transition-opacity duration-300"
+            className={cn(
+              EDGE,
+              "bg-surface-secondary absolute inset-0 -z-10 rounded-[20px] border-[1.5px] border-b-[5px] transition-opacity duration-300",
+            )}
             style={{
               transform: `translateY(${BEHIND.y}px) scale(${BEHIND.scale})`,
               transformOrigin: "50% 100%",
@@ -313,9 +337,12 @@ export function Deck({
                 onRetry={onRetry}
                 shown={top && each.card?.kind === "word" ? shown : null}
                 onThrow={claim}
-                onExplain={(text, via) => answer({ kind: "explain", text, via })}
-                dictation={dictation}
-                onListen={onListen}
+                canPass={top && draftEmpty}
+                onPass={(speed) => pass(speed, "left")}
+                onWantsMeaning={() => {
+                  composer.current?.ask();
+                  onWantsMeaning?.();
+                }}
                 onGone={landed}
                 onTouch={onTouch}
                 onSay={say}
@@ -334,7 +361,7 @@ export function Deck({
         ref={words}
         inert={!card}
         className={cn(
-          "grid shrink-0 justify-items-center pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:pt-4 short:pb-[max(1rem,env(safe-area-inset-bottom))] transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+          "grid w-full shrink-0 justify-items-center pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] short:pt-4 short:pb-[max(1rem,env(safe-area-inset-bottom))] transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
           done && "scale-[0.98] opacity-0",
         )}
       >
@@ -359,22 +386,23 @@ export function Deck({
           inert={answers === "word"}
           data-slot="answers-explain"
           className={cn(
-            "col-start-1 row-start-1 flex items-center self-center transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.2,0.8,0,1)]",
+            "col-start-1 row-start-1 flex w-full justify-center self-start transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.2,0.8,0,1)]",
             answers === "word" && "scale-[0.96] opacity-0",
           )}
         >
-          <button
-            type="button"
-            onClick={() => answer({ kind: "explain", text: null, via: "typed" })}
-            className={cn(
-              "text-text-secondary cursor-pointer rounded-full px-5 py-3 text-[14px] leading-5 font-medium outline-none",
-              "bg-black/[0.05] transition-[background-color,scale] duration-200 hover:bg-black/[0.08] active:scale-[0.97]",
-              "dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
-              "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
-            )}
-          >
-            {NOT_KNOWN}
-          </button>
+          {/* One per card, so what was typed for one never carries to the next. */}
+          <ExplainComposer
+            ref={composer}
+            key={index}
+            card={card?.kind === "explain" ? card : null}
+            live={card?.kind === "explain"}
+            dictation={dictation}
+            onSend={(text, via) => answer({ kind: "explain", text, via })}
+            onSkip={() => pass()}
+            onDraft={setDraftEmpty}
+            onTouch={onTouch}
+            onListen={onListen ?? (() => {})}
+          />
         </div>
       </div>
     </div>
@@ -388,21 +416,23 @@ function Card({
   live,
   shown,
   onThrow,
-  onExplain,
+  canPass,
+  onPass,
+  onWantsMeaning,
   pending,
   onRetry,
-  dictation,
-  onListen,
   onGone,
   onTouch,
   onSay,
   press,
   ref,
 }: {
-  /** A meaning was said, typed or spoken. */
-  onExplain: (text: string, via: "typed" | "spoken") => void;
-  dictation: string | null;
-  onListen?: () => void;
+  /** A card of meanings may be swiped left for "No sé". */
+  canPass: boolean;
+  /** It was, and how fast (px/ms). */
+  onPass: (speed: number) => void;
+  /** A card of meanings was pulled right, the way a known word goes. */
+  onWantsMeaning: () => void;
   id: number;
   /** What is on it, or null while the word is on its way. */
   card: DeckCard | null;
@@ -457,14 +487,30 @@ function Card({
   );
 
   const stopShown = useRef<() => void>(() => {});
-  // A card of meanings has no sides to answer with, and one that is still
+  // A card of meanings goes left for "No sé" while nothing is written for it:
+  // a half-written answer is not thrown away by a slip. One that is still
   // being waited for takes no answer at all.
   const swipes = card?.kind === "word";
+  const passes = card?.kind === "explain" && canPass;
+  const farthest = useRef(0);
   const { held, holding, handleProps } = useCardDrag({
-    allow: { left: swipes, right: swipes },
+    allow: { left: swipes || passes, right: swipes },
+    // Right is where a known word goes. A card of meanings follows the hand
+    // there too, so it does not feel stuck, and comes back: the meaning is
+    // what answers it.
+    free: { right: card?.kind === "explain" },
     origin: () => at.current,
-    onMove: (dx, still) => place(dx, { eased: !still }),
-    onCommit: (side, _dx, speed) => onThrow(side, speed),
+    onMove: (dx, still) => {
+      // A card of meanings pulled right, as a known word is, is let go and
+      // comes back; what it asks for is shown under it instead.
+      if (still) farthest.current = Math.max(farthest.current, dx);
+      else {
+        if (card?.kind === "explain" && farthest.current >= ASK_AT_PX) onWantsMeaning();
+        farthest.current = 0;
+      }
+      place(dx, { eased: !still });
+    },
+    onCommit: (side, _dx, speed) => (swipes ? onThrow(side, speed) : onPass(speed)),
   });
 
   // The throw. It starts from where the card is drawn right now, which is
@@ -604,7 +650,7 @@ function Card({
         // own is running on once it is waiting.
         "transition-[opacity,scale] duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
         pending === "leaving" && "pointer-events-none scale-[0.96] opacity-0",
-        swipes ? (held ? "cursor-grabbing" : "cursor-grab") : "cursor-default",
+        swipes || passes ? (held ? "cursor-grabbing" : "cursor-grab") : "cursor-default",
       )}
       style={{ transformOrigin: HINGE }}
     >
@@ -629,14 +675,12 @@ function Card({
         ) : card.kind === "word" ? (
           <Face card={card} />
         ) : (
-          <Explain
-            card={card}
-            live={live}
-            dictation={dictation}
-            onSend={onExplain}
-            onTouch={onTouch}
-            onListen={onListen ?? (() => {})}
-          />
+          // Swiped left it is stamped like a no, on the same corner.
+          <div className="relative h-full">
+            <Explain card={card} />
+            <Stamp tone="no" />
+            <Stamp tone="write" />
+          </div>
         )}
       </div>
     </div>
@@ -671,18 +715,24 @@ function Face({ card }: { card: WordCard }) {
   // along the card is and is its own layer, so a drag changes opacities the
   // compositor already holds.
   return (
-    <div className={cn(SURFACE, "@container relative flex h-full flex-col overflow-hidden")}>
-      {/* The side's tint, faint, as strong as the hand is sure. */}
+    // Nothing on the face reaches its edge, so it is not clipped: the line in
+    // the answer's colour is drawn over the card's own, which is outside what
+    // a clip would keep.
+    <div className={cn(SURFACE, "@container relative flex h-full flex-col")}>
+      {/* The side the hand is going, as a picked option is shown: the card's
+          line and foot in the answer's colour and the faintest wash of it. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[#1fae5b]/[0.09] will-change-[opacity]"
+        className="pointer-events-none absolute inset-0 rounded-[18px] bg-[#1fae5b]/[0.07] will-change-[opacity]"
         style={{ opacity: TO_YES }}
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[#e0241b]/[0.07] will-change-[opacity]"
+        className="pointer-events-none absolute inset-0 rounded-[18px] bg-[#e5483f]/[0.06] will-change-[opacity]"
         style={{ opacity: TO_NO }}
       />
+      <Line ink={YES_INK} way={TO_YES} />
+      <Line ink={NO_INK} way={TO_NO} />
       {/* The answer the hand is giving, stamped where the tags were: on the
           corner the card is leaving behind, tipped the way it is going. */}
       <Stamp tone="yes" />
@@ -720,8 +770,8 @@ function Face({ card }: { card: WordCard }) {
               line: about 0.54em a letter at this weight. */}
           <p
             lang="en"
-            className="font-heading text-foreground leading-[1.02] font-medium tracking-[-0.035em]"
-            style={{ fontSize: `min(46px, calc((100cqw - 44px) / ${card.word.length * 0.54}))` }}
+            className="font-heading text-foreground leading-[1.02] font-bold tracking-[-0.035em]"
+            style={{ fontSize: `min(46px, calc((100cqw - 44px) / ${card.word.length * 0.58}))` }}
           >
             {card.word}
           </p>
@@ -733,6 +783,24 @@ function Face({ card }: { card: WordCard }) {
 
       </div>
     </div>
+  );
+}
+
+/**
+ * The card's line and foot redrawn in an answer's colour, over its own, as
+ * strong as the hand is sure. A layer of its own, so the drag changes an
+ * opacity and never the card's border.
+ */
+function Line({ ink, way }: { ink: string; way: string }) {
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute -inset-[1.5px] -bottom-[5px] z-10 rounded-[20px] will-change-[opacity]"
+      style={{
+        opacity: handover(way),
+        boxShadow: `inset 0 0 0 2px ${ink}, inset 0 -5px 0 0 ${ink}`,
+      }}
+    />
   );
 }
 
@@ -807,12 +875,7 @@ function Unsure({ onClick }: { onClick: () => void }) {
         onClick={onClick}
         aria-label={UNSURE}
         title={UNSURE}
-        className={cn(
-          "text-text-secondary flex size-10 cursor-pointer items-center justify-center rounded-full outline-none",
-          "bg-black/[0.06] hover:bg-black/[0.1] dark:bg-white/[0.1] dark:hover:bg-white/[0.14]",
-          "transition-[background-color,scale] duration-200 active:scale-95",
-          "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
-        )}
+        className={cn(KEY, "text-text-secondary size-10")}
       >
         <span aria-hidden className="font-heading text-[18px] leading-none font-semibold">
           ?
@@ -835,24 +898,32 @@ function Unsure({ onClick }: { onClick: () => void }) {
  * words for it are under the deck, where they read better than squeezed in
  * beside it (Joaquin, 4/dic).
  */
-function Stamp({ tone }: { tone: "yes" | "no" }) {
-  const Icon = tone === "yes" ? Check : X;
-  const shown = handover(tone === "yes" ? TO_YES : TO_NO);
+function Stamp({ tone }: { tone: "yes" | "no" | "write" }) {
+  // "write" is a card of meanings pulled right: what a known word answers
+  // with there is its meaning, so the mark is a speech bubble, not a check.
+  const Icon = tone === "yes" ? Check : tone === "write" ? MessageCircleMore : X;
+  const right = tone !== "no";
+  const shown = handover(right ? TO_YES : TO_NO);
   return (
     <span
       aria-hidden
       data-slot="card-stamp"
       className={cn(
-        "pointer-events-none absolute top-[14px] z-10 will-change-[opacity,scale]",
-        tone === "yes" ? cn(GREEN_TEXT, "left-[16px]") : cn(RED_TEXT, "right-[16px]"),
+        // A small badge sitting on the card's corner, over its line, the way
+        // a picked option is marked: it says which answer without covering
+        // the word.
+        "pointer-events-none absolute -top-[11px] z-20 flex size-[34px] items-center justify-center rounded-[11px] text-white will-change-[opacity,scale]",
+        "shadow-[0_0_0_2.5px_var(--card)]",
+        right ? "-left-[11px]" : "-right-[11px]",
       )}
       style={{
+        background: tone === "yes" ? YES_INK : tone === "no" ? NO_INK : "#22a6d6",
         opacity: shown,
-        rotate: `${tone === "yes" ? -10 : 10}deg`,
-        scale: `calc(0.8 + 0.2 * ${shown})`,
+        rotate: `${right ? -8 : 8}deg`,
+        scale: `calc(0.6 + 0.4 * ${shown})`,
       }}
     >
-      <Icon className="size-[60px]" strokeWidth={3.5} />
+      <Icon className="size-[20px]" strokeWidth={3.5} />
     </span>
   );
 }
@@ -894,11 +965,29 @@ function Answer(props: Parameters<typeof Choice>[0]) {
 }
 
 /**
- * A round answer, the size and the soft drop of the call's two controls that
- * take this place afterwards.
- *
- * Green and red, as soft as each other: the colours say which is which, and
- * neither stands out as the screen's main button.
+ * A key: the card's own line with a foot under it, which it sinks onto when
+ * pressed. White unless it is given a colour.
+ */
+const KEY = cn(
+  "bg-card relative flex cursor-pointer items-center justify-center rounded-full border-[1.5px] outline-none",
+  // The line and the foot are one colour, which a key of its own colour sets.
+  "[--edge:#dedee3] dark:[--edge:rgb(255_255_255/0.16)]",
+  "border-[var(--edge)] shadow-[0_4px_0_0_var(--edge)]",
+  "transition-[translate,box-shadow] duration-100 ease-out",
+  "active:translate-y-[4px] active:shadow-[0_0_0_0_var(--edge)]",
+  "focus-visible:border-[#22a6d6]",
+);
+/** A key in an answer's colour: a light fill of it, and its line and foot a step deeper. */
+const tinted = (ink: string) =>
+  ({
+    background: `color-mix(in oklch, ${ink} 20%, var(--card))`,
+    "--edge": `color-mix(in oklch, ${ink} 48%, var(--card))`,
+  }) as CSSProperties;
+
+/**
+ * A round answer, each a key of its own colour, as light as the other: the
+ * colours say which is which, and neither stands out as the screen's main
+ * button (Joaquin, 17/dic: "más colorcito como antes").
  */
 function Choice({
   label,
@@ -925,27 +1014,24 @@ function Choice({
       aria-label={label}
       title={label}
       className={cn(
-        "relative flex size-12 cursor-pointer items-center justify-center rounded-full outline-none",
-        "shadow-[0_5px_5px_-2.5px_rgb(0_0_0/0.03),0_3px_3px_-1.5px_rgb(0_0_0/0.02),0_1px_1px_rgb(0_0_0/0.06)]",
-        "transition-[background-color,scale] duration-200 active:scale-95",
-        "focus-visible:shadow-[0_0_0_3px_rgb(34_166_214/0.22)]",
-        tone === "yes"
-          ? cn(GREEN_TEXT, "bg-[#1fae5b]/[0.26] hover:bg-[#1fae5b]/[0.34] dark:bg-[#1fae5b]/[0.28] dark:hover:bg-[#1fae5b]/[0.36]")
-          : cn(RED_TEXT, "bg-[#e0241b]/[0.2] hover:bg-[#e0241b]/[0.28] dark:bg-[#e0241b]/[0.28] dark:hover:bg-[#e0241b]/[0.36]"),
+        KEY,
+        "size-[52px]",
+        tone === "yes" ? GREEN_TEXT : RED_TEXT,
       )}
+      style={tinted(tone === "yes" ? YES_INK : NO_INK)}
     >
-      {/* The same button in full colour, coming up as the card goes its way. */}
+      {/* The same key in full colour, coming up as the card goes its way. */}
       <span
         aria-hidden
-        className={cn(
-          "absolute inset-0 flex items-center justify-center rounded-full text-white transition-opacity duration-[var(--answers-ease,150ms)]",
-          tone === "yes" ? "bg-[#1fae5b]" : "bg-[#e0241b]",
-        )}
-        style={{ opacity: tone === "yes" ? "var(--yes, 0)" : "var(--no, 0)" }}
+        className="absolute -inset-[1.5px] flex items-center justify-center rounded-full text-white transition-opacity duration-[var(--answers-ease,150ms)]"
+        style={{
+          background: tone === "yes" ? YES_INK : NO_INK,
+          opacity: tone === "yes" ? "var(--yes, 0)" : "var(--no, 0)",
+        }}
       >
-        <Icon className="size-5" strokeWidth={3} />
+        <Icon className="size-[22px]" strokeWidth={3.25} />
       </span>
-      <Icon className="size-5" strokeWidth={3} />
+      <Icon className="size-[22px]" strokeWidth={3.25} />
     </button>
   );
 }

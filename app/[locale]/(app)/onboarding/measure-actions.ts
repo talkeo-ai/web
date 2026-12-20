@@ -201,6 +201,7 @@ function stepOf(result: NextStep): Step {
         word: item.payload.word,
         askAgain: item.payload.ask_again,
         offerTyping: item.payload.offer_typing,
+        verify: item.payload.verify,
       },
       answered,
       expected,

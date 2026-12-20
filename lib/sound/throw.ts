@@ -1,3 +1,4 @@
+import { graph, recording } from "./graph";
 import { soundsMuted } from "./index";
 
 /**
@@ -70,28 +71,11 @@ const BRIGHT_FROM_HZ = 1200;
 // Through the audio graph and not an <audio> element, which is what the other
 // sounds use: an element cannot be made brighter or put to a side, and a
 // phone ignores its volume.
-let context: AudioContext | null = null;
-let recording: Promise<AudioBuffer | null> | null = null;
 let lastAt: number | null = null;
-
-function load(): Promise<AudioBuffer | null> | null {
-  if (typeof AudioContext === "undefined") return null;
-  context ??= new AudioContext();
-  const graph = context;
-  recording ??= fetch(FILE)
-    .then((response) => response.arrayBuffer())
-    .then((bytes) => graph.decodeAudioData(bytes))
-    .catch(() => {
-      // Asked for again on the next throw.
-      recording = null;
-      return null;
-    });
-  return recording;
-}
 
 /** Fetches the recording before the first card, so the first throw is not silent. */
 export function preloadThrow(): void {
-  if (!soundsMuted()) void load();
+  if (!soundsMuted()) void recording(FILE);
 }
 
 /**
@@ -105,7 +89,8 @@ export function playThrow(side: Way, speed?: number): void {
   if (soundsMuted()) return;
 
   const how = voicing({ side, speed, sinceLastMs });
-  const loaded = load();
+  const context = graph();
+  const loaded = recording(FILE);
   // Woken here, inside the gesture: a phone refuses it a moment later.
   void context?.resume().catch(() => {});
   void loaded?.then((buffer) => {

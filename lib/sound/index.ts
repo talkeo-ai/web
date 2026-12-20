@@ -16,8 +16,9 @@
  * Each sound is one element, reused. Building a new `Audio` per press leaks a
  * decoder per tap, and on a fast list the garbage outruns the collector.
  *
- * The one sound that is not a file played as it is, a word card being
- * thrown, lives in `throw.ts`.
+ * The sounds that are not a file played as it is live beside this one: a
+ * word card being thrown in `throw.ts`, the level being worked out and found
+ * in `dial.ts`.
  */
 
 const SOUNDS = {

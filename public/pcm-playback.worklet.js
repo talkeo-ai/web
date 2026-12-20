@@ -40,6 +40,12 @@ class PcmPlayback extends AudioWorkletProcessor {
     this.consumed = 0;
     this.sinceReport = 0;
     this.draining = false;
+    // Which turn this is and how many of its frames have been written here.
+    // Both go back in every report: the sender takes what it has sent and is
+    // not yet counted here off the room, so a report that crossed frames on
+    // their way is not read as room to send them again.
+    this.turn = 0;
+    this.written = 0;
 
     this.port.onmessage = (event) => {
       const message = event.data;
@@ -48,7 +54,10 @@ class PcmPlayback extends AudioWorkletProcessor {
       // this turn the voice is", so it belongs to the turn and not to the
       // context — left running, every turn after the first started its reveal
       // already finished.
-      else if (message.kind === "begins") this.clear();
+      else if (message.kind === "begins") {
+        this.clear();
+        this.turn = message.turn ?? 0;
+      }
       // `flush` is a turn ending: what is in the ring still plays, and the ring
       // is not cleared. `stop` is somebody cutting it off, and it is.
       else if (message.kind === "flush") this.draining = true;
@@ -66,11 +75,13 @@ class PcmPlayback extends AudioWorkletProcessor {
     this.readAt = 0;
     this.filled = 0;
     this.consumed = 0;
+    this.written = 0;
     this.draining = false;
   }
 
   write(samples) {
     this.draining = false;
+    this.written += samples.length;
     for (let i = 0; i < samples.length; i += 1) {
       // A sender that spends its credit never gets here. It stays as the last
       // guard against a caller that does not: dropping the OLDEST keeps the
@@ -117,6 +128,8 @@ class PcmPlayback extends AudioWorkletProcessor {
         // Said once, when the last of a turn has been heard, so the screen knows
         // the turn is over rather than guessing from the clock.
         drained: this.draining && this.filled === 0,
+        turn: this.turn,
+        written: this.written,
       });
     }
 

@@ -19,6 +19,9 @@ import type {
   GetDayPlanRequest,
   GetDeltaRequest,
   GetCheckWordsRequest,
+  GetLevelCardsRequest,
+  LevelCardsResult,
+  SubmitLevelTapsRequest,
   GetDoseRequest,
   GetMeasureResultRequest,
   GetOnboardingStateRequest,
@@ -155,6 +158,9 @@ export interface CorePort {
   /** Six real words and one invented per band, to tap the ones they know. */
   getCheckWords(request: GetCheckWordsRequest): Promise<CheckWordsResult>;
 
+  /** A card per level up to the person's own, with words of each. */
+  getLevelCards(request: GetLevelCardsRequest): Promise<LevelCardsResult>;
+
   // --- writes: policy, artefacts and annotations only ---
 
   /** A visitor is a complete user from here on. */
@@ -197,6 +203,9 @@ export interface CorePort {
 
   /** The words they tapped as known, and the level with them counted. */
   submitCheckTaps(request: SubmitCheckTapsRequest): Promise<CheckTapsResult>;
+
+  /** What they marked on a level card. Kept as said; the level does not move. */
+  submitLevelTaps(request: SubmitLevelTapsRequest): Promise<LevelCardsResult>;
 
   /** A turn of the conversation, and which missions it completed. */
   roleplayTurn(request: RoleplayTurnRequest): Promise<RoleplayTurnResult>;

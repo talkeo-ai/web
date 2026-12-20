@@ -5,6 +5,12 @@ import { cn } from "@/lib/utils";
 export const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** The line everything that can be pressed on this screen is drawn with. */
+export const EDGE = "border-[#dedee3] dark:border-white/[0.16]";
+/** The two answers, as flat as a marker: the only colour on the screen. */
+export const YES_INK = "#1fae5b";
+export const NO_INK = "#e5483f";
+
 /**
  * The card's surface, in the screen's own terms: the hairline every option
  * here has, and a short neutral drop so it reads as the thing to pick up.
@@ -12,9 +18,11 @@ export const reducedMotion = () =>
  * card and over the controls below it (Joaquin, 4/dic).
  */
 export const SURFACE = cn(
-  "bg-card border-border rounded-[20px] border",
-  "shadow-[0_1px_2px_rgb(0_0_0/0.04),0_10px_24px_-12px_rgb(0_0_0/0.14)]",
-  "dark:shadow-[0_1px_3px_rgb(0_0_0/0.35),0_12px_28px_-12px_rgb(0_0_0/0.6)]",
+  // A key, not a sheet: one line all round and a thicker foot, which is what
+  // says it can be picked up. The surface stays plain; colour comes with the
+  // answer (Joaquin, 17/dic, after Brilliant).
+  "bg-card rounded-[20px] border-[1.5px] border-b-[5px]",
+  EDGE,
 );
 /** The blue a picked option has on this screen: a yes is the same colour. */
 export const BLUE_TEXT = "text-[#0f6f96] dark:text-[#7fd3f0]";

@@ -37,9 +37,34 @@ class FakeWorklet {
     return next;
   }
 
-  take(message: { kind: string; samples?: Float32Array }): void {
+  /** Which turn the counts are of, and how many of its frames have been written. */
+  turn = 0;
+  written = 0;
+  /**
+   * Messages on their way: a port is not instant, and a report written while
+   * frames are still crossing does not know of them. `delay()` holds what is
+   * posted from then on, and `arrive()` delivers it.
+   */
+  private crossing: { kind: string; samples?: Float32Array; turn?: number }[] | null = null;
+
+  delay(): void {
+    this.crossing = [];
+  }
+
+  arrive(): void {
+    const late = this.crossing ?? [];
+    this.crossing = null;
+    for (const message of late) this.take(message);
+  }
+
+  take(message: { kind: string; samples?: Float32Array; turn?: number }): void {
+    if (this.crossing) {
+      this.crossing.push(message);
+      return;
+    }
     if (message.kind === "frames") {
       this.draining = false;
+      this.written += message.samples?.length ?? 0;
       for (const sample of message.samples ?? []) {
         if (this.ring.length === RING) {
           this.ring.shift();
@@ -52,7 +77,9 @@ class FakeWorklet {
     if (message.kind === "begins" || message.kind === "stop") {
       this.ring = [];
       this.consumed = 0;
+      this.written = 0;
       this.draining = false;
+      if (message.kind === "begins") this.turn = message.turn ?? 0;
       return;
     }
     if (message.kind === "flush") this.draining = true;
@@ -79,6 +106,8 @@ class FakeWorklet {
         buffered: this.ring.length,
         room: RING - this.ring.length,
         drained: this.draining && this.ring.length === 0,
+        turn: this.turn,
+        written: this.written,
       },
     } as MessageEvent);
   }
@@ -169,6 +198,33 @@ describe("the voice, streamed", () => {
     expect(worklet.dropped).toBe(0);
     expect(worklet.heard).toHaveLength(RATE * 8);
     expect(player.drained()).toBe(true);
+  });
+
+  it("does not spend twice the room a report gave before its frames had arrived", async () => {
+    const player = createPlayback();
+    await player.begins("tt_0000", { sampleRate: RATE });
+    worklet.ready();
+    // A turn has been and gone, and the ring is idle and reporting itself empty.
+    player.push("tt_0000", tone(1));
+    player.ends("tt_0000");
+    playOut(player);
+
+    await player.begins("tt_0001", { sampleRate: RATE });
+    // The line is longer than the ring and comes whole. Its first two seconds
+    // are still crossing when the worklet writes its next report: all the
+    // room there is, as far as it knows. Read as it comes, that report had the
+    // queue send two seconds more, the ring dropped the first two, and the
+    // line was heard from its middle (17/dic).
+    worklet.delay();
+    player.push("tt_0001", tone(4.5));
+    player.ends("tt_0001");
+    const before = worklet.heard.length;
+    worklet.tick();
+    worklet.arrive();
+    playOut(player);
+
+    expect(worklet.dropped).toBe(0);
+    expect(worklet.heard.length - before).toBe(RATE * 4.5);
   });
 
   it("keeps the frames that arrive before the worklet exists", async () => {

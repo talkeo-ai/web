@@ -19,17 +19,29 @@ import {
   type Reply,
   type Step,
 } from "@/lib/measure/source";
+import { preloadDial } from "@/lib/sound/dial";
 import { playThrow, preloadThrow, type Way } from "@/lib/sound/throw";
 import { cn } from "@/lib/utils";
 
-import { prefetchResult } from "../result/fetch";
+import { peekBoth, prefetchResult } from "../result/fetch";
+import { LevelsWaiting } from "../result/levels";
 import { DECK_OUT_MS, Deck, type DeckHandle, type Nudge, type Pending } from "./deck";
+import { SAMPLE_DICTATION } from "./explain";
+
+/** What the voice says when a card of meanings is pulled right, in turn. */
+const TELL: readonly MeasureLine[] = ["tell", "tell_2", "tell_3"];
 
 /** How often a card that is not being answered is looked at. */
 const WATCH_MS = 400;
-/** The least and the most the last line is waited for before the screen moves on. */
-const LAST_LINE_MIN_MS = 900;
+/**
+ * How long the wait for the level is seen at the least: under it the dial
+ * would be a flash, and the level something that was just there. And the
+ * most it waits, for a line still being said and for the result to come;
+ * past that the next screen does its own waiting.
+ */
+const WAIT_MIN_MS = 1_900;
 const LAST_LINE_MAX_MS = 6_000;
+const RESULT_MAX_MS = 8_000;
 
 /** Where the cards are drawn from, for whoever opens this screen on purpose. */
 export type MeasureFrom = {
@@ -123,6 +135,8 @@ export function Measure({
   const onCard = useRef(new Set<MeasureLine>());
   const hearing = useRef<MeasureLine | null>(null);
   const top = useRef(0);
+  /** How many times the voice has asked for a meaning, to take the next way of saying it. */
+  const told = useRef(0);
   useEffect(() => {
     top.current = played;
   }, [played]);
@@ -184,25 +198,31 @@ export function Measure({
   const unknownRun = useRef(0);
   const answeredAt = useRef(0);
 
-  // The end waits for its own line and not for a guess at its length; with
-  // no voice to wait for, it does not wait.
+  // The end says nothing (Joaquin, 17/dic: no "Listo, ya tengo tu nivel"): the
+  // dial is what says the level is being worked out. It hands over once the
+  // result has come, so the next screen opens on the level and not on a wait
+  // of its own, which was the dial leaving, coming back and leaving again. It
+  // also lets a line still being said finish, and gives up on both in time.
   const finish = useCallback(() => {
     const wait = (from: number) => {
-      if (speaking() && performance.now() - from < LAST_LINE_MAX_MS) {
-        return later(() => wait(from), 150);
+      const spent = performance.now() - from;
+      if (
+        (speaking() && spent < LAST_LINE_MAX_MS) ||
+        (peekBoth() === null && spent < RESULT_MAX_MS)
+      ) {
+        return later(() => wait(from), 100);
       }
       onDone();
     };
     const sinceAnswer = performance.now() - answeredAt.current;
     later(
       () => {
-        speak("done");
         const from = performance.now();
-        later(() => wait(from), LAST_LINE_MIN_MS);
+        later(() => wait(from), WAIT_MIN_MS);
       },
       Math.max(0, DECK_OUT_MS / 2 - sinceAnswer),
     );
-  }, [later, onDone, speak]);
+  }, [later, onDone]);
 
   /** What the service, or the list, says is on the table now. */
   const land = useCallback(
@@ -223,21 +243,22 @@ export function Measure({
           unknownRun: unknownRun.current,
           over: step.card === null,
           explainNext: step.card?.kind === "explain",
+          verifyNext: step.card?.kind === "explain" && step.card.verify === true,
           askAgain: step.card?.kind === "explain" && step.card.askAgain === true,
           offerTyping: step.card?.kind === "explain" && step.card.offerTyping === true,
         },
         said.current,
       );
       if (line === "done") {
-        // The result is asked for while the last line is said, so the screen
-        // that follows has it by the time it is there.
+        // The result is asked for as the cards end, so the screen that
+        // follows has it by the time it is there.
         prefetchResult();
         finish();
       }
       // How to answer a card that just changed is said even behind another
       // line. A mark is not worth that: it waits for the next card, and past
       // a couple of them it is simply not said.
-      else if (line === "explain" || line === "again" || line === "type") {
+      else if (line === "explain" || line === "verify" || line === "again" || line === "type") {
         speak(line, { after: speaking() });
       }
       else if (line && !speaking()) speak(line);
@@ -254,6 +275,8 @@ export function Measure({
     let cards: MeasureSource | null = null;
     if (from?.answers || from?.local || from?.sample) {
       cards = localSource(from.answers, from.sample);
+      // The preview's card of meanings has a microphone too, with a made-up voice.
+      if (from.sample) setDictation(SAMPLE_DICTATION);
     } else {
       const opened = await openMeasure(locale, from?.fresh === true, from?.questions ?? null).catch(
         () => ({ from: "nowhere" }) as const,
@@ -288,6 +311,7 @@ export function Measure({
   useEffect(() => {
     if (!active) return;
     preloadThrow();
+    preloadDial();
     if (said.current.has("intro")) return;
     OPENING.forEach((line, order) => speak(line, { after: order > 0 }));
   }, [active, speak]);
@@ -405,7 +429,20 @@ export function Measure({
         : null;
 
   return (
-    <div className="flex min-h-0 w-full flex-1 flex-col items-center px-6">
+    <div className="relative flex min-h-0 w-full flex-1 flex-col items-center px-6">
+      {/* The cards are over and the level is being worked out: the wait
+          starts here, while the last line is said, and not on an empty
+          screen. It stands where the result's own waiting does, so the one
+          becomes the other without a move. */}
+      <div
+        inert
+        className={cn(
+          "absolute inset-x-0 top-3 bottom-1 transition-[opacity,scale] delay-200 duration-300 ease-[cubic-bezier(0.2,0.8,0,1)]",
+          !over && "scale-[0.98] opacity-0 delay-0",
+        )}
+      >
+        {over ? <LevelsWaiting /> : null}
+      </div>
       {/* What to do, read: the name of the stage is in the progress pill, and
           the voice does not explain a gesture to somebody already making it.
           The two headings share one place, so nothing under them moves when
@@ -423,8 +460,7 @@ export function Measure({
         />
         <Heading
           shown={asks === "explain"}
-          title="Contame qué significa"
-          sub="Hablando o escribiendo, con tus palabras"
+          title="Explicá cada palabra"
         />
       </div>
       <div className="relative mt-5 flex min-h-0 w-full flex-1 flex-col short:mt-3">
@@ -448,6 +484,14 @@ export function Measure({
             onAnswer={answer}
             onTouch={touched}
             onListen={listening}
+            onWantsMeaning={() => {
+              // Never over the voice: pulled again while anything is being
+              // said, only the bar shakes. Pulled again after, the next way
+              // of saying it.
+              if (speaking()) return;
+              speak(TELL[told.current % TELL.length]!);
+              told.current += 1;
+            }}
           />
         </div>
         {/* The cards could not be had. Said plainly, with the one thing there
@@ -488,7 +532,7 @@ function replyOf(key: string, card: MeasureCard): Reply | null {
   return null;
 }
 
-function Heading({ shown, title, sub }: { shown: boolean; title: string; sub: string }) {
+function Heading({ shown, title, sub }: { shown: boolean; title: string; sub?: string }) {
   return (
     <div
       aria-hidden={!shown}
@@ -508,7 +552,7 @@ function Heading({ shown, title, sub }: { shown: boolean; title: string; sub: st
       )}
       {/* On a short window the card needs these lines' room more than the
           person needs the sentence: each answer is named under its button. */}
-      <p className="text-text-secondary mt-1 text-[14px] leading-5 short:hidden">{sub}</p>
+      {sub && <p className="text-text-secondary mt-1 text-[14px] leading-5 short:hidden">{sub}</p>}
     </div>
   );
 }
