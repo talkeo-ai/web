@@ -224,6 +224,9 @@ export function advance(
 }
 
 function alreadySaid(state: Conversation, message: InterviewMessage): boolean {
+  // How far a turn has been played comes after the turn has landed: in a call
+  // the room plays it once it is written, so these were all being dropped.
+  if (message.kind === "heard_until") return false;
   const id =
     message.kind === "turn_done"
       ? message.result.turn.turn_id

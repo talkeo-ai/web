@@ -98,6 +98,15 @@ describe("a turn", () => {
     expect(state.heard).toBeNull();
   });
 
+  it("keeps counting a turn the room plays after it has landed", () => {
+    let state = through([started, done("Hola de nuevo")]);
+    state = advance(state, {
+      kind: "message",
+      message: { kind: "heard_until", turn_id: "tt_1", words: 2, cut: false },
+    });
+    expect(state.heard).toEqual({ turn: "tt_1", words: 2 });
+  });
+
   it("is settled by its result and not by the fragments", () => {
     const state = through([
       started,
