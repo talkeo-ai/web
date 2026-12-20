@@ -37,7 +37,12 @@ import { DevBar, type Jump, type Stage } from "./dev-bar";
 import { Measure, type MeasureFrom } from "./measure/measure";
 import { Questions } from "./questions";
 import { Result } from "./result/result";
-import { QUESTIONS, answered, type Answers } from "@/lib/onboarding/questions";
+import {
+  QUESTIONS,
+  answered,
+  cleanName,
+  type Answers,
+} from "@/lib/onboarding/questions";
 
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
 import { cn } from "@/lib/utils";
@@ -474,6 +479,7 @@ export function ShellMock() {
             )}
           >
             <ChatMock
+              name={cleanName(questions?.name)}
               shown={mode === "chat"}
               inCall={inCall}
               muted={muted}
@@ -587,13 +593,21 @@ function useMicMeter(on: boolean) {
  * the foot, under the orb that wears Talkeo's name. A call goes on inside it.
  * The column is the width of a comfortable line, centred.
  */
+/** Talkeo's first message, fixed for now. */
+function opening(name: string) {
+  return `Hola${name ? `, ${name}` : ""}. Contame un poco de vos, así tu primera clase es tuya. ¿A qué te dedicás?`;
+}
+
 function ChatMock({
+  name,
   shown,
   inCall,
   muted,
   onMute,
   onHangUp,
 }: {
+  /** Their name from the questions, or empty. */
+  name: string;
   /** The conversation is the stage on screen. */
   shown: boolean;
   /** A call is live: it shows as the glow and the field's call controls. */
@@ -628,8 +642,11 @@ function ChatMock({
   return (
     // The top clears the orb and the name pill under it.
     <div className="flex w-full max-w-[640px] flex-1 flex-col pt-[118px] pb-4">
-      {/* What they sent, in order. Nothing answers yet. */}
+      {/* Talkeo opens, then what they sent, in order. Nothing answers yet. */}
       <div className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-4">
+        <p className="text-foreground max-w-[80%] animate-[message-in_320ms_var(--ease-entrance)_both] self-start rounded-[22px] bg-[#ececee] px-4 py-2.5 text-[15px] leading-[1.45] select-text dark:bg-white/[0.09]">
+          {opening(name)}
+        </p>
         {sent.map((message, index) => (
           <p
             key={index}
