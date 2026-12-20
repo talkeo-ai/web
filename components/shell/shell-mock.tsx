@@ -52,6 +52,14 @@ import { cn } from "@/lib/utils";
 
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
+/**
+ * Frosted glass, the way iOS draws what floats over content: a see-through
+ * fill that blurs and saturates what is behind it, a bright hairline on top
+ * and a soft drop under it.
+ */
+const GLASS =
+  "bg-white/55 backdrop-blur-xl backdrop-saturate-150 border border-white/70 shadow-[inset_0_1px_0_rgb(255_255_255/0.8),0_8px_24px_-10px_rgb(0_0_0/0.18),0_1px_2px_rgb(0_0_0/0.06)] dark:bg-white/[0.08] dark:border-white/[0.12] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_8px_24px_-10px_rgb(0_0_0/0.6)]";
+
 export function ShellMock() {
   // The screen opens on the tapped questions, becomes the call when the last
   // one is answered, the word cards when the call is hung up, and the result
@@ -306,7 +314,7 @@ export function ShellMock() {
               inert={before || inCall}
               onClick={startCall}
               className={cn(
-                "text-foreground absolute top-4 right-4 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full bg-black/[0.05] transition-[opacity,scale,background-color] duration-300 hover:bg-black/[0.08] active:scale-95 dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
+                `text-foreground absolute top-4 right-4 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-300 active:scale-95 ${GLASS}`,
                 EASE,
                 (before || inCall) && "scale-90 opacity-0",
               )}
@@ -350,7 +358,7 @@ export function ShellMock() {
                 // so the orb never rises past the pill's foot there.
                 before
                   ? "mt-[clamp(20px,6.5dvh,72px)] max-sm:mt-[clamp(66px,9dvh,84px)]"
-                  : "mt-3 max-sm:mt-[66px]",
+                  : "mt-9 max-sm:mt-[70px]",
               )}
             >
               <ViewTransition
@@ -369,7 +377,7 @@ export function ShellMock() {
               <p
                 aria-hidden={before}
                 className={cn(
-                  "bg-surface-secondary border-border text-foreground absolute top-full left-1/2 -mt-2.5 -translate-x-1/2 rounded-full border px-4 py-1 text-[15px] font-semibold whitespace-nowrap shadow-[0_4px_12px_-6px_rgb(0_0_0/0.18)] transition-[opacity,scale] duration-300",
+                  `text-foreground absolute top-full left-1/2 mt-2 -translate-x-1/2 rounded-full px-4 py-1 text-[15px] font-semibold whitespace-nowrap transition-[opacity,scale] duration-300 ${GLASS}`,
                   EASE,
                   before && "scale-90 opacity-0",
                 )}
@@ -615,7 +623,7 @@ function ChatMock({
 
   return (
     // The top clears the orb and the name pill under it.
-    <div className="flex w-full max-w-[640px] flex-1 flex-col pt-[116px] pb-4 max-sm:pt-[170px]">
+    <div className="flex w-full max-w-[640px] flex-1 flex-col pt-[146px] pb-4 max-sm:pt-[180px]">
       {/* What they sent, in order. Nothing answers yet. */}
       <div className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-4">
         <p className="text-text-secondary mb-2 text-center text-[12px]">
@@ -646,7 +654,9 @@ function ChatMock({
         />
         {/* One pill, one row: attach, the words, and the place at the end that
             holds dictation, send, or the call's two controls. */}
-        <div className="border-border bg-background hover:border-border-strong focus-within:border-[#22a6d6]/70 relative z-10 flex items-end gap-1 rounded-[28px] border p-1.5 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.04)] transition-[border-color,box-shadow] duration-200 focus-within:shadow-[0_0_0_3px_rgb(34_166_214/0.16)] dark:focus-within:shadow-[0_0_0_3px_rgb(34_166_214/0.24)]">
+        <div
+          className={`relative z-10 flex items-end gap-1 rounded-[28px] p-1.5 transition-[border-color,box-shadow] duration-200 focus-within:border-[#22a6d6]/50 ${GLASS}`}
+        >
           <div className="text-text-secondary">
             <ComposerButton label="Adjuntar">
               <PlusIcon />
