@@ -626,9 +626,6 @@ function ChatMock({
     <div className="flex w-full max-w-[640px] flex-1 flex-col pt-[146px] pb-4 max-sm:pt-[180px]">
       {/* What they sent, in order. Nothing answers yet. */}
       <div className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-4">
-        <p className="text-text-secondary mb-2 text-center text-[12px]">
-          18:29
-        </p>
         {sent.map((message, index) => (
           <p
             key={index}
