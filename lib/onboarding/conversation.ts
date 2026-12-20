@@ -30,6 +30,12 @@ export type LiveTurn = {
   stage: number;
   text: string;
   timings: WordTiming[];
+  /**
+   * Where in the thread it goes: after what was said before it started. A
+   * line typed while it is still being said goes under it, not over it
+   * (Joaquin, 20/dic: the answer came out below the message that followed it).
+   */
+  at: number;
 };
 
 export type Conversation = {
@@ -214,24 +220,27 @@ function alreadySaid(state: Conversation, message: InterviewMessage): boolean {
 
 function fold(state: Conversation, message: InterviewMessage): Conversation {
   switch (message.kind) {
-    case "turn_started":
+    case "turn_started": {
+      // Whatever they said out loud becomes their bubble now: the turn that
+      // is starting is the answer to it, so the two cannot be in flight at
+      // once.
+      const spoken = commitSpoken(state);
       return {
         ...state,
-        // Whatever they said out loud becomes their bubble now: the turn that
-        // is starting is the answer to it, so the two cannot be in flight at
-        // once.
-        ...commitSpoken(state),
+        ...spoken,
         turn: {
           id: message.turn_id,
           stage: message.stage,
           text: "",
           timings: [],
+          at: (spoken.thread ?? state.thread).length,
         },
         stage: message.stage || state.stage,
         stagesTotal: message.stages_total || state.stagesTotal,
         answering: true,
         failed: "",
       };
+    }
 
     case "text":
       if (state.turn?.id !== message.turn_id) return state;
@@ -282,11 +291,13 @@ function fold(state: Conversation, message: InterviewMessage): Conversation {
 
     case "turn_done": {
       const { turn, flow } = message.result;
+      const at =
+        state.turn?.id === turn.turn_id ? state.turn.at : state.thread.length;
       return {
         ...state,
         name: flow.display_name ?? state.name,
         thread: [
-          ...state.thread,
+          ...state.thread.slice(0, at),
           {
             id: turn.turn_id,
             from: "talkeo",
@@ -296,6 +307,7 @@ function fold(state: Conversation, message: InterviewMessage): Conversation {
             marks: turn.marks,
             timings: turn.word_timings,
           },
+          ...state.thread.slice(at),
         ],
         turn: null,
         answering: false,

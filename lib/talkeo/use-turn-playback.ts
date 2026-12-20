@@ -34,6 +34,9 @@ export type TurnPlayback = {
   /** How many words the voice has reached. The unit a renderer that cares
    *  about visual lines needs, since a sentence is not one. */
   revealedWords: number;
+  /** How many words the voice (or the clock standing in for it) has reached.
+   *  The written words run ahead of it; this is where the saying is. */
+  spokenWords: number;
   /**
    * Whether the whole turn is on screen.
    *
@@ -71,6 +74,7 @@ type Progress = {
   turnId: string | null;
   lines: number;
   words: number;
+  spoken: number;
   done: boolean;
 };
 
@@ -78,6 +82,7 @@ const NOT_STARTED: Progress = {
   turnId: null,
   lines: 0,
   words: 0,
+  spoken: 0,
   done: false,
 };
 
@@ -108,7 +113,7 @@ export function useTurnPlayback(
   // effect: an effect would paint the previous turn's tail for a frame first,
   // and this is the shape React documents for state derived from a prop.
   if (progress.turnId !== turnId) {
-    setProgress({ turnId, lines: 0, words: 0, done: false });
+    setProgress({ turnId, lines: 0, words: 0, spoken: 0, done: false });
   }
 
   // Read through a ref so a caller that rebuilds the callback every render
@@ -125,6 +130,10 @@ export function useTurnPlayback(
   // and a start time that lived inside it would go back to zero on every
   // fragment. The turn would then never get past its first line, at any speed.
   const clockStart = useRef<{ turn: string | null; at: number } | null>(null);
+  const spokenSoFar = useRef<{ turn: string | null; words: number }>({
+    turn: null,
+    words: 0,
+  });
 
   // The frame loop that walks the turn. It drives nothing outside itself: what
   // is speaking is only ever ASKED where it has got to, which is why this no
@@ -202,7 +211,23 @@ export function useTurnPlayback(
         nextWord = words.length;
       }
 
-      setProgress({ turnId, lines: nextLine, words: nextWord, done: finished });
+      // Never backwards: the clock moves from the stand-in to the voice's own
+      // once the audio is heard, and the voice's starts behind it.
+      if (spokenSoFar.current.turn !== turnId) {
+        spokenSoFar.current = { turn: turnId, words: 0 };
+      }
+      let spoken = finished ? words.length : spokenSoFar.current.words;
+      while (spoken < words.length && timeline.startOf(spoken) <= elapsed) {
+        spoken += 1;
+      }
+      spokenSoFar.current.words = spoken;
+      setProgress({
+        turnId,
+        lines: nextLine,
+        words: nextWord,
+        spoken,
+        done: finished,
+      });
       if (!finished) frame = requestAnimationFrame(step);
     };
 
@@ -232,6 +257,7 @@ export function useTurnPlayback(
     lines,
     revealedLines: settled ? lines.length : progress.lines,
     revealedWords,
+    spokenWords: settled ? wordCount : progress.spoken,
     written: settled || revealedWords >= wordCount,
     done: settled ? true : progress.done,
   };

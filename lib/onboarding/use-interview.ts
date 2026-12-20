@@ -94,6 +94,14 @@ export function useInterview(
   const [callLive, setCallLive] = useState(false);
 
   const player = useMemo(() => voice(), []);
+  /**
+   * Turns they talked over, by id, kept silent from then on. Stopping the
+   * player was not enough: a turn still being made sends its audio afterwards,
+   * and that started it again (Joaquin, 20/dic: he typed and it went on).
+   */
+  const cut = useRef(new Set<string>());
+  /** The turn in flight or the one last voiced, for a send to cut. */
+  const speaking = useRef<string[]>([]);
   const channel = useRef<InterviewChannel | null>(null);
   /** This browser's call. Null when there is none, or while one is starting. */
   const call = useRef<RoomCall | null>(null);
@@ -206,6 +214,12 @@ export function useInterview(
         if (
           call.current &&
           (message.kind === "audio_format" || message.kind === "audio")
+        ) {
+          return;
+        }
+        if (
+          (message.kind === "audio_format" || message.kind === "audio") &&
+          cut.current.has(message.turn_id)
         ) {
           return;
         }
@@ -458,6 +472,11 @@ export function useInterview(
   const talking = Boolean(conversation.turn || told) && !saidThrough;
   const talkingAloud =
     voiced !== "" && voiced === (conversation.turn?.id ?? told?.turn_id);
+  useEffect(() => {
+    speaking.current = [conversation.turn?.id ?? "", voiced];
+  }, [conversation.turn?.id, voiced]);
+  /** The turn whose voice is being heard now, outside a call; "" if none. */
+  const aloud = !inCall && voiceOn && talkingAloud ? voiced : "";
 
   /**
    * The surface appears as soon as the turn it belongs to has been WRITTEN.
@@ -498,6 +517,9 @@ export function useInterview(
       for (const edit of what.edits) open.cardEdited(edit);
       // Cutting the voice off when they answer, rather than talking over them.
       player.stop();
+      for (const id of speaking.current) if (id) cut.current.add(id);
+      // Its voice is over: nothing is waited on for it, and nothing is lit.
+      setVoiced("");
       if (what.text) {
         open.say(what.text);
         dispatch({ kind: "said", text: what.text });
@@ -567,6 +589,7 @@ export function useInterview(
     playback,
     revealing,
     saidThrough,
+    aloud,
     inCall,
     micMuted,
     /** What the voice glow follows: who is talking, and how to hear them. */

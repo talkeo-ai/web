@@ -695,7 +695,29 @@ export type ChatLine = {
   text: string;
   /** Still being said or heard: drawn fainter until it settles. */
   pending?: boolean;
+  /** Being said aloud: how many of its words the voice has reached. */
+  spoken?: number;
 };
+
+/** The words already said at full strength, the rest lighter, easing over as the voice reaches them. */
+function SpokenSoFar({ text, spoken }: { text: string; spoken: number }) {
+  let word = -1;
+  return text.split(/(\s+)/).map((piece, index) => {
+    if (/^\s*$/.test(piece)) return piece;
+    word += 1;
+    return (
+      <span
+        key={index}
+        className={cn(
+          "transition-opacity duration-300 ease-out",
+          word >= spoken && "opacity-35",
+        )}
+      >
+        {piece}
+      </span>
+    );
+  });
+}
 
 /**
  * The conversation with Talkeo: the thread and the field at the foot, under
@@ -777,7 +799,11 @@ export function ChatView({
               line.pending && "opacity-60",
             )}
           >
-            {line.text}
+            {line.spoken === undefined ? (
+              line.text
+            ) : (
+              <SpokenSoFar text={line.text} spoken={line.spoken} />
+            )}
           </p>
         ))}
       </div>

@@ -71,6 +71,17 @@ describe("a turn", () => {
     expect(state.answering).toBe(false);
   });
 
+  it("stays above a line typed while it was still being said", () => {
+    let state = through([started, { kind: "text", turn_id: "tt_1", delta: "Hi" }]);
+    state = advance(state, { kind: "said", text: "como estas" });
+    state = advance(state, { kind: "message", message: done("Hi there") });
+
+    expect(state.thread.map((entry) => entry.text)).toEqual([
+      "Hi there",
+      "como estas",
+    ]);
+  });
+
   it("is settled by its result and not by the fragments", () => {
     const state = through([
       started,
