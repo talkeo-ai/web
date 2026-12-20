@@ -25,7 +25,11 @@ import { followKeyboard } from "@/lib/keyboard";
 import { composerAction } from "@/lib/onboarding/outbox";
 import { cardsNearEnd, questionsAt } from "@/lib/onboarding/dev-jump";
 import type { Progress as Asked } from "@/lib/onboarding/progress";
-import { setSoundsMuted, soundsMuted, subscribeSoundsMuted } from "@/lib/sound";
+import {
+  setVoiceMuted,
+  subscribeVoiceMuted,
+  voiceMuted,
+} from "@/lib/audio/voice-muted";
 
 import {
   keptRun,
@@ -302,59 +306,54 @@ export function ShellMock() {
                       : 70
               }
             />
-            {/* The corner holds one control at a time: the sound while there
-                is only a voice to turn off, the way to call Talkeo in the
-                conversation when no call is on. */}
-            <div
-              inert={!before}
-              className={cn(
-                "absolute top-4 right-4 z-10 transition-[opacity,scale] duration-300",
-                EASE,
-                !before && "scale-90 opacity-0",
-              )}
-            >
-              <SoundToggle />
-            </div>
-            {/* In the conversation: skip it, which opens the cards the way
-                hanging up does, and call Talkeo when no call is on. The call
-                button folds away during a call, so skip keeps the corner. */}
-            <div
-              inert={before}
-              className={cn(
-                "absolute top-4 right-4 z-10 flex items-center transition-[opacity,scale] duration-300",
-                EASE,
-                before && "scale-90 opacity-0",
-              )}
-            >
-              <button
-                type="button"
-                onClick={hangUp}
-                className={`text-foreground flex h-11 cursor-pointer items-center gap-1.5 rounded-full pr-3.5 pl-4 text-[14px] font-[500] transition-[scale] duration-200 active:scale-95 ${GLASS}`}
-              >
-                Saltar
-                <ArrowRightIcon size={16} />
-              </button>
+            {/* The top right: the voice on every stage, and in the
+                conversation, to its right, skip (which opens the cards the
+                way hanging up does) and the call button when no call is on.
+                What only the conversation has folds its width away, so the
+                voice keeps the corner before it. All 42px, the progress
+                pill's height, so the row reads as one line. */}
+            <div className="absolute top-4 right-4 z-10 flex items-center">
+              <SoundToggle glass={!before} />
               <div
+                inert={before}
                 className={cn(
-                  "flex justify-end overflow-visible transition-[width] duration-300",
+                  "grid transition-[grid-template-columns,opacity,scale] duration-300",
                   EASE,
-                  inCall ? "w-0" : "w-[52px]",
+                  before ? "grid-cols-[0fr] scale-90 opacity-0" : "grid-cols-[1fr]",
                 )}
               >
-                <button
-                  type="button"
-                  aria-label="Llamar a Talkeo"
-                  title="Llamar"
-                  inert={inCall}
-                  onClick={startCall}
-                  className={cn(
-                    `text-foreground flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-300 active:scale-95 ${GLASS}`,
-                    EASE,
-                    inCall && "scale-90 opacity-0",
-                  )}
-                >
-                  <PhoneIcon size={20} />
-                </button>
+                <div className="flex min-w-0 items-center pl-2">
+                  <button
+                    type="button"
+                    onClick={hangUp}
+                    className={`text-foreground flex h-[42px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full pr-3.5 pl-4 text-[14px] font-[500] transition-[scale] duration-200 active:scale-95 ${GLASS}`}
+                  >
+                    Saltar
+                    <ArrowRightIcon size={16} />
+                  </button>
+                  <div
+                    className={cn(
+                      "flex justify-end overflow-visible transition-[width] duration-300",
+                      EASE,
+                      inCall ? "w-0" : "w-[50px]",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      aria-label="Llamar a Talkeo"
+                      title="Llamar"
+                      inert={inCall}
+                      onClick={startCall}
+                      className={cn(
+                        `text-foreground flex size-[42px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-300 active:scale-95 ${GLASS}`,
+                        EASE,
+                        inCall && "scale-90 opacity-0",
+                      )}
+                    >
+                      <PhoneIcon size={20} />
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
             {DEVELOPMENT ? (
@@ -1096,24 +1095,29 @@ function Progress({
  * The sound, on or off, for the whole app: it is the same setting the tapped
  * sounds read, so one press quiets the voice and the taps together.
  */
-function SoundToggle() {
-  const off = useSyncExternalStore(
-    subscribeSoundsMuted,
-    soundsMuted,
-    () => false,
-  );
+/**
+ * Talkeo's voice on or off, on every stage: it is heard in the conversation
+ * whether or not a call is on. Only the voice; the app's sounds stay.
+ */
+function SoundToggle({ glass }: { glass: boolean }) {
+  const off = useSyncExternalStore(subscribeVoiceMuted, voiceMuted, () => false);
 
   return (
     <button
       type="button"
       aria-pressed={off}
-      aria-label={off ? "Activar el sonido" : "Silenciar el sonido"}
-      title={off ? "Activar el sonido" : "Silenciar el sonido"}
+      aria-label={off ? "Activar la voz" : "Silenciar la voz"}
+      title={off ? "Activar la voz" : "Silenciar la voz"}
       onClick={() => {
         if (!off) hush();
-        setSoundsMuted(!off);
+        setVoiceMuted(!off);
       }}
-      className="text-text-secondary hover:text-foreground flex size-[42px] cursor-pointer items-center justify-center rounded-full bg-black/[0.05] transition-[color,background-color,scale] duration-200 hover:bg-black/[0.08] active:scale-95 dark:bg-white/[0.08] dark:hover:bg-white/[0.12]"
+      className={cn(
+        "flex size-[42px] cursor-pointer items-center justify-center rounded-full transition-[color,background-color,scale,box-shadow] duration-200 active:scale-95",
+        glass
+          ? `text-foreground ${GLASS}`
+          : "text-text-secondary hover:text-foreground border border-transparent bg-black/[0.05] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
+      )}
     >
       <svg viewBox="0 0 18 18" className="size-[18px]" fill="none" aria-hidden>
         <path

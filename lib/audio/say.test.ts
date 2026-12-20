@@ -22,7 +22,7 @@ vi.mock("./voice", () => ({
   voiceUnlocked: () => true,
   unlockVoice: async () => {},
 }));
-vi.mock("@/lib/sound", () => ({ soundsMuted: () => false }));
+vi.mock("./voice-muted", () => ({ voiceMuted: () => false }));
 
 async function loadSay() {
   vi.resetModules();

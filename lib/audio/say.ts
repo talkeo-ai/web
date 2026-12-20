@@ -2,9 +2,8 @@
 
 import type { MeasureLine } from "@/lib/measure/lines";
 import type { Answers } from "@/lib/onboarding/questions";
-import { soundsMuted } from "@/lib/sound";
-
 import { unlockVoice, voice, voiceUnlocked } from "./voice";
+import { voiceMuted } from "./voice-muted";
 
 /**
  * A line of the onboarding, heard: asked for, and played as it arrives
@@ -37,7 +36,7 @@ const WAIT_MAX_MS = 12_000;
 
 /**
  * Told once: `true` as the line starts to be heard, `false` when it is known
- * it will not be (the sounds are off, or there is no voice to say it). A line
+ * it will not be (the voice is off, or there is no voice to say it). A line
  * that is cut tells nothing: whoever cut it already knows.
  */
 type Heard = (heard: boolean) => void;
@@ -57,7 +56,7 @@ export function sayMeasure(
 
 function say(by: Speaker, asking: object, after = false, onHeard?: Heard): Promise<void> {
   if (!after) hush();
-  if (soundsMuted()) {
+  if (voiceMuted()) {
     onHeard?.(false);
     return Promise.resolve();
   }
