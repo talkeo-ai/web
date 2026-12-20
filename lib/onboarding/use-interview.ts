@@ -78,7 +78,13 @@ export function useInterview(
   // Handed each mark as the voice reaches its word. It comes from the component
   // tree rather than being built here: what a mark DOES is a screen's business,
   // and this file has no opinion about highlighting.
-  { onMark }: { onMark?: (mark: Mark) => void } = {},
+  {
+    onMark,
+    // The conversation waits for `begin` instead of opening as the screen does:
+    // Talkeo's first words are then said into the call the person just entered,
+    // or written once they chose to write.
+    held: waits = false,
+  }: { onMark?: (mark: Mark) => void; held?: boolean } = {},
 ) {
   const [state, dispatch] = useReducer(step, nothingYet);
   const [inCall, setInCall] = useState(false);
@@ -131,6 +137,15 @@ export function useInterview(
   useEffect(() => {
     spoken.current = conversation.thread.length > 0;
   }, [conversation.thread.length]);
+  /** Whether the first turn has been asked for. Asking twice walks it forward twice. */
+  const begun = useRef(false);
+  const begin = useCallback(() => {
+    if (begun.current || spoken.current || opened.lastTurn) return;
+    const open = channel.current;
+    if (!open) return;
+    begun.current = true;
+    open.resume();
+  }, [opened.lastTurn]);
 
   // --- picking it back up --------------------------------------------------
 
@@ -248,13 +263,16 @@ export function useInterview(
     // navigated away from mounted and hidden, with its state, and runs its
     // effects again when it is shown: this one opened a fresh channel, asked
     // it to begin, and the greeting came in a second time (Joaquin, 22/oct).
-    if (mine && !opened.lastTurn && !spoken.current) open.resume();
+    if (mine && !waits && !opened.lastTurn && !spoken.current) {
+      begun.current = true;
+      open.resume();
+    }
 
     return () => {
       release();
       channel.current = null;
     };
-  }, [sessionId, player, opened.lastTurn]);
+  }, [sessionId, player, opened.lastTurn, waits]);
 
   // --- keeping what a reload will need -------------------------------------
 
@@ -412,6 +430,13 @@ export function useInterview(
     }
     if (roomSeen.current && call.current) dropCall();
   }, [callLive, dropCall]);
+
+  // A held conversation opens once the room is attached to it, and not when the
+  // line comes up: a turn asked for before the room is listening is said by
+  // nobody, because during a call the page plays nothing itself.
+  useEffect(() => {
+    if (waits && inCall && callLive) begin();
+  }, [waits, inCall, callLive, begin]);
 
   // --- the turn being said, and the beat after it --------------------------
 
@@ -596,5 +621,9 @@ export function useInterview(
     /** Opens the microphone and the room. Call it from a click handler. */
     startCall,
     hangUp,
+    /** Asks for Talkeo's first turn, once. For a conversation that was held. */
+    begin,
+    /** Nothing has been said or asked for yet: the screen is still the way in. */
+    waiting: waits && conversation.thread.length === 0 && !conversation.turn,
   };
 }

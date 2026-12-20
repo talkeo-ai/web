@@ -571,6 +571,36 @@ function Card({
   }, []);
   useEffect(place, [place, count, front]);
 
+  // The bar can be held and pulled, and pressed anywhere along it (Joaquin,
+  // 19/dic: it showed where the list was and could not be touched). Held by
+  // the thumb, the thumb stays under the finger; pressed on the track, its
+  // middle goes there.
+  const held = useRef<number | null>(null);
+  const pull = (event: React.PointerEvent<HTMLSpanElement>) => {
+    const box = list.current;
+    const mark = thumb.current;
+    if (!box || !mark || held.current === null) return;
+    const track = event.currentTarget.getBoundingClientRect();
+    const tall = mark.getBoundingClientRect().height;
+    const along = (event.clientY - track.top - held.current) / Math.max(1, track.height - tall);
+    box.scrollTop = Math.min(1, Math.max(0, along)) * (box.scrollHeight - box.clientHeight);
+  };
+  const hold = (event: React.PointerEvent<HTMLSpanElement>) => {
+    const mark = thumb.current;
+    if (!mark) return;
+    // Kept from the cards' own sideways pull, which listens above this.
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const at = mark.getBoundingClientRect();
+    const onThumb = event.clientY >= at.top && event.clientY <= at.bottom;
+    held.current = onThumb ? event.clientY - at.top : at.height / 2;
+    pull(event);
+  };
+  const release = (event: React.PointerEvent<HTMLSpanElement>) => {
+    event.stopPropagation();
+    held.current = null;
+  };
+
   /** The end of the list is in view: the next words are on their way. */
   const onScroll = (event: React.UIEvent<HTMLDivElement>) => {
     const box = event.currentTarget;
@@ -726,15 +756,24 @@ function Card({
         >
           {/* The card's one scroll. Its rows are a share of its height, so the same number shows on any screen; the last fades out where there is more below. */}
           <div className="relative flex min-h-0 flex-1 flex-col">
+          {/* Wider than it looks: a 3px line is not something a finger or a
+              pointer can take, so the line sits at the right of a 16px strip
+              that is all of it the bar, and thickens while it is held. */}
           <span
             aria-hidden
-            className="absolute top-2 right-0 bottom-7 w-[3px] rounded-full bg-black/[0.06] dark:bg-white/[0.08]"
+            onPointerDown={hold}
+            onPointerMove={pull}
+            onPointerUp={release}
+            onPointerCancel={release}
+            className="group/bar absolute top-2 -right-1.5 bottom-7 z-10 w-4 cursor-grab touch-none active:cursor-grabbing"
           >
-            <span
-              ref={thumb}
-              className="absolute inset-x-0 rounded-full bg-black/25 transition-[height] duration-300 dark:bg-white/30"
-              style={{ top: 0, height: "40%" }}
-            />
+            <span className="absolute inset-y-0 right-1.5 w-[3px] rounded-full bg-black/[0.06] transition-[width] duration-150 group-hover/bar:w-[5px] group-active/bar:w-[5px] dark:bg-white/[0.08]">
+              <span
+                ref={thumb}
+                className="absolute inset-x-0 rounded-full bg-black/25 transition-[height,background-color] duration-300 group-hover/bar:bg-black/40 group-active/bar:bg-black/55 dark:bg-white/30 dark:group-hover/bar:bg-white/45 dark:group-active/bar:bg-white/60"
+                style={{ top: 0, height: "40%" }}
+              />
+            </span>
           </span>
           <div
             ref={list}

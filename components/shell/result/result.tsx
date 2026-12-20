@@ -25,14 +25,15 @@ type Load =
 /**
  * What the measurement found, once the cards are over: the level, shown as a
  * card per level (`Levels`), and the voice saying it in two short lines
- * (Joaquin, 17/dic). The way on, to the interview, is there from the first
- * moment.
+ * (Joaquin, 17/dic). It is the last screen there is for now: the interview
+ * moved in front of the cards (19/dic) and what follows the result, signing
+ * up, is not built. With no `onDone` there is no way on and none is offered.
  *
  * The screen is as tall as the space it is given and no taller, so nothing
  * here scrolls on a screen with room for it; only one too short for the card
  * does.
  */
-export function Result({ active, onDone }: { active: boolean; onDone: () => void }) {
+export function Result({ active, onDone }: { active: boolean; onDone?: () => void }) {
   // The cards hand over once the result has come, so it opens with its level
   // and has no waiting of its own to show and take away. Looked at and not
   // taken here: this runs more than once.
@@ -81,7 +82,7 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
   // still for a while: somebody going through the cards is not talked over,
   // and somebody who stopped is told what comes next.
   useEffect(() => {
-    if (!active || !heard) return;
+    if (!active || !heard || !onDone) return;
     let still = performance.now();
     const moved = () => void (still = performance.now());
     const events = ["pointerdown", "keydown", "wheel", "touchmove"] as const;
@@ -96,12 +97,12 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
       clearInterval(watch);
       for (const event of events) window.removeEventListener(event, moved);
     };
-  }, [active, heard]);
+  }, [active, heard, onDone]);
 
   const next = () => {
     hush("measure");
     playSound("question.next");
-    onDone();
+    onDone?.();
   };
 
   return (
@@ -139,16 +140,18 @@ export function Result({ active, onDone }: { active: boolean; onDone: () => void
           wide as the card above it, saying what comes. Nothing beside it: a
           line saying what the interview is for was one more thing to read. */}
       <div className="short:pt-2 shrink-0 px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex w-[min(372px,calc(100vw-56px))] flex-col items-center">
-          {/* Alive only once there is a level to go on from (`globals.css`). */}
-          <div className="result-cta w-full" data-alive={load.state === "ready"}>
-            <Cta type="button" size="lg" onClick={next} className="w-full overflow-hidden">
-              <span aria-hidden className="result-cta-sheen" />
-              <span className="relative">Empezar la entrevista</span>
-              <ArrowRightIcon className="result-cta-arrow" />
-            </Cta>
+        {onDone ? (
+          <div className="mx-auto flex w-[min(372px,calc(100vw-56px))] flex-col items-center">
+            {/* Alive only once there is a level to go on from (`globals.css`). */}
+            <div className="result-cta w-full" data-alive={load.state === "ready"}>
+              <Cta type="button" size="lg" onClick={next} className="w-full overflow-hidden">
+                <span aria-hidden className="result-cta-sheen" />
+                <span className="relative">Continuar</span>
+                <ArrowRightIcon className="result-cta-arrow" />
+              </Cta>
+            </div>
           </div>
-        </div>
+        ) : null}
       </div>
     </div>
   );
