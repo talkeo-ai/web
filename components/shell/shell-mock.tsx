@@ -35,6 +35,12 @@ import {
 import { devStatus } from "@/app/[locale]/(app)/onboarding/profiles-actions";
 import type { DevMode } from "@/app/[locale]/(app)/onboarding/session";
 import { DevBar, type Jump, type Stage } from "./dev-bar";
+import {
+  InterviewChat,
+  InterviewProvider,
+  InterviewVoice,
+  OrbPulse,
+} from "./interview";
 import { Measure, type MeasureFrom } from "./measure/measure";
 import { Questions } from "./questions";
 import { Result } from "./result/result";
@@ -55,9 +61,11 @@ import { cn } from "@/lib/utils";
 const EASE = "ease-[cubic-bezier(0.2,0.8,0,1)]";
 
 export function ShellMock() {
-  // The screen opens on the tapped questions, becomes the word cards when the
-  // last one is answered, and the call when the last card is. All three sit
-  // under the same orb, which never moves.
+  // The screen opens on the tapped questions, becomes the interview when the
+  // last one is answered, the word cards when Talkeo closes it, and the result
+  // when the last card is answered (Joaquin, 19/dic: the cards come after the
+  // interview so they can be about what it heard). All sit under the same orb,
+  // which never moves. The interview's stage is still called "call".
   const [stage, setStage] = useState<Stage>("questions");
   // Counted up by every jump made with the development switch, so the stage
   // jumped to starts over instead of showing how it was left.
@@ -144,7 +152,12 @@ export function ShellMock() {
       else if (kept.measure === "in_progress") {
         setCardsFrom({});
         setStage("measure");
-      } else setStage("questions");
+      }
+      // Every question answered and no card yet is the interview: it opens
+      // where the service left it, and hands over at once if it was closed.
+      else if (QUESTIONS.every((each) => answered(each, kept.answers)))
+        setStage("call");
+      else setStage("questions");
     }
     setReady(true);
   }, []);
@@ -235,6 +248,20 @@ export function ShellMock() {
   const shell = useRef<HTMLDivElement>(null);
   useEffect(() => followKeyboard(shell.current!), []);
 
+  // The interview is the real one only where things are kept: the preview and
+  // the held run show the placeholder call, which talks to nobody.
+  const interviewing = stage === "call";
+  const live = interviewing && ready && devMode === "real";
+  const toCards = useCallback(() => {
+    setMode("voice");
+    setStage("measure");
+  }, []);
+  const dark = useSyncExternalStore(
+    watchTheme,
+    () => document.documentElement.classList.contains("dark"),
+    () => false,
+  );
+
   return (
     <div
       ref={shell}
@@ -250,6 +277,7 @@ export function ShellMock() {
             of those slid the whole panel sideways. A clipped one cannot be
             scrolled at all. */}
         <main className="bg-background relative min-w-0 flex-1 overflow-clip">
+         <InterviewProvider on={live}>
           {/* The screen is set after the orb, not before it: the orb takes
               460ms from the landing, and each piece comes into focus behind
               it, the line under the orb first, then the top row, then the
@@ -285,26 +313,28 @@ export function ShellMock() {
             {/* It never opens on zero: the first question already counts as
                 being on the way, and every answer moves it. */}
             <Progress
-              done={
-                asking ? (step === 0 ? 1 : 2) : measuring || resulting ? 3 : 4
-              }
+              // The questions and the interview are one step, getting to know
+              // them: the questions fill its first half.
+              done={asking ? (step === 0 ? 1 : 2) : interviewing ? 2 : 3}
               part={
                 asking
                   ? step === 0
                     ? 0
-                    : (step - 1) / 6
-                  : measuring
-                    ? cards.answered / cards.of
-                    : resulting
-                      ? 1
-                      : 0
+                    : (step - 1) / 12
+                  : interviewing
+                    ? 0.75
+                    : measuring
+                      ? cards.answered / cards.of
+                      : 1
               }
               percent={
                 asking
                   ? 5 + step * 5
-                  : measuring
-                    ? 40 + Math.round((cards.answered / cards.of) * 30)
-                    : 70
+                  : interviewing
+                    ? 40
+                    : measuring
+                      ? 45 + Math.round((cards.answered / cards.of) * 30)
+                      : 75
               }
             />
             {/* The corner holds one control at a time: the sound while there
@@ -361,28 +391,21 @@ export function ShellMock() {
             {/* In one place on every stage, high: the questions used to hold it
               lower than the cards and the result do, and on a laptop the
               longest list of options then ran under the way on and scrolled
-              (Joaquin, 17/dic). The call that follows keeps its own, lower. */}
-            <div
-              className={cn(
-                "relative shrink-0 transition-[margin-top] duration-500",
-                EASE,
-                // On a phone the progress pill reaches under the orb's place,
-                // so the orb never rises past the pill's foot there.
-                before || measuring || resulting
-                  ? "mt-[clamp(20px,6.5dvh,72px)] max-sm:mt-[clamp(66px,9dvh,84px)]"
-                  : "mt-[clamp(40px,14dvh,128px)] max-sm:mt-[clamp(66px,calc(22dvh_-_76px),128px)]",
-              )}
-            >
+              (Joaquin, 17/dic). The interview keeps it there too: what Talkeo
+              says and the card it asks about need the room under it. */}
+            {/* On a phone the progress pill reaches under the orb's place, so
+              the orb never rises past the pill's foot there. */}
+            <div className="relative mt-[clamp(20px,6.5dvh,72px)] shrink-0 max-sm:mt-[clamp(66px,9dvh,84px)]">
               <ViewTransition
                 name="talkeo-orb"
                 share="shell-orb"
                 default="none"
               >
-                <div className="bg-surface-secondary border-border shadow-raised relative size-14 overflow-hidden rounded-full border">
+                <OrbPulse className="bg-surface-secondary border-border shadow-raised relative size-14 overflow-hidden rounded-full border">
                   <div className="relative h-full w-full">
                     <OrbWidget />
                   </div>
-                </div>
+                </OrbPulse>
               </ViewTransition>
             </div>
 
@@ -408,15 +431,16 @@ export function ShellMock() {
                     onStep={setStep}
                     onDone={(answers) => {
                       setQuestions(answers);
-                      setStage("measure");
+                      setInCall(devMode !== "real");
+                      setStage("call");
                     }}
                   />
                 ) : null}
               </div>
 
-              {/* The cards exist from the moment the questions hand over, so the
-              first word is timed from when it is seen, and they stay through
-              their own way out. */}
+              {/* The cards exist from the moment the interview hands over, and not
+              before: opening them fixes what they are about, which is what the
+              interview is for. They stay through their own way out. */}
               <div
                 inert={!measuring}
                 className={cn(
@@ -427,7 +451,7 @@ export function ShellMock() {
                     : "pointer-events-none scale-[0.98] opacity-0",
                 )}
               >
-                {asking || !ready ? null : (
+                {!(measuring || resulting) || !ready ? null : (
                   <Measure
                     key={visit}
                     from={measureFrom}
@@ -450,16 +474,8 @@ export function ShellMock() {
                     : "pointer-events-none scale-[0.98] opacity-0",
                 )}
               >
-                {resulting || stage === "call" ? (
-                  <Result
-                    key={visit}
-                    active={resulting && mode === "voice"}
-                    onDone={() => {
-                      setStage("call");
-                      setInCall(true);
-                      setCall((value) => value + 1);
-                    }}
-                  />
+                {resulting ? (
+                  <Result key={visit} active={resulting && mode === "voice"} />
                 ) : null}
               </div>
 
@@ -472,6 +488,14 @@ export function ShellMock() {
                     "pointer-events-none scale-[0.98] opacity-0 delay-0",
                 )}
               >
+                {live ? (
+                  <InterviewVoice
+                    shown={mode === "voice"}
+                    onWrite={() => setMode("chat")}
+                    onDone={toCards}
+                  />
+                ) : (
+                <>
                 <div>
                   <Status key={call} />
                 </div>
@@ -521,6 +545,8 @@ export function ShellMock() {
                     <PhoneIcon size={20} className="rotate-[135deg]" />
                   </button>
                 </div>
+                </>
+                )}
               </div>
             </div>
           </div>
@@ -533,6 +559,13 @@ export function ShellMock() {
               mode !== "chat" && "pointer-events-none translate-y-2 opacity-0",
             )}
           >
+            {live ? (
+              <InterviewChat
+                shown={mode === "chat"}
+                onDone={toCards}
+                glowColor={dark ? undefined : GLOW_ON_WHITE}
+              />
+            ) : (
             <ChatMock
               shown={mode === "chat"}
               inCall={inCall}
@@ -542,7 +575,9 @@ export function ShellMock() {
               ended={ended}
               onCall={startCall}
             />
+            )}
           </div>
+         </InterviewProvider>
         </main>
       </ViewTransition>
     </div>
