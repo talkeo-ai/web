@@ -359,7 +359,7 @@ export function ShellMock() {
                 // so the orb never rises past the pill's foot there.
                 before
                   ? "mt-[clamp(20px,6.5dvh,72px)] max-sm:mt-[clamp(66px,9dvh,84px)]"
-                  : "mt-9 max-sm:mt-[70px]",
+                  : "mt-6 max-sm:mt-[62px]",
               )}
             >
               <ViewTransition
@@ -378,7 +378,7 @@ export function ShellMock() {
               <p
                 aria-hidden={before}
                 className={cn(
-                  `text-foreground absolute top-full left-1/2 -mt-1.5 -translate-x-1/2 rounded-full px-4 py-1 text-[15px] font-semibold whitespace-nowrap transition-[opacity,scale] duration-300 ${GLASS}`,
+                  `text-foreground absolute top-full left-1/2 -mt-0.5 -translate-x-1/2 rounded-full px-4 py-1 text-[15px] font-semibold whitespace-nowrap transition-[opacity,scale] duration-300 ${GLASS}`,
                   EASE,
                   before && "scale-90 opacity-0",
                 )}
@@ -624,7 +624,7 @@ function ChatMock({
 
   return (
     // The top clears the orb and the name pill under it.
-    <div className="flex w-full max-w-[640px] flex-1 flex-col pt-[146px] pb-4 max-sm:pt-[180px]">
+    <div className="flex w-full max-w-[640px] flex-1 flex-col pt-[138px] pb-4 max-sm:pt-[172px]">
       {/* What they sent, in order. Nothing answers yet. */}
       <div className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-4">
         {sent.map((message, index) => (
