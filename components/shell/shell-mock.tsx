@@ -644,13 +644,15 @@ function ChatMock({
     <div className="flex w-full max-w-[640px] flex-1 flex-col pt-[118px] pb-4">
       {/* Talkeo opens, then what they sent, in order. Nothing answers yet. */}
       <div className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-4">
-        <p className="text-foreground max-w-[80%] animate-[message-in_320ms_var(--ease-entrance)_both] self-start rounded-[22px] bg-[#ececee] px-4 py-2.5 text-[15px] leading-[1.45] select-text dark:bg-white/[0.09]">
+        {/* Narrow and a size up, so a message reads at a glance: about
+            thirty characters a line instead of fifty (Joaquin, 20/dic). */}
+        <p className="text-foreground max-w-[min(75%,340px)] animate-[message-in_320ms_var(--ease-entrance)_both] self-start rounded-[22px] bg-[#ececee] px-4 py-3 text-[17px] leading-[1.5] select-text dark:bg-white/[0.09]">
           {opening(name)}
         </p>
         {sent.map((message, index) => (
           <p
             key={index}
-            className="max-w-[80%] animate-[message-in_320ms_var(--ease-entrance)_both] self-end rounded-[22px] bg-[#3d9df2] px-4 py-2.5 text-[15px] leading-[1.45] whitespace-pre-wrap text-white select-text"
+            className="max-w-[min(75%,340px)] animate-[message-in_320ms_var(--ease-entrance)_both] self-end rounded-[22px] bg-[#3d9df2] px-4 py-3 text-[17px] leading-[1.5] whitespace-pre-wrap text-white select-text"
           >
             {message}
           </p>
