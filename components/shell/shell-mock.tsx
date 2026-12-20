@@ -37,6 +37,7 @@ import {
 } from "@/app/[locale]/(app)/onboarding/measure-actions";
 import { devStatus } from "@/app/[locale]/(app)/onboarding/profiles-actions";
 import type { DevMode } from "@/app/[locale]/(app)/onboarding/session";
+import { Conversation, type CallControl } from "./conversation";
 import { DevBar, type Jump, type Stage } from "./dev-bar";
 import { Measure, type MeasureFrom } from "./measure/measure";
 import { Questions } from "./questions";
@@ -95,17 +96,32 @@ export function ShellMock() {
   // on inside it, and the stages around it are the voice screen under the orb.
   const mode: Mode = stage === "call" ? "chat" : "voice";
   const [inCall, setInCall] = useState(false);
-  // Hanging up the call after the questions is what opens the cards.
+  // The real conversation's call, reached from the controls in the corner. In
+  // the preview there is none and the call is only drawn.
+  const call = useRef<CallControl | null>(null);
+  const onCall = useCallback((live: boolean, control: CallControl) => {
+    call.current = control;
+    setInCall(live);
+  }, []);
+  // Hanging up ends the call and the conversation carries on in writing, on
+  // the same thread. Skipping is what leaves for the cards.
   const hangUp = () => {
+    call.current?.hangUp();
     setInCall(false);
     setMuted(false);
+  };
+  const skip = () => {
+    hangUp();
     setStage("measure");
   };
-  const toCall = () => {
-    setStage("call");
-    setInCall(true);
+  // The conversation opens in writing: Talkeo says its first line, and the
+  // call starts once they turn the microphone on.
+  const toCall = () => setStage("call");
+  // From the button itself: the microphone's prompt has to answer a press.
+  const startCall = () => {
+    if (call.current) call.current.start();
+    else setInCall(true);
   };
-  const startCall = () => setInCall(true);
 
   const [cardsFrom, setCardsFrom] = useState<MeasureFrom>();
   // What the questions got, held for the run the cards open: the service has
@@ -198,7 +214,8 @@ export function ShellMock() {
     setVisit((value) => value + 1);
     setStage(to.stage);
     setMuted(false);
-    setInCall(to.stage === "call");
+    call.current?.hangUp();
+    setInCall(false);
     setReady(true);
   }, []);
 
@@ -325,7 +342,7 @@ export function ShellMock() {
                 <div className="flex min-w-0 items-center pl-2">
                   <button
                     type="button"
-                    onClick={hangUp}
+                    onClick={skip}
                     className={`text-foreground flex h-[42px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full pr-3.5 pl-4 text-[14px] font-[500] transition-[scale] duration-200 active:scale-95 ${GLASS}`}
                   >
                     Saltar
@@ -506,14 +523,36 @@ export function ShellMock() {
               mode !== "chat" && "pointer-events-none translate-y-2 opacity-0",
             )}
           >
-            <ChatMock
-              name={cleanName(questions?.name)}
-              shown={mode === "chat"}
-              inCall={inCall}
-              muted={muted}
-              onMute={() => setMuted((value) => !value)}
-              onHangUp={hangUp}
-            />
+            {/* Real: the Core's conversation, mounted only on its stage, so
+                nobody gets a session or a socket before they reach it. The
+                preview draws the same view with nobody answering. */}
+            {devMode === "real" ? (
+              stage === "call" ? (
+                <Conversation
+                  shown={mode === "chat"}
+                  onCall={onCall}
+                  view={(given) => (
+                    <ChatView
+                      shown={mode === "chat"}
+                      inCall={inCall}
+                      muted={muted}
+                      onMute={() => setMuted((value) => !value)}
+                      onHangUp={hangUp}
+                      {...given}
+                    />
+                  )}
+                />
+              ) : null
+            ) : (
+              <ChatMock
+                name={cleanName(questions?.name)}
+                shown={mode === "chat"}
+                inCall={inCall}
+                muted={muted}
+                onMute={() => setMuted((value) => !value)}
+                onHangUp={hangUp}
+              />
+            )}
           </div>
         </main>
       </ViewTransition>
@@ -616,45 +655,92 @@ function useMicMeter(on: boolean) {
   return meter;
 }
 
-/**
- * The conversation with Talkeo, as a placeholder: the thread and the field at
- * the foot, under the orb that wears Talkeo's name. A call goes on inside it.
- * The column is the width of a comfortable line, centred.
- */
-/** Talkeo's first message, fixed for now. */
+/** Talkeo's first message in the preview, which has no Core to open it. */
 function opening(name: string) {
   return `Hola${name ? `, ${name}` : ""}. Contame un poco de vos, así tu primera clase es tuya. ¿A qué te dedicás?`;
 }
 
+/** The preview's conversation: an opening line, and what they type, answered by nobody. */
 function ChatMock({
   name,
+  ...rest
+}: Omit<Parameters<typeof ChatView>[0], "messages" | "onSend"> & {
+  /** Their name from the questions, or empty. */
+  name: string;
+}) {
+  const [sent, setSent] = useState<string[]>([]);
+  return (
+    <ChatView
+      {...rest}
+      messages={[
+        { id: "opening", from: "talkeo", text: opening(name) },
+        ...sent.map((text, index) => ({
+          id: `you-${index}`,
+          from: "you" as const,
+          text,
+        })),
+      ]}
+      onSend={(text) => setSent((messages) => [...messages, text])}
+    />
+  );
+}
+
+/** One line of the thread as the conversation shows it. */
+export type ChatLine = {
+  id: string;
+  from: "talkeo" | "you";
+  text: string;
+  /** Still being said or heard: drawn fainter until it settles. */
+  pending?: boolean;
+};
+
+/**
+ * The conversation with Talkeo: the thread and the field at the foot, under
+ * the orb that wears Talkeo's name. A call goes on inside it. The column is
+ * the width of a comfortable line, centred.
+ */
+export function ChatView({
   shown,
+  messages,
+  onSend,
   inCall,
   muted,
   onMute,
   onHangUp,
+  glow,
+  above,
 }: {
-  /** Their name from the questions, or empty. */
-  name: string;
   /** The conversation is the stage on screen. */
   shown: boolean;
+  messages: readonly ChatLine[];
+  onSend: (text: string) => void;
   /** A call is live: it shows as the glow and the field's call controls. */
   inCall: boolean;
   muted: boolean;
   onMute: () => void;
   onHangUp: () => void;
+  /** Who is talking and how to hear them. Without it, their own microphone. */
+  glow?: Omit<Parameters<typeof VoiceGlow>[0], "talkeoColor">;
+  /** What sits over the field: the way to turn the microphone on. */
+  above?: ReactNode;
 }) {
   const live = shown && inCall;
   const [text, setText] = useState("");
-  const [sent, setSent] = useState<string[]>([]);
   const action = composerAction({ text, inCall });
   const send = () => {
     const words = text.trim();
     if (!words) return;
-    setSent((messages) => [...messages, words]);
+    onSend(words);
     setText("");
   };
-  const mic = useMicMeter(live && !muted);
+  const mic = useMicMeter(live && !muted && !glow);
+  const thread = useRef<HTMLDivElement>(null);
+  // The newest line in view as it arrives or grows.
+  const last = messages.at(-1);
+  useEffect(() => {
+    const box = thread.current;
+    if (box) box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+  }, [messages.length, last?.text]);
   // Read through a ref-free closure each frame, the way the glow expects
   // Talkeo's meter: for now the mic is drawn in Talkeo's blue, because their
   // own silver does not show on a white panel.
@@ -670,35 +756,43 @@ function ChatMock({
   return (
     // The top clears the orb and the name pill under it.
     <div className="flex w-full max-w-[720px] flex-1 flex-col pt-[118px] pb-4">
-      {/* Talkeo opens, then what they sent, in order. Nothing answers yet. */}
-      <div className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-4">
-        {/* A little narrower and a point bigger than a plain chat, so a
-            message reads at a glance; 340px and 17px went too far (Joaquin,
-            20/dic). */}
-        <p className="text-foreground max-w-[min(78%,430px)] animate-[message-in_320ms_var(--ease-entrance)_both] self-start rounded-[22px] bg-[#ececee] px-4 py-2.5 text-[16px] leading-[1.5] select-text dark:bg-white/[0.09]">
-          {opening(name)}
-        </p>
-        {sent.map((message, index) => (
+      {/* The thread, Talkeo on the left and them on the right. A little
+          narrower and a point bigger than a plain chat, so a message reads at
+          a glance; 340px and 17px went too far (Joaquin, 20/dic). */}
+      <div
+        ref={thread}
+        className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-4"
+      >
+        {messages.map((line) => (
           <p
-            key={index}
-            className="max-w-[min(78%,430px)] animate-[message-in_320ms_var(--ease-entrance)_both] self-end rounded-[22px] bg-[#3d9df2] px-4 py-2.5 text-[16px] leading-[1.5] whitespace-pre-wrap text-white select-text"
+            key={line.id}
+            className={cn(
+              "max-w-[min(78%,430px)] animate-[message-in_320ms_var(--ease-entrance)_both] rounded-[22px] px-4 py-2.5 text-[16px] leading-[1.5] whitespace-pre-wrap select-text transition-opacity duration-200",
+              line.from === "talkeo"
+                ? "text-foreground self-start bg-[#ececee] dark:bg-white/[0.09]"
+                : "self-end bg-[#3d9df2] text-white",
+              line.pending && "opacity-60",
+            )}
           >
-            {message}
+            {line.text}
           </p>
         ))}
       </div>
 
-      {/* The call goes on in chat, so the orb's place is taken by the glow the
-          onboarding already had: it rises from behind the field with whoever
-          is talking, and the field's own row carries mute and hang up. Fed
-          their microphone here, so it can be seen moving. */}
+      {/* The glow the onboarding already had rises from behind the field with
+          whoever is talking, and the field's own row carries mute and hang
+          up. In the preview it is fed their microphone, so it can be seen
+          moving. */}
       <div className="relative" data-rides-keyboard>
+        {above}
         <VoiceGlow
-          shown={live}
-          talking={mic !== null}
-          talkingAloud={mic !== null}
-          micMeter={null}
-          talkeoMeter={micAsVoice}
+          {...(glow ?? {
+            shown: live,
+            talking: mic !== null,
+            talkingAloud: mic !== null,
+            micMeter: null,
+            talkeoMeter: micAsVoice,
+          })}
           talkeoColor={dark ? undefined : GLOW_ON_WHITE}
         />
         {/* One pill, one row: attach, the words, and the place at the end that

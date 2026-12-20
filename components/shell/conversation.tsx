@@ -1,0 +1,158 @@
+"use client";
+
+import { useLocale } from "next-intl";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+
+import {
+  openInterviewSession,
+  type OpenedInterview,
+} from "@/app/[locale]/(app)/onboarding/actions";
+import { MicNotice } from "@/components/onboarding/mic-notice";
+import { subscribeVoiceMuted, voiceMuted } from "@/lib/audio/voice-muted";
+import { heardSoFar } from "@/lib/onboarding/conversation";
+import { useInterview } from "@/lib/onboarding/use-interview";
+import type { Locale } from "@/lib/i18n/routing";
+
+import { MicCard, useMicPermission } from "./mic-card";
+import type { ChatLine, ChatView } from "./shell-mock";
+
+/**
+ * The conversation stage, wired to the Core: one thread, typed or spoken.
+ *
+ * Typing talks to the Core over its socket and no room exists. Calling opens
+ * the room, which hears them and says the Core's turns; hanging up closes it
+ * and the thread carries on in writing (Joaquin, 20/dic: "un mismo hilo, dos
+ * modos distintos"). Talkeo opens with its first line, said aloud; once it has
+ * been said, the microphone is asked for, from a card over the field.
+ */
+
+/** The session in flight, so a remount joins it instead of opening a second. */
+const opening = new Map<string, Promise<OpenedInterview>>();
+
+export type CallControl = { start: () => void; hangUp: () => void };
+
+export function Conversation(props: Wired) {
+  const locale = useLocale() as Locale;
+  const [opened, setOpened] = useState<OpenedInterview | null>(null);
+  useEffect(() => {
+    let live = true;
+    const already = opening.get(locale) ?? openInterviewSession(locale);
+    opening.set(locale, already);
+    void already.then((session) => live && setOpened(session));
+    return () => {
+      live = false;
+    };
+  }, [locale]);
+  if (!opened) return props.view({ messages: [], onSend: () => {} });
+  return <Live opened={opened} {...props} />;
+}
+
+type Wired = {
+  /** The stage is on screen. */
+  shown: boolean;
+  /** Draws the conversation: the same view the preview uses. */
+  view: (
+    given: Pick<Parameters<typeof ChatView>[0], "messages" | "onSend"> &
+      Partial<Parameters<typeof ChatView>[0]>,
+  ) => ReactNode;
+  /** The call's state, for the controls that live outside the conversation. */
+  onCall: (inCall: boolean, control: CallControl) => void;
+};
+
+function Live({
+  opened,
+  shown,
+  view,
+  onCall,
+}: Wired & { opened: OpenedInterview }) {
+  const run = useInterview(opened);
+  const { conversation, startCall, hangUp } = run;
+
+  // The voice switch in the corner is the one for the whole onboarding; the
+  // conversation follows it.
+  const off = useSyncExternalStore(subscribeVoiceMuted, voiceMuted, () => false);
+  useEffect(() => {
+    if (off === run.voiceOn) run.toggleVoice();
+  }, [off, run]);
+
+  const inCall = run.inCall;
+  useEffect(() => {
+    onCall(inCall, { start: () => void startCall(), hangUp });
+  }, [onCall, inCall, startCall, hangUp]);
+
+  const heard = heardSoFar(conversation.transcript);
+  const messages = useMemo<ChatLine[]>(() => {
+    const lines: ChatLine[] = conversation.thread.map((said) => ({
+      id: said.id,
+      from: said.from,
+      text: said.text,
+    }));
+    if (conversation.turn?.text) {
+      lines.push({
+        id: conversation.turn.id,
+        from: "talkeo",
+        text: conversation.turn.text,
+        pending: true,
+      });
+    }
+    if (heard) lines.push({ id: "heard", from: "you", text: heard, pending: true });
+    return lines;
+  }, [conversation.thread, conversation.turn, heard]);
+
+  // The microphone is asked for once Talkeo's first line has been said
+  // through, and never over a call or while it is still talking.
+  const permission = useMicPermission();
+  const greeted =
+    conversation.thread.some((said) => said.from === "talkeo") && run.saidThrough;
+  const [dismissed, setDismissed] = useState(false);
+  // Once a call has started on this visit the card has done its job: after a
+  // hang-up the way back in is the call button, not the card again.
+  const [hadCall, setHadCall] = useState(false);
+  if (run.inCall && !hadCall) setHadCall(true);
+  const asking = shown && greeted && !run.inCall && !dismissed && !hadCall;
+
+  // Allowed before: no card, the call starts by itself once Talkeo has spoken.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!asking || autoStarted.current || permission !== "granted") return;
+    autoStarted.current = true;
+    void startCall();
+  }, [asking, permission, startCall]);
+
+  return view({
+    messages,
+    onSend: (text) => run.say(text),
+    inCall: run.inCall,
+    muted: run.micMuted,
+    onMute: run.toggleMic,
+    onHangUp: run.hangUp,
+    glow: run.glow,
+    above: (
+      <>
+        <MicCard
+          shown={asking && permission !== "granted"}
+          permission={permission}
+          onAllow={() => void run.startCall()}
+          onClose={() => setDismissed(true)}
+        />
+        {/* What the card does not already say: a missing or busy microphone,
+            or a room that did not let them in. */}
+        {run.callNotice &&
+        !(
+          run.callNotice.from === "mic" &&
+          (run.callNotice.refusal === "denied" ||
+            run.callNotice.refusal === "blocked")
+        ) ? (
+          <MicNotice notice={run.callNotice} className="mb-2" />
+        ) : null}
+      </>
+    ),
+  });
+}
