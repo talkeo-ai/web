@@ -26,10 +26,37 @@ export async function knownSession(): Promise<string | null> {
   return (await cookies()).get(SESSION_COOKIE)?.value ?? null;
 }
 
+/**
+ * Development only: the preview's conversation, a throwaway person and run of
+ * its own, so trying the call never writes on the run in use (Joaquin, 20/dic:
+ * the preview "como si fuera real"). Kept for the tab's life, no longer.
+ */
+const PREVIEW_COOKIE = "talkeo_preview_interview";
+
+export async function previewSession(): Promise<string | null> {
+  return (await cookies()).get(PREVIEW_COOKIE)?.value ?? null;
+}
+
+export async function newPreviewSession(locale: Locale) {
+  const created = await createRun(locale);
+  (await cookies()).set(PREVIEW_COOKIE, created.session_id, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+  });
+  return created;
+}
+
 /** A new person and a new run, remembered by this browser. */
 export async function newSession(locale: Locale) {
+  const created = await createRun(locale);
+  await rememberSession(created.session_id);
+  return created;
+}
+
+async function createRun(locale: Locale) {
   const { user_id } = await core().createAnonymousUser();
-  const created = await core().createSession({
+  return core().createSession({
     user_id,
     client: {
       surface: "web",
@@ -41,10 +68,6 @@ export async function newSession(locale: Locale) {
       supported_instruments: ["lexical_yesno", "meaning_explain"],
     },
   });
-
-  await rememberSession(created.session_id);
-
-  return created;
 }
 
 /** Points this browser at a run: a new one, or one a development profile brought back. */

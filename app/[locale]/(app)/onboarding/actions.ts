@@ -8,7 +8,13 @@ import {
 } from "@/core/contracts";
 import type { Locale } from "@/lib/i18n/routing";
 
-import { knownSession, newSession } from "./session";
+import {
+  knownSession,
+  newPreviewSession,
+  newSession,
+  previewing,
+  previewSession,
+} from "./session";
 
 /**
  * Opening the conversation, or picking it back up.
@@ -37,6 +43,13 @@ export type OpenedInterview = {
 export async function openInterviewSession(
   locale: Locale,
 ): Promise<OpenedInterview> {
+  // The preview opens a new throwaway conversation on every visit to the
+  // call, and leaves the run in use as it was.
+  if (await previewing()) {
+    const { session_id, flow } = await newPreviewSession(locale);
+    return opened(session_id, flow.display_name);
+  }
+
   const known = await knownSession();
 
   if (known) {
@@ -48,14 +61,17 @@ export async function openInterviewSession(
   }
 
   const { session_id, flow } = await newSession(locale);
+  return opened(session_id, flow.display_name);
+}
 
+function opened(sessionId: string, name?: string | null): OpenedInterview {
   return {
-    sessionId: session_id,
+    sessionId,
     stage: 1,
     stagesTotal: 0,
     cards: [],
     closed: false,
-    name: flow.display_name ?? "",
+    name: name ?? "",
     lastTurn: null,
   };
 }
@@ -76,7 +92,9 @@ export type StartedCall =
  * that throws reaches the screen as a stripped error with nothing to branch on.
  */
 export async function startCall(): Promise<StartedCall> {
-  const sessionId = await knownSession();
+  const sessionId = (await previewing())
+    ? await previewSession()
+    : await knownSession();
   if (!sessionId) return { ok: false, reason: "no session" };
 
   try {

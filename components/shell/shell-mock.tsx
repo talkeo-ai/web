@@ -523,12 +523,15 @@ export function ShellMock() {
               mode !== "chat" && "pointer-events-none translate-y-2 opacity-0",
             )}
           >
-            {/* Real: the Core's conversation, mounted only on its stage, so
-                nobody gets a session or a socket before they reach it. The
-                preview draws the same view with nobody answering. */}
-            {devMode === "real" ? (
+            {/* The Core's conversation, mounted only on its stage, so nobody
+                gets a session or a socket before they reach it. The preview
+                has it too, on a throwaway run; only the held run, which is
+                never written, draws the view with nobody answering. */}
+            {devMode !== "held" ? (
               stage === "call" ? (
                 <Conversation
+                  key={devMode === "preview" ? visit : "real"}
+                  fresh={devMode === "preview"}
                   shown={mode === "chat"}
                   onCall={onCall}
                   view={(given) => (

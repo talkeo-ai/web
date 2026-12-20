@@ -38,18 +38,26 @@ const opening = new Map<string, Promise<OpenedInterview>>();
 
 export type CallControl = { start: () => void; hangUp: () => void };
 
-export function Conversation(props: Wired) {
+export function Conversation({
+  fresh,
+  ...props
+}: Wired & {
+  /** The preview's: a new throwaway conversation each time this mounts. */
+  fresh?: boolean;
+}) {
   const locale = useLocale() as Locale;
   const [opened, setOpened] = useState<OpenedInterview | null>(null);
+  // Kept across the development double mount, so that one still joins.
+  const [key] = useState(() => (fresh ? crypto.randomUUID() : locale));
   useEffect(() => {
     let live = true;
-    const already = opening.get(locale) ?? openInterviewSession(locale);
-    opening.set(locale, already);
+    const already = opening.get(key) ?? openInterviewSession(locale);
+    opening.set(key, already);
     void already.then((session) => live && setOpened(session));
     return () => {
       live = false;
     };
-  }, [locale]);
+  }, [key, locale]);
   if (!opened) return props.view({ messages: [], onSend: () => {} });
   return <Live opened={opened} {...props} />;
 }
