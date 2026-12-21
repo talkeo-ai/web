@@ -293,7 +293,7 @@ export function ShellMock() {
               )}
             >
               <div className="absolute top-full -left-[40%] aspect-[10/1] w-4/5 origin-top rotate-[40deg]">
-                <QuestionsGlow shown={before && mode === "voice"} />
+                <TalkeoCornerGlow />
               </div>
             </div>
           ))}
@@ -612,7 +612,7 @@ function OrbBreath({ children }: { children: ReactNode }) {
     let level = 0;
     let bins: Uint8Array<ArrayBuffer> | null = null;
     const tick = () => {
-      const meter = orbVoice();
+      const meter = talkeoVoice();
       let heard = 0;
       if (meter) {
         if (bins?.length !== meter.fftSize) bins = new Uint8Array(meter.fftSize);
@@ -1360,31 +1360,20 @@ function SoundToggle({ glass }: { glass: boolean }) {
 }
 
 /**
- * Talkeo's voice at the foot of the questions: the same glow the call has in
- * chat, rising from behind the way on. It follows the voice and nothing else,
- * so with nothing being said there is nothing to see.
+ * Talkeo's voice in a lower corner, on every stage: the questions' lines, the
+ * cards', and the conversation's, typed or in a call (Joaquin, 20/dic). It
+ * follows the voice and nothing else, so with nothing being said there is
+ * nothing to see. Theirs is the glow behind the field.
  */
-function QuestionsGlow({ shown }: { shown: boolean }) {
+function TalkeoCornerGlow() {
   const dark = useSyncExternalStore(
     watchTheme,
     () => document.documentElement.classList.contains("dark"),
     () => false,
   );
-  // The glow draws a stand-in movement when it is told somebody is talking
-  // and has no meter to read. Here that would be a voice nobody hears, so it
-  // waits for the meter, which exists from the first gesture on.
-  const [heard, setHeard] = useState(false);
-  useEffect(() => {
-    if (heard) return;
-    const look = setInterval(() => {
-      if (voice().meter()) setHeard(true);
-    }, 250);
-    return () => clearInterval(look);
-  }, [heard]);
-
   return (
     <VoiceGlow
-      shown={shown && heard}
+      shown
       talking
       talkingAloud
       micMeter={null}
@@ -1395,7 +1384,11 @@ function QuestionsGlow({ shown }: { shown: boolean }) {
   );
 }
 
-const talkeoVoice = () => voice().meter();
+/**
+ * Whatever of Talkeo is sounding: the conversation's voice when it has one
+ * (its own player, or the room in a call), the stages' lines otherwise.
+ */
+const talkeoVoice = () => orbVoice() ?? voice().meter();
 
 /**
  * The same blue, thinner. In a corner the light is seen at its thickest, where

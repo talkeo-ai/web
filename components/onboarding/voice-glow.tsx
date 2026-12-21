@@ -227,7 +227,9 @@ function GlowCanvas(props: {
           bins = new Uint8Array(meter.frequencyBinCount);
         }
         readBands(meter, bins, raw);
-      } else if (talking) {
+      } else if (talking && !talkingAloud) {
+        // A turn being written with no voice: a stand-in movement. Aloud with
+        // no meter to read is a voice nobody hears, and it stays still.
         standInBands(t, raw);
       } else {
         raw.fill(0);
