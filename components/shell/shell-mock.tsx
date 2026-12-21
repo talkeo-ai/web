@@ -348,28 +348,6 @@ export function ShellMock() {
                     Saltar
                     <ArrowRightIcon size={16} />
                   </button>
-                  <div
-                    className={cn(
-                      "flex justify-end overflow-visible transition-[width] duration-300",
-                      EASE,
-                      inCall ? "w-0" : "w-[50px]",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      aria-label="Llamar a Talkeo"
-                      title="Llamar"
-                      inert={inCall}
-                      onClick={startCall}
-                      className={cn(
-                        `text-foreground flex size-[42px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-300 active:scale-95 ${GLASS}`,
-                        EASE,
-                        inCall && "scale-90 opacity-0",
-                      )}
-                    >
-                      <PhoneIcon size={20} />
-                    </button>
-                  </div>
                 </div>
               </div>
             </div>
@@ -541,6 +519,7 @@ export function ShellMock() {
                       muted={muted}
                       onMute={() => setMuted((value) => !value)}
                       onHangUp={hangUp}
+                      onStartCall={startCall}
                       {...given}
                     />
                   )}
@@ -554,6 +533,7 @@ export function ShellMock() {
                 muted={muted}
                 onMute={() => setMuted((value) => !value)}
                 onHangUp={hangUp}
+                onStartCall={startCall}
               />
             )}
           </div>
@@ -753,6 +733,7 @@ export function ChatView({
   muted,
   onMute,
   onHangUp,
+  onStartCall,
   glow,
   above,
 }: {
@@ -765,6 +746,7 @@ export function ChatView({
   muted: boolean;
   onMute: () => void;
   onHangUp: () => void;
+  onStartCall: () => void;
   /** Who is talking and how to hear them. Without it, their own microphone. */
   glow?: Omit<Parameters<typeof VoiceGlow>[0], "talkeoColor">;
   /** What sits over the field: the way to turn the microphone on. */
@@ -945,21 +927,28 @@ export function ChatView({
                     inCall && "scale-90 opacity-0",
                   )}
                 >
-                  <div
+                  <ComposerButton label="Dictar">
+                    <MicIcon />
+                  </ComposerButton>
+                  {/* The call starts from the field, like ChatGPT's voice
+                      mode, not from the top corner (Joaquin, 20/dic). */}
+                  <button
+                    type="button"
+                    aria-label="Llamar a Talkeo"
+                    title="Llamar"
+                    onClick={onStartCall}
                     inert={action === "send"}
                     className={cn(
-                      "transition-[opacity,scale] duration-200",
+                      "bg-foreground text-background flex size-9 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-200 hover:opacity-90 active:scale-95",
                       action === "send" && "scale-75 opacity-0",
                     )}
                   >
-                    <ComposerButton label="Dictar">
-                      <MicIcon />
-                    </ComposerButton>
-                  </div>
+                    <PhoneIcon size={18} />
+                  </button>
                 </div>
                 {/* The last place is one slot. With words in the field it is
                 send, whatever the call is doing; empty, it is hang up in a
-                call and dictation out of one. */}
+                call and the call button out of one. */}
                 <button
                   type="button"
                   aria-label="Enviar"
