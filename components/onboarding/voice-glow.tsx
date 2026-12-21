@@ -100,6 +100,7 @@ export function VoiceGlow({
   micMeter,
   talkeoMeter,
   talkeoColor,
+  themColor,
   shape = "row",
 }: {
   /** `corner` is the glow as it is drawn across a corner of the screen. */
@@ -116,6 +117,8 @@ export function VoiceGlow({
   /** Talkeo's colour where the default does not carry: it was chosen against
       a near-black page and all but vanishes on a white one. */
   talkeoColor?: Rgba;
+  /** Their colour where the silver is not wanted. */
+  themColor?: Rgba;
 }) {
   const [present, setPresent] = useState(shown);
   if (shown && !present) setPresent(true);
@@ -161,6 +164,7 @@ export function VoiceGlow({
           micMeter={micMeter}
           talkeoMeter={talkeoMeter}
           talkeoColor={talkeoColor}
+          themColor={themColor}
           shape={shape}
         />
       </div>
@@ -176,6 +180,7 @@ function GlowCanvas(props: {
   micMeter: AnalyserNode | null;
   talkeoMeter: () => AnalyserNode | null;
   talkeoColor?: Rgba;
+  themColor?: Rgba;
   shape: "row" | "corner";
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -199,7 +204,9 @@ function GlowCanvas(props: {
     const fast = new Array<number>(LOBES).fill(0);
     const slow = new Array<number>(LOBES).fill(0);
     const color: Rgba = [
-      ...(live.current.talking ? (live.current.talkeoColor ?? TALKEO) : THEM),
+      ...(live.current.talking
+        ? (live.current.talkeoColor ?? TALKEO)
+        : (live.current.themColor ?? THEM)),
     ];
     let bins: Uint8Array<ArrayBuffer> | null = null;
     let start = 0;
@@ -237,7 +244,9 @@ function GlowCanvas(props: {
         slow[i] = slowKeep * slow[i]! + (1 - slowKeep) * fast[i]!;
       }
 
-      const toward = talking ? (live.current.talkeoColor ?? TALKEO) : THEM;
+      const toward = talking
+        ? (live.current.talkeoColor ?? TALKEO)
+        : (live.current.themColor ?? THEM);
       for (let c = 0; c < 4; c += 1) {
         color[c] = color[c]! + (toward[c]! - color[c]!) * COLOR_EASE;
       }

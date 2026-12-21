@@ -51,6 +51,7 @@ import {
 
 import { ArrowRightIcon } from "./icons/generated/arrow-right-icon";
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
+import { orbVoice, setOrbVoice } from "@/lib/audio/orb-voice";
 import { cn } from "@/lib/utils";
 
 /**
@@ -398,10 +399,14 @@ export function ShellMock() {
                 share="shell-orb"
                 default="none"
               >
-                <div className="bg-surface-secondary border-border shadow-raised relative z-10 size-14 overflow-hidden rounded-full border">
-                  <div className="relative h-full w-full">
-                    <OrbWidget />
-                  </div>
+                <div className="relative z-10">
+                  <OrbBreath>
+                    <div className="bg-surface-secondary border-border shadow-raised size-14 overflow-hidden rounded-full border">
+                      <div className="relative h-full w-full">
+                        <OrbWidget />
+                      </div>
+                    </div>
+                  </OrbBreath>
                 </div>
               </ViewTransition>
               {/* Who the conversation is with, over the orb's foot. Placed off
@@ -587,6 +592,48 @@ const GLOW_ON_WHITE: [number, number, number, number] = [
   214 / 255,
   1.6,
 ];
+/** Their glow on the dark panel: the blue the glow was chosen in, on near-black. */
+const GLOW_ON_DARK: [number, number, number, number] = [
+  94 / 255,
+  176 / 255,
+  237 / 255,
+  1,
+];
+
+/**
+ * The orb, a touch bigger while Talkeo's voice is loud and back as it goes
+ * quiet. Set each frame on the element, outside React, through a slow
+ * follower so it swells with phrases instead of twitching with syllables.
+ */
+function OrbBreath({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let frame = 0;
+    let level = 0;
+    let bins: Uint8Array<ArrayBuffer> | null = null;
+    const tick = () => {
+      const meter = orbVoice();
+      let heard = 0;
+      if (meter) {
+        if (bins?.length !== meter.fftSize) bins = new Uint8Array(meter.fftSize);
+        meter.getByteTimeDomainData(bins);
+        let sum = 0;
+        for (const sample of bins) sum += ((sample - 128) / 128) ** 2;
+        heard = Math.min(1, Math.sqrt(sum / bins.length) * 4);
+      }
+      level += (heard - level) * (heard > level ? 0.18 : 0.08);
+      if (box.current) box.current.style.scale = String(1 + level * 0.12);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return (
+    <div ref={box} className="will-change-[scale]">
+      {children}
+    </div>
+  );
+}
 
 function watchTheme(changed: () => void) {
   const observer = new MutationObserver(changed);
@@ -780,6 +827,16 @@ export function ChatView({
   // Talkeo's meter: for now the mic is drawn in Talkeo's blue, because their
   // own silver does not show on a white panel.
   const micAsVoice = () => mic;
+  // In a call the room's sound is only ever Talkeo's, and it plays on after
+  // the turn has landed, when `talking` is already over: the orb follows it
+  // whole. Out of one, only while a turn is being said aloud.
+  const talkeoAloud =
+    inCall || Boolean(glow?.shown && glow.talking && glow.talkingAloud);
+  const talkeoMeter = glow?.talkeoMeter;
+  useEffect(() => {
+    setOrbVoice(talkeoAloud && talkeoMeter ? talkeoMeter : null);
+    return () => setOrbVoice(null);
+  }, [talkeoAloud, talkeoMeter]);
   // The theme is a class the bootstrap script writes on <html>, so it is read
   // from there and followed if it changes; the server renders as light.
   const dark = useSyncExternalStore(
@@ -833,15 +890,20 @@ export function ChatView({
           moving. */}
       <div className="relative" data-rides-keyboard>
         {above}
+        {/* Only theirs, in blue: while Talkeo talks the glow goes down and
+            the orb breathes instead (Joaquin, 20/dic). */}
         <VoiceGlow
-          {...(glow ?? {
-            shown: live,
-            talking: mic !== null,
-            talkingAloud: mic !== null,
-            micMeter: null,
-            talkeoMeter: micAsVoice,
-          })}
+          {...(glow
+            ? { ...glow, shown: glow.shown && !glow.talking }
+            : {
+                shown: live,
+                talking: mic !== null,
+                talkingAloud: mic !== null,
+                micMeter: null,
+                talkeoMeter: micAsVoice,
+              })}
           talkeoColor={dark ? undefined : GLOW_ON_WHITE}
+          themColor={dark ? GLOW_ON_DARK : GLOW_ON_WHITE}
         />
         {/* One pill, one row: attach, the words, and the place at the end that
             holds dictation, send, or the call's two controls. */}
