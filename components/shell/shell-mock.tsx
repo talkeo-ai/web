@@ -702,29 +702,22 @@ export type ChatLine = {
 };
 
 /**
- * What they are saying, as it is heard. Each word fades in as it arrives
- * instead of the line jumping a few words at a time, and the words the
- * transcription may still revise are a little lighter (Joaquin, 20/dic).
+ * What they are saying, as it is heard: the words the transcription may still
+ * revise a little lighter. No per-word fade: the transcription rewrites the
+ * word being said several times a second ("Ple", "Please"), and each rewrite
+ * faded in again, which read as a flicker (Joaquin, 20/dic).
  */
 function HeardSoFar({ text, firm }: { text: string; firm: number }) {
-  let word = -1;
-  return text.split(/(\s+)/).map((piece) => {
-    if (/^\s*$/.test(piece)) return piece;
-    word += 1;
-    return (
-      <span
-        // Keyed by place and word: a revised word fades in again, a kept one
-        // stays put.
-        key={`${word}-${piece}`}
-        className={cn(
-          "animate-[message-in_220ms_ease-out_both] transition-opacity duration-300",
-          word >= firm && "opacity-75",
-        )}
-      >
-        {piece}
-      </span>
-    );
-  });
+  const words = text.split(/\s+/).filter(Boolean);
+  const settled = words.slice(0, firm).join(" ");
+  const guess = words.slice(firm).join(" ");
+  return (
+    <>
+      {settled}
+      {settled && guess ? " " : null}
+      {guess ? <span className="opacity-75">{guess}</span> : null}
+    </>
+  );
 }
 
 /** The words already said at full strength, the rest lighter, easing over as the voice reaches them. */
