@@ -14,7 +14,6 @@ import {
 
 import { PlusIcon } from "./icons/generated/plus-icon";
 import { MicIcon } from "./icons/generated/mic-icon";
-import { MicrophoneOffIcon } from "./icons/generated/microphone-off-icon";
 import { PhoneIcon } from "./icons/generated/phone-icon";
 
 import { OrbWidget } from "@/components/landing/orb-widget";
@@ -22,7 +21,7 @@ import { VoiceGlow } from "@/components/onboarding/voice-glow";
 import { hush } from "@/lib/audio/say";
 import { voice } from "@/lib/audio/voice";
 import { followKeyboard } from "@/lib/keyboard";
-import { composerAction } from "@/lib/onboarding/outbox";
+import type { Corner } from "@/lib/onboarding/call-card";
 import { cardsNearEnd, questionsAt } from "@/lib/onboarding/dev-jump";
 import type { Progress as Asked } from "@/lib/onboarding/progress";
 import {
@@ -37,7 +36,13 @@ import {
 } from "@/app/[locale]/(app)/onboarding/measure-actions";
 import { devStatus } from "@/app/[locale]/(app)/onboarding/profiles-actions";
 import type { DevMode } from "@/app/[locale]/(app)/onboarding/session";
-import { Conversation, type CallControl } from "./conversation";
+import { CallCard } from "./call-card";
+import {
+  Conversation,
+  NO_CALL,
+  type CallControl,
+  type CallState,
+} from "./conversation";
 import { DevBar, type Jump, type Stage } from "./dev-bar";
 import { Measure, type MeasureFrom } from "./measure/measure";
 import { Questions } from "./questions";
@@ -51,7 +56,6 @@ import {
 
 import { ArrowRightIcon } from "./icons/generated/arrow-right-icon";
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
-import { CrossIcon } from "./icons/generated/cross-icon";
 import { orbVoice, setOrbVoice } from "@/lib/audio/orb-voice";
 import { cn } from "@/lib/utils";
 
@@ -93,36 +97,45 @@ export function ShellMock() {
   const resulting = stage === "result";
   // Before the call there is only a voice to turn off, and its glow.
   const before = stage !== "call";
-  const [muted, setMuted] = useState(false);
   // One way to show the call stage, the conversation with Talkeo: a call goes
   // on inside it, and the stages around it are the voice screen under the orb.
   const mode: Mode = stage === "call" ? "chat" : "voice";
-  const [inCall, setInCall] = useState(false);
+  const [call, setCall] = useState(NO_CALL);
+  const calling = call.inCall || call.connecting;
+  const [corner, setCorner] = useState<Corner>("top-right");
   // The real conversation's call, reached from the controls in the corner. In
-  // the preview there is none and the call is only drawn.
-  const call = useRef<CallControl | null>(null);
-  const onCall = useCallback((live: boolean, control: CallControl) => {
-    call.current = control;
-    setInCall(live);
+  // the held run there is none and the call is only drawn.
+  const control = useRef<CallControl | null>(null);
+  const [callable, setCallable] = useState(false);
+  const onCall = useCallback((state: CallState, given: CallControl | null) => {
+    control.current = given;
+    setCallable(given !== null);
+    setCall(state);
   }, []);
   // Hanging up ends the call and the conversation carries on in writing, on
   // the same thread. Skipping is what leaves for the cards.
   const hangUp = () => {
-    call.current?.hangUp();
-    setInCall(false);
-    setMuted(false);
+    control.current?.hangUp();
+    setCall(NO_CALL);
   };
   const skip = () => {
     hangUp();
     setStage("measure");
   };
-  // The conversation opens in writing: Talkeo says its first line, and the
-  // call starts once they turn the microphone on.
-  const toCall = () => setStage("call");
+  const mute = () => {
+    if (control.current) control.current.toggleMute();
+    else setCall((now) => ({ ...now, muted: !now.muted }));
+  };
+  // The conversation opens in writing, and the call starts once they turn the
+  // microphone on. Nothing said before it is heard over it.
+  const toCall = () => {
+    hush();
+    setStage("call");
+  };
   // From the button itself: the microphone's prompt has to answer a press.
   const startCall = () => {
-    if (call.current) call.current.start();
-    else setInCall(true);
+    if (control.current) control.current.start();
+    else setCall({ ...NO_CALL, inCall: true });
   };
 
   const [cardsFrom, setCardsFrom] = useState<MeasureFrom>();
@@ -145,8 +158,7 @@ export function ShellMock() {
   const drawFrom = useCallback((kept: KeptRun | null) => {
     hush();
     setVisit((value) => value + 1);
-    setMuted(false);
-    setInCall(false);
+    setCall(NO_CALL);
     setCardsFrom(undefined);
     if (!kept) {
       setQuestionsFrom(undefined);
@@ -215,9 +227,8 @@ export function ShellMock() {
     );
     setVisit((value) => value + 1);
     setStage(to.stage);
-    setMuted(false);
-    call.current?.hangUp();
-    setInCall(false);
+    control.current?.hangUp();
+    setCall(NO_CALL);
     setReady(true);
   }, []);
 
@@ -325,14 +336,48 @@ export function ShellMock() {
                       : 70
               }
             />
-            {/* The top right: the voice on every stage, and in the
-                conversation, to its right, skip (which opens the cards the
-                way hanging up does) and the call button when no call is on.
-                What only the conversation has folds its width away, so the
-                voice keeps the corner before it. All 42px, the progress
-                pill's height, so the row reads as one line. */}
-            <div className="absolute top-4 right-4 z-10 flex items-center">
-              <SoundToggle glass={!before} />
+            {/* The top right: the voice on the stages that read aloud, and in
+                the conversation the call button in its place, where only a
+                call has a voice (Joaquin, 1/jan). To its right, skip, which
+                folds its width away before the conversation so the voice
+                keeps the corner. All 42px, the progress pill's height, so
+                the row reads as one line. The call's card rests over the row
+                and the row goes while it does; a phone rests it lower. */}
+            <div
+              className={cn(
+                "absolute top-4 right-4 z-10 flex origin-right items-center transition-[opacity,scale,visibility] duration-250",
+                EASE,
+                calling &&
+                  corner === "top-right" &&
+                  "sm:invisible sm:scale-95 sm:opacity-0",
+              )}
+            >
+              <div className="grid *:col-start-1 *:row-start-1">
+                <div
+                  inert={!before}
+                  className={cn(
+                    "transition-[opacity,scale] duration-250",
+                    !before && "scale-75 opacity-0",
+                  )}
+                >
+                  <SoundToggle />
+                </div>
+                <button
+                  type="button"
+                  aria-label="Llamar a Talkeo"
+                  title="Llamar"
+                  onClick={startCall}
+                  inert={before || calling}
+                  // Until the conversation is open there is nobody to call.
+                  disabled={!callable && devMode !== "held"}
+                  className={cn(
+                    `text-foreground flex size-[42px] cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-250 active:scale-95 disabled:cursor-default ${GLASS}`,
+                    (before || calling) && "scale-75 opacity-0",
+                  )}
+                >
+                  <PhoneIcon size={18} />
+                </button>
+              </div>
               <div
                 inert={before}
                 className={cn(
@@ -521,11 +566,8 @@ export function ShellMock() {
                   view={(given) => (
                     <ChatView
                       shown={mode === "chat"}
-                      inCall={inCall}
-                      muted={muted}
-                      onMute={() => setMuted((value) => !value)}
-                      onHangUp={hangUp}
-                      onStartCall={startCall}
+                      inCall={call.inCall}
+                      muted={call.muted}
                       {...given}
                     />
                   )}
@@ -535,14 +577,26 @@ export function ShellMock() {
               <ChatMock
                 name={cleanName(questions?.name)}
                 shown={mode === "chat"}
-                inCall={inCall}
-                muted={muted}
-                onMute={() => setMuted((value) => !value)}
-                onHangUp={hangUp}
-                onStartCall={startCall}
+                inCall={call.inCall}
+                muted={call.muted}
               />
             )}
           </div>
+
+          <CallCard
+            call={call}
+            corner={corner}
+            onCorner={setCorner}
+            onMute={mute}
+            onHangUp={hangUp}
+            orb={
+              <OrbBreath>
+                <div className="relative size-8 overflow-hidden rounded-full">
+                  <OrbWidget />
+                </div>
+              </OrbBreath>
+            }
+          />
         </main>
       </ViewTransition>
     </div>
@@ -780,9 +834,6 @@ export function ChatView({
   inCall,
   connecting = false,
   muted,
-  onMute,
-  onHangUp,
-  onStartCall,
   glow,
   above,
 }: {
@@ -790,15 +841,11 @@ export function ChatView({
   shown: boolean;
   messages: readonly ChatLine[];
   onSend: (text: string) => void;
-  /** A call is live: it shows as the glow and the field's call controls. */
+  /** A call is live: it shows here as the glow. Its controls are in its card. */
   inCall: boolean;
   /** They asked for a call and nobody can hear them yet. */
   connecting?: boolean;
   muted: boolean;
-  onMute: () => void;
-  /** Ends the call, or gives up on one still opening. */
-  onHangUp: () => void;
-  onStartCall: () => void;
   /** Who is talking and how to hear them. Without it, their own microphone. */
   glow?: Omit<Parameters<typeof VoiceGlow>[0], "talkeoColor">;
   /** What sits over the field: the way to turn the microphone on. */
@@ -806,7 +853,7 @@ export function ChatView({
 }) {
   const live = shown && inCall;
   const [text, setText] = useState("");
-  const action = composerAction({ text, inCall: inCall || connecting });
+  const empty = text.trim().length === 0;
   // What the empty field says: when to wait, and when they can talk.
   const hint = connecting
     ? "Conectando…"
@@ -896,9 +943,8 @@ export function ChatView({
       </div>
 
       {/* The glow the onboarding already had rises from behind the field with
-          whoever is talking, and the field's own row carries mute and hang
-          up. In the preview it is fed their microphone, so it can be seen
-          moving. */}
+          whoever is talking. In the held run it is fed their microphone, so
+          it can be seen moving. */}
       <div className="relative" data-rides-keyboard>
         {above}
         {/* Only theirs, in blue: while Talkeo talks the glow goes down and
@@ -916,8 +962,7 @@ export function ChatView({
           talkeoColor={dark ? undefined : GLOW_ON_WHITE}
           themColor={dark ? GLOW_ON_DARK : GLOW_ON_WHITE}
         />
-        {/* One pill, one row: attach, the words, and the place at the end that
-            holds dictation, send, or the call's two controls. */}
+        {/* One pill, one row: attach, the words, dictation and send. */}
         <div
           className={`relative z-10 flex items-end gap-1 rounded-[28px] p-1.5 transition-[border-color,box-shadow] duration-200 focus-within:border-[#22a6d6]/50 ${GLASS}`}
         >
@@ -940,128 +985,34 @@ export function ChatView({
             className="text-foreground placeholder:text-text-secondary field-sizing-content max-h-40 min-h-9 flex-1 resize-none bg-transparent py-[7px] text-[15px] leading-[22px] outline-none select-text max-sm:text-[16px]"
           />
           <div className="text-text-secondary flex items-center">
-            {/* The end of the row holds the call's controls while there is a
-                call and dictation when there is not. Both are mounted in the
-                same cell and cross-fade. */}
-            <div className="grid">
-                <div
-                  inert={!inCall}
-                  className={cn(
-                    "col-start-1 row-start-1 flex items-center gap-1 transition-[opacity,scale] duration-250",
-                    !inCall && "scale-90 opacity-0",
-                  )}
-                >
-                  <button
-                    type="button"
-                    aria-label={
-                      muted ? "Activar micrófono" : "Silenciar micrófono"
-                    }
-                    aria-pressed={muted}
-                    onClick={onMute}
-                    className={cn(
-                      "flex size-9 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,scale] duration-200 active:scale-95",
-                      muted
-                        ? "bg-[#ff8a3e] text-white"
-                        : "bg-black/[0.05] text-[#5c5c5c] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:text-[#dcdcdc] dark:hover:bg-white/[0.12]",
-                    )}
-                  >
-                    <span className="relative size-[18px]">
-                      <MicIcon
-                        className={cn(
-                          "absolute inset-0 transition-opacity duration-200",
-                          muted && "opacity-0",
-                        )}
-                      />
-                      <MicrophoneOffIcon
-                        className={cn(
-                          "absolute inset-0 transition-opacity duration-200",
-                          !muted && "opacity-0",
-                        )}
-                      />
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Cortar"
-                    onClick={onHangUp}
-                    inert={action === "send"}
-                    className={cn(
-                      "flex size-9 cursor-pointer items-center justify-center rounded-full bg-[#e0241b] text-white transition-[background-color,scale,opacity] duration-200 hover:bg-[#c81e16] active:scale-95",
-                      action === "send" && "scale-75 opacity-0",
-                    )}
-                  >
-                    <PhoneIcon className="rotate-[135deg]" />
-                  </button>
-                </div>
-                <div
-                  inert={inCall || connecting}
-                  className={cn(
-                    "col-start-1 row-start-1 flex items-center gap-1 transition-[opacity,scale] duration-250",
-                    (inCall || connecting) && "scale-90 opacity-0",
-                  )}
-                >
-                  <ComposerButton label="Dictar">
-                    <MicIcon />
-                  </ComposerButton>
-                  {/* The call starts from the field, like ChatGPT's voice
-                      mode, not from the top corner (Joaquin, 20/dic). */}
-                  <button
-                    type="button"
-                    aria-label="Llamar a Talkeo"
-                    title="Llamar"
-                    onClick={onStartCall}
-                    inert={action === "send"}
-                    className={cn(
-                      "bg-foreground text-background flex size-9 cursor-pointer items-center justify-center rounded-full transition-[opacity,scale] duration-200 hover:opacity-90 active:scale-95",
-                      action === "send" && "scale-75 opacity-0",
-                    )}
-                  >
-                    <PhoneIcon size={18} />
-                  </button>
-                </div>
-                {/* While the line opens, the call button's place turns and
-                    gives up on it (Joaquin, 1/jan). The second click of a
-                    double click on call lands here and is not a no. */}
-                <button
-                  type="button"
-                  aria-label="Cancelar la llamada"
-                  title="Cancelar"
-                  onClick={(event) => {
-                    if (event.detail < 2) onHangUp();
-                  }}
-                  inert={!connecting || action === "send"}
-                  className={cn(
-                    "text-foreground relative col-start-1 row-start-1 flex size-9 cursor-pointer items-center justify-center justify-self-end rounded-full bg-black/[0.05] transition-[opacity,scale,background-color] duration-200 hover:bg-black/[0.08] active:scale-95 dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
-                    (!connecting || action === "send") && "scale-75 opacity-0",
-                  )}
-                >
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "absolute inset-0 rounded-full border-2 border-transparent border-t-[#22a6d6]",
-                      connecting && "animate-spin",
-                    )}
-                  />
-                  <CrossIcon size={16} />
-                </button>
-                {/* The last place is one slot. With words in the field it is
-                send, whatever the call is doing; empty, it is hang up in a
-                call and the call button out of one. */}
-                <button
-                  type="button"
-                  aria-label="Enviar"
-                  title="Enviar"
-                  onClick={send}
-                  inert={action !== "send"}
-                  className={cn(
-                    "bg-foreground text-background col-start-1 row-start-1 flex size-9 cursor-pointer items-center justify-center justify-self-end rounded-full transition-[opacity,scale] duration-200 hover:opacity-90 active:scale-95",
-                    action !== "send" && "scale-75 opacity-0",
-                  )}
-                >
-                  <ArrowUpIcon />
-                </button>
-              </div>
+            {/* In a call they are already being heard: no dictating. */}
+            <div
+              inert={inCall || connecting}
+              className={cn(
+                "mr-1 transition-[opacity,scale] duration-250",
+                (inCall || connecting) && "scale-90 opacity-0",
+              )}
+            >
+              <ComposerButton label="Dictar">
+                <MicIcon />
+              </ComposerButton>
             </div>
+            <button
+              type="button"
+              aria-label="Enviar"
+              title="Enviar"
+              onClick={send}
+              disabled={empty}
+              className={cn(
+                "flex size-9 items-center justify-center rounded-full transition-[background-color,color,scale,opacity] duration-200",
+                empty
+                  ? "text-text-secondary/70 bg-black/[0.05] dark:bg-white/[0.08]"
+                  : "bg-foreground text-background cursor-pointer hover:opacity-90 active:scale-95",
+              )}
+            >
+              <ArrowUpIcon />
+            </button>
+          </div>
           </div>
         </div>
       </div>
@@ -1339,14 +1290,11 @@ function Progress({
 }
 
 /**
- * The sound, on or off, for the whole app: it is the same setting the tapped
- * sounds read, so one press quiets the voice and the taps together.
+ * Talkeo's voice on or off, on the stages that read their lines aloud. Not in
+ * the conversation, which is silent but for a call. Only the voice; the app's
+ * sounds stay.
  */
-/**
- * Talkeo's voice on or off, on every stage: it is heard in the conversation
- * whether or not a call is on. Only the voice; the app's sounds stay.
- */
-function SoundToggle({ glass }: { glass: boolean }) {
+function SoundToggle() {
   const off = useSyncExternalStore(subscribeVoiceMuted, voiceMuted, () => false);
 
   return (
@@ -1359,12 +1307,7 @@ function SoundToggle({ glass }: { glass: boolean }) {
         if (!off) hush();
         setVoiceMuted(!off);
       }}
-      className={cn(
-        "flex size-[42px] cursor-pointer items-center justify-center rounded-full transition-[color,background-color,scale,box-shadow] duration-200 active:scale-95",
-        glass
-          ? `text-foreground ${GLASS}`
-          : "text-text-secondary hover:text-foreground border border-transparent bg-black/[0.05] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
-      )}
+      className="text-text-secondary hover:text-foreground flex size-[42px] cursor-pointer items-center justify-center rounded-full border border-transparent bg-black/[0.05] transition-[color,background-color,scale] duration-200 hover:bg-black/[0.08] active:scale-95 dark:bg-white/[0.08] dark:hover:bg-white/[0.12]"
     >
       <svg viewBox="0 0 18 18" className="size-[18px]" fill="none" aria-hidden>
         <path
@@ -1397,7 +1340,7 @@ function SoundToggle({ glass }: { glass: boolean }) {
 
 /**
  * Talkeo's voice in a lower corner, on every stage: the questions' lines, the
- * cards', and the conversation's, typed or in a call (Joaquin, 20/dic). It
+ * cards', and the conversation's in a call (Joaquin, 20/dic). It
  * follows the voice and nothing else, so with nothing being said there is
  * nothing to see. Theirs is the glow behind the field.
  */

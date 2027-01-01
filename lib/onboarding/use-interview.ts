@@ -81,7 +81,18 @@ export function useInterview(
   // Handed each mark as the voice reaches its word. It comes from the component
   // tree rather than being built here: what a mark DOES is a screen's business,
   // and this file has no opinion about highlighting.
-  { onMark }: { onMark?: (mark: Mark) => void } = {},
+  {
+    onMark,
+    spokenInWriting = true,
+  }: {
+    onMark?: (mark: Mark) => void;
+    /**
+     * Whether Talkeo's written turns are said aloud too. Off, only a call has a
+     * voice, and the Core is told before it says anything so none is made.
+     * Fixed for the life of the screen.
+     */
+    spokenInWriting?: boolean;
+  } = {},
 ) {
   const [state, dispatch] = useReducer(step, nothingYet);
   const [inCall, setInCall] = useState(false);
@@ -90,7 +101,7 @@ export function useInterview(
   // The turn whose voice is coming, by id. Only turns with one wait for it.
   const [voiced, setVoiced] = useState("");
   const [micMuted, setMicMuted] = useState(false);
-  const [voiceOn, setVoiceOn] = useState(true);
+  const [voiceOn, setVoiceOn] = useState(spokenInWriting);
   /** Why the call did not start or ended, or null. Cleared by a call starting. */
   const [callNotice, setCallNotice] = useState<CallNotice | null>(null);
   /** The open call's microphone meter, for the glow. State so the glow re-renders. */
@@ -184,7 +195,7 @@ export function useInterview(
       // The last turn is put back as if it had just been said — text now, sound
       // as soon as a context is claimed.
       const last = kept?.lastTurn;
-      if (!last?.audio) return;
+      if (!last?.audio || !spokenInWriting) return;
       await player.begins(`${sessionId}-again`, { sampleRate: last.sampleRate });
       player.push(`${sessionId}-again`, last.audio);
       player.ends(`${sessionId}-again`);
@@ -192,7 +203,7 @@ export function useInterview(
     return () => {
       live = false;
     };
-  }, [sessionId, opened, player]);
+  }, [sessionId, opened, player, spokenInWriting]);
 
   // --- being allowed to make a sound ---------------------------------------
 
@@ -219,9 +230,9 @@ export function useInterview(
         // ⚠ Nothing is played from the socket during a call: the room carries
         // the voice, and none should arrive. If a frame does (a turn that began
         // in text just as the call opened), playing it would put two voices
-        // over each other.
+        // over each other. Nor ever, where only a call has a voice.
         if (
-          call.current &&
+          (call.current || !spokenInWriting) &&
           (message.kind === "audio_format" || message.kind === "audio")
         ) {
           return;
@@ -260,6 +271,7 @@ export function useInterview(
       },
     );
     channel.current = open;
+    if (!spokenInWriting) open.setVoice(false);
 
     // Nothing arrives until something is asked for: the service answers, it
     // never opens. This is also how the interview starts — and it is asked ONCE
@@ -277,7 +289,7 @@ export function useInterview(
       release();
       channel.current = null;
     };
-  }, [sessionId, player, opened.lastTurn]);
+  }, [sessionId, player, opened.lastTurn, spokenInWriting]);
 
   // --- keeping what a reload will need -------------------------------------
 
@@ -423,10 +435,11 @@ export function useInterview(
   }, [micMuted]);
 
   // The speaker key during a call: the voice is the room's there, and the
-  // Core's `set_voice` only reaches its own.
+  // Core's `set_voice` only reaches its own. Where writing has no voice there is
+  // no such key, and a call is always heard.
   useEffect(() => {
-    call.current?.silence(!voiceOn);
-  }, [voiceOn, inCall]);
+    call.current?.silence(spokenInWriting && !voiceOn);
+  }, [voiceOn, inCall, spokenInWriting]);
 
   // The room went away while this screen is on the call: the Core closed it,
   // the call reached its length, or the room fell over. The call ends here too
@@ -599,6 +612,8 @@ export function useInterview(
     });
   }, [player]);
 
+  const toggleMic = useCallback(() => setMicMuted((on) => !on), []);
+
   const hangUp = useCallback(() => {
     // Released here rather than by an effect's cleanup: leaving a call is them
     // asking for the device back, and a render later is long enough to notice
@@ -639,7 +654,7 @@ export function useInterview(
     say,
     answerSurface,
     toggleVoice,
-    toggleMic: () => setMicMuted((on) => !on),
+    toggleMic,
     /** Opens the microphone and the room. Call it from a click handler. */
     startCall,
     hangUp,

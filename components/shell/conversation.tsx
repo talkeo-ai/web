@@ -1,21 +1,13 @@
 "use client";
 
 import { useLocale } from "next-intl";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {
   openInterviewSession,
   type OpenedInterview,
 } from "@/app/[locale]/(app)/onboarding/actions";
 import { MicNotice } from "@/components/onboarding/mic-notice";
-import { subscribeVoiceMuted, voiceMuted } from "@/lib/audio/voice-muted";
 import { heardSoFar } from "@/lib/onboarding/conversation";
 import { useInterview } from "@/lib/onboarding/use-interview";
 import type { Locale } from "@/lib/i18n/routing";
@@ -29,14 +21,33 @@ import type { ChatLine, ChatView } from "./shell-mock";
  * Typing talks to the Core over its socket and no room exists. Calling opens
  * the room, which hears them and says the Core's turns; hanging up closes it
  * and the thread carries on in writing (Joaquin, 20/dic: "un mismo hilo, dos
- * modos distintos"). Talkeo opens with its first line, said aloud; once it has
- * been said, the microphone is asked for, from a card over the field.
+ * modos distintos"). Talkeo opens with its first line, in writing; once it has
+ * written it out, the microphone is asked for, from a card over the field.
  */
 
 /** The session in flight, so a remount joins it instead of opening a second. */
 const opening = new Map<string, Promise<OpenedInterview>>();
 
-export type CallControl = { start: () => void; hangUp: () => void };
+export type CallControl = {
+  start: () => void;
+  /** Ends the call, or gives up on one still opening. */
+  hangUp: () => void;
+  toggleMute: () => void;
+};
+
+/** What the call's card in the corner draws. */
+export type CallState = {
+  inCall: boolean;
+  /** They asked for a call and nobody can hear them yet. */
+  connecting: boolean;
+  muted: boolean;
+};
+
+export const NO_CALL: CallState = {
+  inCall: false,
+  connecting: false,
+  muted: false,
+};
 
 export function Conversation({
   fresh,
@@ -71,7 +82,7 @@ type Wired = {
       Partial<Parameters<typeof ChatView>[0]>,
   ) => ReactNode;
   /** The call's state, for the controls that live outside the conversation. */
-  onCall: (inCall: boolean, control: CallControl) => void;
+  onCall: (state: CallState, control: CallControl | null) => void;
 };
 
 function Live({
@@ -80,20 +91,30 @@ function Live({
   view,
   onCall,
 }: Wired & { opened: OpenedInterview }) {
-  const run = useInterview(opened);
-  const { conversation, startCall, hangUp } = run;
+  // Written, Talkeo makes no sound; it talks in a call (Joaquin, 1/jan, who had
+  // asked for the opposite before).
+  const run = useInterview(opened, { spokenInWriting: false });
+  const { conversation, startCall, hangUp, toggleMic } = run;
 
-  // The voice switch in the corner is the one for the whole onboarding; the
-  // conversation follows it.
-  const off = useSyncExternalStore(subscribeVoiceMuted, voiceMuted, () => false);
+  const [dismissed, setDismissed] = useState(false);
+  const { inCall, connecting, micMuted } = run;
   useEffect(() => {
-    if (off === run.voiceOn) run.toggleVoice();
-  }, [off, run]);
-
-  const inCall = run.inCall;
-  useEffect(() => {
-    onCall(inCall, { start: () => void startCall(), hangUp });
-  }, [onCall, inCall, startCall, hangUp]);
+    onCall(
+      { inCall, connecting, muted: micMuted },
+      {
+        start: () => void startCall(),
+        // Out of a call, or out of one still opening: either way they said no,
+        // and the call must not start by itself after that.
+        hangUp: () => {
+          setDismissed(true);
+          hangUp();
+        },
+        toggleMute: toggleMic,
+      },
+    );
+  }, [onCall, inCall, connecting, micMuted, startCall, hangUp, toggleMic]);
+  // Gone, its controls go with it: what is drawn next has its own, or none.
+  useEffect(() => () => onCall(NO_CALL, null), [onCall]);
 
   const heard = heardSoFar(conversation.transcript);
   /** How many of those words the transcription will not revise. */
@@ -133,8 +154,6 @@ function Live({
       if (cutAt !== undefined) line.spoken = cutAt;
       else if (run.inCall && conversation.heard?.turn === line.id) {
         line.spoken = conversation.heard.words;
-      } else if (line.id === run.aloud && !run.playback.done) {
-        line.spoken = run.playback.spokenWords;
       }
     }
     return lines;
@@ -145,9 +164,7 @@ function Live({
     conversation.heard,
     heard,
     firm,
-    run.aloud,
     run.inCall,
-    run.playback,
   ]);
 
   // The microphone is asked for once Talkeo's first line has been said
@@ -155,7 +172,6 @@ function Live({
   const permission = useMicPermission();
   const greeted =
     conversation.thread.some((said) => said.from === "talkeo") && run.saidThrough;
-  const [dismissed, setDismissed] = useState(false);
   // Once a call has started on this visit the card has done its job: after a
   // hang-up the way back in is the call button, not the card again.
   const [hadCall, setHadCall] = useState(false);
@@ -175,19 +191,13 @@ function Live({
     onSend: (text) => run.say(text),
     inCall: run.inCall,
     muted: run.micMuted,
-    onMute: run.toggleMic,
     connecting: run.connecting,
-    // Out of a call, or out of one still opening: either way they said no, and
-    // the call must not start by itself after that.
-    onHangUp: () => {
-      setDismissed(true);
-      run.hangUp();
-    },
     glow: run.glow,
     above: (
       <>
         <MicCard
-          shown={asking && permission !== "granted"}
+          // Not over the browser's own prompt, nor while the line opens.
+          shown={asking && !connecting && permission !== "granted"}
           permission={permission}
           onAllow={() => void run.startCall()}
           onClose={() => setDismissed(true)}
