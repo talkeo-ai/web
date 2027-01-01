@@ -74,6 +74,8 @@ export const STUN_URL = "stun:stun.l.google.com:19302";
 
 /** How long to wait for the browser to finish finding its network paths. */
 export const GATHER_CAP_MS = 2000;
+/** How long the line gets to connect once the room has answered. */
+export const CONNECT_CAP_MS = 10_000;
 /**
  * How long a dropped connection gets to come back before it counts as lost.
  *
@@ -91,9 +93,9 @@ export type RoomCall = {
   /**
    * Send the offer and apply the answer.
    *
-   * Resolves once the room has answered, which is when the line is set up and
-   * not when anybody has said anything. On failure everything is released: a
-   * failed join is not a call to hang up.
+   * Resolves once the line is connected, which is when the room can hear them
+   * and the screen may say so. On failure everything is released: a failed
+   * join is not a call to hang up.
    */
   join(room: { roomUrl: string; token: string }): Promise<JoinResult>;
   /** Sends silence instead of the room. The line stays open. */
@@ -330,6 +332,11 @@ function buildCall(stream: MediaStream, context: AudioContext | null): RoomCall 
       } catch {
         return fail("unavailable");
       }
+      // ⚠ The answer is not the line: it connects about a second later, and
+      // nothing said before that reaches the room. Resolving on the answer had
+      // the screen inviting them to talk to nobody (1/jan).
+      if (!(await connected(connection))) return fail("unavailable");
+      if (closed) return { ok: false, failure: "unavailable" };
       return { ok: true };
     },
   };
@@ -384,6 +391,25 @@ function gathered(connection: RTCPeerConnection): Promise<void> {
     };
     const cap = setTimeout(done, GATHER_CAP_MS);
     connection.addEventListener("icegatheringstatechange", check);
+  });
+}
+
+/** Waits for the line to carry sound. False if it fails, closes or never does. */
+function connected(connection: RTCPeerConnection): Promise<boolean> {
+  return new Promise((resolve) => {
+    const settle = (up: boolean) => {
+      clearTimeout(cap);
+      connection.removeEventListener("connectionstatechange", check);
+      resolve(up);
+    };
+    const check = () => {
+      const state = connection.connectionState;
+      if (state === "connected") settle(true);
+      else if (state === "failed" || state === "closed") settle(false);
+    };
+    const cap = setTimeout(() => settle(false), CONNECT_CAP_MS);
+    connection.addEventListener("connectionstatechange", check);
+    check();
   });
 }
 

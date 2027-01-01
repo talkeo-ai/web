@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  CONNECT_CAP_MS,
   GATHER_CAP_MS,
   openCall,
   RECOVER_MS,
@@ -120,6 +121,8 @@ describe("why the microphone did not open", () => {
 class FakePeer {
   static last: FakePeer;
   static startsAs: RTCIceGatheringState = "complete";
+  /** Whether the line connects by itself once the answer is applied. */
+  static connects = true;
   iceGatheringState: RTCIceGatheringState = FakePeer.startsAs;
   connectionState: RTCPeerConnectionState = "new";
   localDescription: { type: string; sdp: string } | null = null;
@@ -155,6 +158,7 @@ class FakePeer {
   }
   async setRemoteDescription(description: { type: string; sdp: string }) {
     this.remote = description;
+    if (FakePeer.connects) this.becomes("connected");
   }
   close() {
     this.closed = true;
@@ -203,6 +207,7 @@ const ROOM = { roomUrl: "https://room.test/rooms/abc/", token: "tok" };
 
 function withPeer() {
   FakePeer.startsAs = "complete";
+  FakePeer.connects = true;
   vi.stubGlobal("RTCPeerConnection", FakePeer);
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
 }
@@ -369,6 +374,41 @@ describe("joining the room", () => {
       ok: false,
       failure: "unavailable",
     });
+  });
+
+  it("is not open until the line connects: what they say before is heard by nobody", async () => {
+    microphone();
+    withPeer();
+    FakePeer.connects = false;
+    answering(200);
+    const joined = vi.fn();
+    const joining = (await opened()).join(ROOM).then(joined);
+
+    await vi.waitFor(() => expect(FakePeer.last.remote).not.toBeNull());
+    FakePeer.last.becomes("connecting");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(joined).not.toHaveBeenCalled();
+
+    FakePeer.last.becomes("connected");
+    await joining;
+    expect(joined).toHaveBeenCalledWith({ ok: true });
+  });
+
+  it.each(["fails", "never connects"])("lets go of everything when the line %s", async (how) => {
+    vi.useFakeTimers();
+    const track = microphone();
+    withPeer();
+    FakePeer.connects = false;
+    const fetcher = answering(200, ANSWER);
+    const joining = (await opened()).join(ROOM);
+    await vi.advanceTimersByTimeAsync(0);
+
+    if (how === "fails") FakePeer.last.becomes("failed");
+    else await vi.advanceTimersByTimeAsync(CONNECT_CAP_MS);
+
+    expect(await joining).toEqual({ ok: false, failure: "unavailable" });
+    expect(track.stop).toHaveBeenCalled();
+    expect(hangUps(fetcher)).toHaveLength(1);
   });
 
   it("waits for the network paths, but only up to the cap", async () => {
