@@ -17,6 +17,8 @@
  * be recording, because what comes before its answer is part of what is kept.
  */
 
+import { watchNetwork } from "./call-network";
+
 /** Small enough for one to leave with a page that is closing (`LEAVING_CAP`). */
 export const PIECE_MS = 2000;
 /** What a browser lets a closing page send, all requests together, with room to spare. */
@@ -35,6 +37,8 @@ const SOUND_TYPES = [
 export type CallRecording = {
   /** Talkeo's side, when it arrives. */
   hear(talkeo: MediaStream): void;
+  /** The line, as soon as there is one: what the network does is kept while it is up. */
+  watch(connection: RTCPeerConnection): void;
   /** The speaker key: what is not played is not recorded as played. */
   silence(on: boolean): void;
   /** Something that happened, on this browser's clock. */
@@ -50,6 +54,7 @@ type Piece = { name: string; body: BlobPart };
 
 const NOTHING: CallRecording = {
   hear: () => {},
+  watch: () => {},
   silence: () => {},
   note: () => {},
   keep: () => {},
@@ -82,6 +87,7 @@ function record(
   let address: string | null | undefined;
   let over = false;
   let stopScreen: (() => void) | undefined;
+  let stopNetwork: (() => void) | undefined;
 
   const note: CallRecording["note"] = (what, more) => {
     if (address !== null) notes.push({ at: Date.now(), what, ...more });
@@ -169,6 +175,7 @@ function record(
     address = null;
     clearInterval(beat);
     stopScreen?.();
+    stopNetwork?.();
     if (sound && sound.recorder.state !== "inactive") sound.recorder.stop();
     screen = [];
     notes = [];
@@ -223,6 +230,10 @@ function record(
         note("talkeo not recorded");
       }
     },
+    watch: (connection) => {
+      if (over || address === null) return;
+      stopNetwork = watchNetwork(connection, note);
+    },
     silence: (on) => {
       sound?.silence(on);
       note(on ? "speaker off" : "speaker on");
@@ -245,6 +256,7 @@ function record(
       note("call over");
       clearInterval(beat);
       stopScreen?.();
+      stopNetwork?.();
       await sound?.finish();
       void settle();
     },

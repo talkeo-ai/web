@@ -259,6 +259,7 @@ function buildCall(
         return fail("unavailable");
       }
       peer = connection;
+      recording.watch(connection);
 
       // `addTrack` makes a send-and-receive audio transceiver by itself, which
       // is the whole line: no second transceiver for Talkeo's side.

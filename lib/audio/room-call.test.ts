@@ -129,6 +129,7 @@ class FakePeer {
   remote: { type: string; sdp: string } | null = null;
   added: unknown[] = [];
   closed = false;
+  getStats = vi.fn(async () => new Map());
   private listeners = new Map<string, Set<() => void>>();
   private trackListeners: ((event: unknown) => void)[] = [];
 
@@ -532,6 +533,25 @@ describe("joining the room", () => {
       call.silence(false);
       expect(speaker.gain.value).toBe(1);
       call.close();
+    });
+
+    it.each([
+      ["while it is recorded", { keep: { key: "k-9" } }, true],
+      ["not when it is not", {}, false],
+    ])("reads the network %s, and no longer once it is over", async (_, kept, reads) => {
+      microphone();
+      withPeer();
+      recorder();
+      answering(200, { ...ANSWER, ...kept });
+      const call = await opened();
+      await call.join(ROOM);
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      const { getStats } = FakePeer.last;
+      expect(getStats.mock.calls.length > 0).toBe(reads);
+      call.close();
+      getStats.mockClear();
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      expect(getStats).not.toHaveBeenCalled();
     });
 
     it("notes when they turn their microphone off and on", async () => {

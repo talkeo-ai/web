@@ -123,6 +123,17 @@ describe("whether a call is recorded", () => {
     expect(sound).toEqual(["hola", "tail"]);
   });
 
+  it("does not read a line that came after the call was over", async () => {
+    const recording = await started();
+    await recording.end();
+    const getStats = vi.fn(async () => new Map());
+    vi.useFakeTimers();
+    recording.watch({ connectionState: "new", getStats } as unknown as RTCPeerConnection);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(getStats).not.toHaveBeenCalled();
+    recording.keep(null);
+  });
+
   it("drops everything when the room is not recording", async () => {
     const recording = await started();
     page.emit({ screen: "x" });
