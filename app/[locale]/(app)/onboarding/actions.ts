@@ -1,5 +1,7 @@
 "use server";
 
+import { after } from "next/server";
+
 import { core } from "@/core";
 import {
   isCoreError,
@@ -57,14 +59,39 @@ export async function openInterviewSession(
     // A session the service has never heard of is one from another deployment,
     // or one whose database was reset. Starting a new one beats showing an
     // error about an id nobody typed.
-    if (resumed) return resumed;
+    if (resumed) {
+      after(() => wakeRoom(known));
+      return resumed;
+    }
   }
 
   const { session_id, flow } = await newSession(locale);
   return opened(session_id, flow.display_name);
 }
 
+/**
+ * Wakes the voice room while they read the first line, so the first call does
+ * not wait for it: it sleeps when nobody is calling.
+ *
+ * ⚠ Once, and never on a timer. One request keeps the room up for a few
+ * minutes, and a page left open would keep paying for it all day.
+ */
+async function wakeRoom(sessionId: string): Promise<void> {
+  try {
+    const { room_url } = await core().startCall({ session_id: sessionId });
+    await fetch(`${room_url}/health`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(WAKE_CAP_MS),
+    });
+  } catch {
+    // No room, or one that is down: the call itself is what says so.
+  }
+}
+
+const WAKE_CAP_MS = 5000;
+
 function opened(sessionId: string, name?: string | null): OpenedInterview {
+  after(() => wakeRoom(sessionId));
   return {
     sessionId,
     stage: 1,
