@@ -171,6 +171,41 @@ describe("what the person says", () => {
     expect(heardSoFar(state.transcript)).toBe("quiero hablar");
   });
 
+  it("never gets shorter while the front of a guess settles", () => {
+    const guessed = [
+      { kind: "transcript", delta: "Because,", is_final: true },
+      { kind: "transcript", delta: " well, right now you", is_final: false },
+    ] as const;
+    const settling = { kind: "transcript", delta: " well,", is_final: true } as const;
+    expect(heardSoFar(through([...guessed, settling]).transcript)).toBe(
+      "Because, well, right now you",
+    );
+    expect(
+      heardSoFar(
+        through([
+          ...guessed,
+          settling,
+          { kind: "transcript", delta: " right now you don't", is_final: false },
+        ]).transcript,
+      ),
+    ).toBe("Because, well, right now you don't");
+    // Settled as another word than was guessed.
+    expect(
+      heardSoFar(
+        through([...guessed, { ...settling, delta: " while" }]).transcript,
+      ),
+    ).toBe("Because, while right now you");
+  });
+
+  it("keeps out of their bubble a guess that never settled as such", () => {
+    const state = through([
+      { kind: "transcript", delta: "I am going to", is_final: false },
+      { kind: "transcript", delta: "I'm gonna", is_final: true },
+      started,
+    ]);
+    expect(state.thread[0]).toMatchObject({ from: "you", text: "I'm gonna" });
+  });
+
   it("becomes their own bubble when the answer to it starts", () => {
     const state = through([
       { kind: "transcript", delta: "quiero hablar mejor", is_final: true },

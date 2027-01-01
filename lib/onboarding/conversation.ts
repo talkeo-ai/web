@@ -43,8 +43,12 @@ export type Conversation = {
   thread: Said[];
   /** Null between turns. */
   turn: LiveTurn | null;
-  /** What they are saying out loud: the part that will not change, and the guess. */
-  transcript: { settled: string; guess: string };
+  /**
+   * What they are saying out loud: the part that will not change, and the guess.
+   * `kept` is the end of the last guess, shown from the moment the words before
+   * it settle until the next guess says it again. Never part of what they said.
+   */
+  transcript: { settled: string; guess: string; kept?: string };
   /** Latest state per card, by card name. */
   cards: Record<string, InterviewCard>;
   stage: number;
@@ -137,7 +141,22 @@ export type ConversationAction =
 
 /** What they have said out loud so far, settled and guessed together. */
 export function heardSoFar(transcript: Conversation["transcript"]): string {
-  return `${transcript.settled}${transcript.guess}`.replace(/\s+/g, " ").trim();
+  return `${transcript.settled}${transcript.guess || (transcript.kept ?? "")}`
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * A guess without the words at its front that have just settled, counted one by
+ * one when they settled as something else than was guessed.
+ */
+function restOf(guess: string, settled: string): string {
+  if (guess.startsWith(settled)) return guess.slice(settled.length);
+  let rest = guess;
+  for (const word of settled.split(/\s+/)) {
+    if (word) rest = rest.replace(/^\s*\S+/, "");
+  }
+  return rest;
 }
 
 /**
@@ -295,8 +314,15 @@ function fold(state: Conversation, message: InterviewMessage): Conversation {
           ? {
               settled: `${state.transcript.settled}${message.delta}`,
               guess: "",
+              // The rest of the guess comes in a message of its own right
+              // after. Dropped in between, a long answer lost a line for a
+              // frame and the whole thread jumped (Joaquin, 1/jan).
+              kept: restOf(
+                state.transcript.guess || (state.transcript.kept ?? ""),
+                message.delta,
+              ),
             }
-          : { ...state.transcript, guess: message.delta },
+          : { settled: state.transcript.settled, guess: message.delta },
       };
 
     case "nothing_heard":
@@ -371,7 +397,7 @@ function fold(state: Conversation, message: InterviewMessage): Conversation {
 
 /** Their spoken words become their bubble, if there are any. */
 function commitSpoken(state: Conversation): Partial<Conversation> {
-  const said = heardSoFar(state.transcript);
+  const said = heardSoFar({ ...state.transcript, kept: "" });
   if (!said) return { transcript: { settled: "", guess: "" } };
   return {
     thread: [
