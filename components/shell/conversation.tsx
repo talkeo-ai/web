@@ -176,7 +176,13 @@ function Live({
     inCall: run.inCall,
     muted: run.micMuted,
     onMute: run.toggleMic,
-    onHangUp: run.hangUp,
+    connecting: run.connecting,
+    // Out of a call, or out of one still opening: either way they said no, and
+    // the call must not start by itself after that.
+    onHangUp: () => {
+      setDismissed(true);
+      run.hangUp();
+    },
     glow: run.glow,
     above: (
       <>

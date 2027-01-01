@@ -85,6 +85,8 @@ export function useInterview(
 ) {
   const [state, dispatch] = useReducer(step, nothingYet);
   const [inCall, setInCall] = useState(false);
+  /** They asked for a call and nobody can hear them yet. */
+  const [connecting, setConnecting] = useState(false);
   // The turn whose voice is coming, by id. Only turns with one wait for it.
   const [voiced, setVoiced] = useState("");
   const [micMuted, setMicMuted] = useState(false);
@@ -108,12 +110,14 @@ export function useInterview(
   const channel = useRef<InterviewChannel | null>(null);
   /** This browser's call. Null when there is none, or while one is starting. */
   const call = useRef<RoomCall | null>(null);
-  /** A press is being answered: the prompt, or the room. A second press waits. */
-  const starting = useRef(false);
+  /**
+   * The call being opened: the prompt, or the room. A second press waits. Each
+   * press is its own object, so one they cancelled, or left behind, finds it is
+   * no longer the current one and lets go of what it opened.
+   */
+  const opening = useRef<{ line: RoomCall | null } | null>(null);
   // Whether the Core has said a room is attached for the call this screen holds.
   const roomSeen = useRef(false);
-  /** Whether this screen is still here, for a permission prompt that outlives it. */
-  const alive = useRef(true);
   // The turn's frames as they arrive, so the last one can be put back after a
   // reload rather than paid for a second time.
   const frames = useRef<{ turn: string; rate: number; of: ArrayBuffer[] }>({
@@ -312,6 +316,9 @@ export function useInterview(
   // --- the call -----------------------------------------------------------
 
   const dropCall = useCallback(() => {
+    opening.current?.line?.close();
+    opening.current = null;
+    setConnecting(false);
     call.current?.close();
     call.current = null;
     roomSeen.current = false;
@@ -334,21 +341,27 @@ export function useInterview(
    * Returns whether the line is up.
    */
   const startCall = useCallback(async () => {
-    if (call.current || starting.current) return false;
-    starting.current = true;
+    if (call.current || opening.current) return false;
+    const mine: { line: RoomCall | null } = { line: null };
+    opening.current = mine;
+    /** Neither cancelled nor left behind. */
+    const wanted = () => opening.current === mine;
+    setCallNotice(null);
+    setConnecting(true);
     try {
       const opened = await openCall();
       if (!opened.ok) {
-        if (alive.current) setCallNotice({ from: "mic", refusal: opened.refusal });
+        if (wanted()) setCallNotice({ from: "mic", refusal: opened.refusal });
         return false;
       }
       const line = opened.call;
-      // They left while the prompt was up. Closing it here is what stops the
-      // recording indicator staying on for a call nobody is in.
-      if (!alive.current) {
+      // They left or cancelled while the prompt was up. Closing it here is what
+      // stops the recording indicator staying on for a call nobody is in.
+      if (!wanted()) {
         line.close();
         return false;
       }
+      mine.line = line;
 
       // Mock mode has no room to join and `startCall` says so. The simplest
       // honest thing is to say that calls are not available here: a local-only
@@ -360,26 +373,26 @@ export function useInterview(
       const room = await askForRoom().catch(() => null);
       if (!room?.ok) {
         line.close();
-        if (alive.current) {
+        if (wanted()) {
           setCallNotice({ from: "room", failure: "unavailable" });
         }
         return false;
       }
       // Gone while the token was on its way: no offer, or the room would hold
       // this session for a call nobody is on.
-      if (!alive.current) {
+      if (!wanted()) {
         line.close();
         return false;
       }
       const joined = await line.join(room);
       if (!joined.ok) {
         // `join` has already let go of the microphone.
-        if (alive.current) {
+        if (wanted()) {
           setCallNotice({ from: "room", failure: joined.failure });
         }
         return false;
       }
-      if (!alive.current) {
+      if (!wanted()) {
         line.close();
         return false;
       }
@@ -392,22 +405,18 @@ export function useInterview(
         dropCall();
         setCallNotice({ from: "room", failure: "unavailable" });
       });
-      setCallNotice(null);
       setMicMeter(line.micMeter);
       setInCall(true);
       return true;
     } finally {
-      starting.current = false;
+      if (wanted()) {
+        opening.current = null;
+        setConnecting(false);
+      }
     }
   }, [dropCall]);
 
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      dropCall();
-    };
-  }, [dropCall]);
+  useEffect(() => dropCall, [dropCall]);
 
   useEffect(() => {
     call.current?.mute(micMuted);
@@ -426,7 +435,7 @@ export function useInterview(
   // call must not end the next one.
   useEffect(() => {
     if (callLive) {
-      if (call.current || starting.current) roomSeen.current = true;
+      if (call.current || opening.current) roomSeen.current = true;
       return;
     }
     if (roomSeen.current && call.current) dropCall();
@@ -605,6 +614,7 @@ export function useInterview(
     saidThrough,
     aloud,
     inCall,
+    connecting,
     micMuted,
     /** What the voice glow follows: who is talking, and how to hear them. */
     glow: {

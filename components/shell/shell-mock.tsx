@@ -51,6 +51,7 @@ import {
 
 import { ArrowRightIcon } from "./icons/generated/arrow-right-icon";
 import { ArrowUpIcon } from "./icons/generated/arrow-up-icon";
+import { CrossIcon } from "./icons/generated/cross-icon";
 import { orbVoice, setOrbVoice } from "@/lib/audio/orb-voice";
 import { cn } from "@/lib/utils";
 
@@ -777,6 +778,7 @@ export function ChatView({
   messages,
   onSend,
   inCall,
+  connecting = false,
   muted,
   onMute,
   onHangUp,
@@ -790,8 +792,11 @@ export function ChatView({
   onSend: (text: string) => void;
   /** A call is live: it shows as the glow and the field's call controls. */
   inCall: boolean;
+  /** They asked for a call and nobody can hear them yet. */
+  connecting?: boolean;
   muted: boolean;
   onMute: () => void;
+  /** Ends the call, or gives up on one still opening. */
   onHangUp: () => void;
   onStartCall: () => void;
   /** Who is talking and how to hear them. Without it, their own microphone. */
@@ -801,7 +806,13 @@ export function ChatView({
 }) {
   const live = shown && inCall;
   const [text, setText] = useState("");
-  const action = composerAction({ text, inCall });
+  const action = composerAction({ text, inCall: inCall || connecting });
+  // What the empty field says: when to wait, and when they can talk.
+  const hint = connecting
+    ? "Conectando…"
+    : inCall && !muted
+      ? "Te escucho…"
+      : "Escribile a Talkeo";
   // The newest line in view as it arrives or grows, unless they scrolled up to
   // read something: then the thread stays where they put it until they come
   // back down.
@@ -925,7 +936,7 @@ export function ChatView({
               event.preventDefault();
               send();
             }}
-            placeholder="Escribile a Talkeo"
+            placeholder={hint}
             className="text-foreground placeholder:text-text-secondary field-sizing-content max-h-40 min-h-9 flex-1 resize-none bg-transparent py-[7px] text-[15px] leading-[22px] outline-none select-text max-sm:text-[16px]"
           />
           <div className="text-text-secondary flex items-center">
@@ -983,10 +994,10 @@ export function ChatView({
                   </button>
                 </div>
                 <div
-                  inert={inCall}
+                  inert={inCall || connecting}
                   className={cn(
                     "col-start-1 row-start-1 flex items-center gap-1 transition-[opacity,scale] duration-250",
-                    inCall && "scale-90 opacity-0",
+                    (inCall || connecting) && "scale-90 opacity-0",
                   )}
                 >
                   <ComposerButton label="Dictar">
@@ -1008,6 +1019,31 @@ export function ChatView({
                     <PhoneIcon size={18} />
                   </button>
                 </div>
+                {/* While the line opens, the call button's place turns and
+                    gives up on it (Joaquin, 1/jan). The second click of a
+                    double click on call lands here and is not a no. */}
+                <button
+                  type="button"
+                  aria-label="Cancelar la llamada"
+                  title="Cancelar"
+                  onClick={(event) => {
+                    if (event.detail < 2) onHangUp();
+                  }}
+                  inert={!connecting || action === "send"}
+                  className={cn(
+                    "text-foreground relative col-start-1 row-start-1 flex size-9 cursor-pointer items-center justify-center justify-self-end rounded-full bg-black/[0.05] transition-[opacity,scale,background-color] duration-200 hover:bg-black/[0.08] active:scale-95 dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
+                    (!connecting || action === "send") && "scale-75 opacity-0",
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "absolute inset-0 rounded-full border-2 border-transparent border-t-[#22a6d6]",
+                      connecting && "animate-spin",
+                    )}
+                  />
+                  <CrossIcon size={16} />
+                </button>
                 {/* The last place is one slot. With words in the field it is
                 send, whatever the call is doing; empty, it is hang up in a
                 call and the call button out of one. */}
