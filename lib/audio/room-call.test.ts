@@ -237,6 +237,29 @@ describe("joining the room", () => {
     expect(FakePeer.last.remote).toEqual({ type: "answer", sdp: "v=0 answer" });
   });
 
+  it("leaves out the addresses only their own network can look up, and keeps the rest", async () => {
+    microphone();
+    withPeer();
+    const fetcher = answering(200);
+    const open = "a=candidate:2 1 udp 1677729535 203.0.113.7 51000 typ srflx raddr 0.0.0.0 rport 0";
+    vi.spyOn(FakePeer.prototype, "createOffer").mockResolvedValue({
+      type: "offer",
+      sdp: [
+        "v=0",
+        "a=candidate:1 1 udp 2122260223 4f1c2b7e-9d1a-4c55-8a51-1f0a.local 51000 typ host",
+        open,
+        "a=end-of-candidates",
+        "",
+      ].join("\r\n"),
+    });
+
+    await (await opened()).join(ROOM);
+
+    expect(JSON.parse(fetcher.mock.calls[0]![1].body).sdp).toBe(
+      ["v=0", open, "a=end-of-candidates", ""].join("\r\n"),
+    );
+  });
+
   it("asks a STUN server for its public address, so a host with no inbound UDP can reach it", async () => {
     microphone();
     withPeer();

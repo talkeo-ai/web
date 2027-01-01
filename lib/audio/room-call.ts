@@ -303,7 +303,7 @@ function buildCall(stream: MediaStream, context: AudioContext | null): RoomCall 
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            sdp: connection.localDescription?.sdp,
+            sdp: withoutLocalNames(connection.localDescription?.sdp ?? ""),
             type: "offer",
             token,
           }),
@@ -392,6 +392,21 @@ function gathered(connection: RTCPeerConnection): Promise<void> {
     const cap = setTimeout(done, GATHER_CAP_MS);
     connection.addEventListener("icegatheringstatechange", check);
   });
+}
+
+/**
+ * The offer without the browser's own-network addresses.
+ *
+ * Browsers hide the local address behind a made-up `.local` name that only its
+ * own network can look up. The room is never on it, and it spent a whole second
+ * looking before it answered: 1.0 s of the 2.5 a call took to open. A room on
+ * this same machine still connects, because the browser reaches it first.
+ */
+function withoutLocalNames(sdp: string): string {
+  return sdp
+    .split("\r\n")
+    .filter((line) => !/^a=candidate:.*\.local /.test(line))
+    .join("\r\n");
 }
 
 /** Waits for the line to carry sound. False if it fails, closes or never does. */
