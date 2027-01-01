@@ -1,6 +1,7 @@
 "use client";
 
 import { startRecording } from "@/lib/audio/call-recording";
+import { prepareCopies } from "@/lib/audio/mic-copies";
 
 /**
  * A call, through the voice room.
@@ -185,6 +186,7 @@ function buildCall(
   const [micTrack] = stream.getAudioTracks();
   const micMeter = meterOf(context, stream);
   const recording = startRecording(stream, context, pressedAt);
+  const preparing = prepareCopies();
 
   let peer: RTCPeerConnection | null = null;
   let remote: AnalyserNode | null = null;
@@ -216,6 +218,7 @@ function buildCall(
     }
     peer?.close();
     peer = null;
+    void preparing.then((copies) => copies.close());
     remote = null;
   };
 
@@ -263,7 +266,9 @@ function buildCall(
 
       // `addTrack` makes a send-and-receive audio transceiver by itself, which
       // is the whole line: no second transceiver for Talkeo's side.
-      if (micTrack) connection.addTrack(micTrack, stream);
+      const sender = micTrack ? connection.addTrack(micTrack, stream) : null;
+      const copies = await preparing;
+      const copiesOffered = sender ? copies.attach(sender) : undefined;
 
       connection.addEventListener("track", (event) => {
         if (closed) return;
@@ -321,6 +326,7 @@ function buildCall(
             sdp: withoutLocalNames(connection.localDescription?.sdp ?? ""),
             type: "offer",
             token,
+            copies: copiesOffered,
           }),
         });
       } catch {
@@ -333,7 +339,11 @@ function buildCall(
         const answer = (await response.json()) as RTCSessionDescriptionInit & {
           pc_id?: string;
           keep?: { key: string };
+          copies?: number;
         };
+        recording.note("copies in each packet", {
+          on: copies.agreed(answer.copies),
+        });
         recording.keep(answer.keep ? { roomUrl, key: answer.keep.key } : null);
         const line = answer.pc_id;
         if (line) {
