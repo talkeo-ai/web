@@ -466,6 +466,104 @@ describe("joining the room", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  describe("when the room is recording the call", () => {
+    /** Enough of the browser for the recorder to run; its sound comes when told to. */
+    function recorder() {
+      class Recorder extends EventTarget {
+        static isTypeSupported = () => true;
+        state = "inactive";
+        start() {
+          this.state = "recording";
+        }
+        stop() {
+          this.state = "inactive";
+          const data = new Blob(["what they said"]);
+          this.dispatchEvent(Object.assign(new Event("dataavailable"), { data }));
+          this.dispatchEvent(new Event("stop"));
+        }
+      }
+      const node = () => ({ connect: vi.fn(), gain: { value: 1 }, stream: {} });
+      const closed = vi.fn(async () => {});
+      vi.stubGlobal("MediaRecorder", Recorder);
+      vi.stubGlobal(
+        "AudioContext",
+        class {
+          state = "running";
+          createAnalyser = node;
+          createChannelMerger = node;
+          createGain = node;
+          createMediaStreamSource = node;
+          createMediaStreamDestination = node;
+          close = closed;
+        },
+      );
+      return closed;
+    }
+    const pieces = (fetcher: ReturnType<typeof answering>) =>
+      fetcher.mock.calls.map(([url]) => url as string).filter((url) => url.includes("/kept/"));
+
+    it("sends its half with the key that came in the answer", async () => {
+      microphone();
+      withPeer();
+      const closed = recorder();
+      const fetcher = answering(200, { ...ANSWER, keep: { key: "k-9" } });
+      const call = await opened();
+      await call.join(ROOM);
+      call.close();
+
+      await vi.waitFor(() =>
+        expect(pieces(fetcher).some((url) => url.includes("audio-00001"))).toBe(true),
+      );
+      expect(pieces(fetcher)[0]).toMatch(/^https:\/\/room\.test\/rooms\/abc\/kept\/k-9\//);
+      expect(closed).toHaveBeenCalledOnce();
+    });
+
+    it("sends nothing when the answer has no key", async () => {
+      microphone();
+      withPeer();
+      recorder();
+      const fetcher = answering(200, ANSWER);
+      const call = await opened();
+      await call.join(ROOM);
+      call.close();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(pieces(fetcher)).toEqual([]);
+    });
+
+    it("sends it too when they hung up while the room was answering", async () => {
+      microphone();
+      withPeer();
+      recorder();
+      const fetcher = answering(200, ANSWER);
+      let answer = () => {};
+      fetcher.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () =>
+          new Promise((resolve) => (answer = () => resolve({ ...ANSWER, keep: { key: "k-9" } }))),
+      });
+      const call = await opened();
+      const joining = call.join(ROOM);
+      await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
+      call.close();
+      answer();
+      await joining;
+      await vi.waitFor(() =>
+        expect(pieces(fetcher).some((url) => url.includes("audio-00001"))).toBe(true),
+      );
+    });
+
+    it("sends nothing when the room never let them in", async () => {
+      microphone();
+      withPeer();
+      const closed = recorder();
+      const fetcher = answering(409);
+      await (await opened()).join(ROOM);
+      await vi.waitFor(() => expect(closed).toHaveBeenCalledOnce());
+      expect(pieces(fetcher)).toEqual([]);
+    });
+  });
+
   it("closing stops the tracks and closes the connection", async () => {
     const track = microphone();
     withPeer();

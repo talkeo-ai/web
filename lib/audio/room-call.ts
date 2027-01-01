@@ -1,5 +1,7 @@
 "use client";
 
+import { startRecording } from "@/lib/audio/call-recording";
+
 /**
  * A call, through the voice room.
  *
@@ -128,6 +130,7 @@ export async function openCall(): Promise<OpenCallResult> {
   // is still a gesture starts running, and one created after the permission
   // await can start suspended and stay that way. The meters read nothing from a
   // suspended one, so the glow would sit still through a conversation.
+  const pressedAt = Date.now();
   const context = newContext();
 
   let stream: MediaStream;
@@ -145,7 +148,7 @@ export async function openCall(): Promise<OpenCallResult> {
     return { ok: false, refusal: await refusalFor(error) };
   }
 
-  return { ok: true, call: buildCall(stream, context) };
+  return { ok: true, call: buildCall(stream, context, pressedAt) };
 }
 
 function newContext(): AudioContext | null {
@@ -174,9 +177,14 @@ function meterOf(
   }
 }
 
-function buildCall(stream: MediaStream, context: AudioContext | null): RoomCall {
+function buildCall(
+  stream: MediaStream,
+  context: AudioContext | null,
+  pressedAt: number,
+): RoomCall {
   const [micTrack] = stream.getAudioTracks();
   const micMeter = meterOf(context, stream);
+  const recording = startRecording(stream, context, pressedAt);
 
   let peer: RTCPeerConnection | null = null;
   let remote: AnalyserNode | null = null;
@@ -198,6 +206,8 @@ function buildCall(stream: MediaStream, context: AudioContext | null): RoomCall 
     goodbye?.();
     goodbye = null;
     clearTimeout(recovering);
+    // Before the tracks and the context go: its last sound comes out of them.
+    void recording.end().finally(() => void context?.close().catch(() => {}));
     stream.getTracks().forEach((track) => track.stop());
     if (player) {
       player.pause();
@@ -207,7 +217,6 @@ function buildCall(stream: MediaStream, context: AudioContext | null): RoomCall 
     peer?.close();
     peer = null;
     remote = null;
-    void context?.close().catch(() => {});
   };
 
   const lose = () => {
@@ -221,9 +230,11 @@ function buildCall(stream: MediaStream, context: AudioContext | null): RoomCall 
     remoteMeter: () => remote,
     mute: (on) => {
       if (micTrack) micTrack.enabled = !on;
+      recording.note(on ? "microphone off" : "microphone on");
     },
     silence: (on) => {
       silenced = on;
+      recording.silence(on);
       if (player) player.muted = on;
     },
     onLost: (handler) => {
@@ -273,12 +284,15 @@ function buildCall(stream: MediaStream, context: AudioContext | null): RoomCall 
         void element.play().catch(() => {
           // Autoplay refused: the press that started the call is a gesture, so
           // this is rare, and there is nothing to tell them that would help.
+          recording.note("talkeo not allowed to play");
         });
         remote = meterOf(context, heard);
+        recording.hear(heard);
       });
 
       connection.addEventListener("connectionstatechange", () => {
         const state = connection.connectionState;
+        recording.note(`line ${state}`);
         if (state === "connected") {
           clearTimeout(recovering);
         } else if (state === "failed") {
@@ -317,7 +331,9 @@ function buildCall(stream: MediaStream, context: AudioContext | null): RoomCall 
       try {
         const answer = (await response.json()) as RTCSessionDescriptionInit & {
           pc_id?: string;
+          keep?: { key: string };
         };
+        recording.keep(answer.keep ? { roomUrl, key: answer.keep.key } : null);
         const line = answer.pc_id;
         if (line) {
           goodbye = () => hangUpAt(roomUrl, line);
