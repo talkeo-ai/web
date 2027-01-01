@@ -6,7 +6,7 @@
  * what was sent, over which route and kind of network, and what the room says it
  * got.
  *
- * No addresses and no device names: only kinds, counts and times.
+ * No addresses and no device names: only kinds, ports, counts and times.
  */
 
 export const NETWORK_EVERY_MS = 1000;
@@ -27,7 +27,8 @@ const ROUTE = [
   "responsesReceived",
   "consentRequestsSent",
 ];
-const END = ["candidateType", "protocol", "networkType", "relayProtocol"];
+// The port tells one connection from another over the same network.
+const END = ["port", "candidateType","protocol", "networkType", "relayProtocol"];
 const SENT = [
   "packetsSent",
   "bytesSent",

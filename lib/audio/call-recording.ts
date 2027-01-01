@@ -23,10 +23,15 @@ import { watchNetwork } from "./call-network";
 export const PIECE_MS = 2000;
 /** What a browser lets a closing page send, all requests together, with room to spare. */
 export const LEAVING_CAP = 60_000;
-const SOUND_BITRATE = 96_000;
+/** Both voices. It shares the line with the call, and a line that is losing has little. */
+const SOUND_BITRATE = 48_000;
 const RETRY_AFTER_MS = [500, 2000];
-/** A request left hanging by a change of network would hold back all the others. */
-export const PIECE_CAP_MS = 10_000;
+/** A request left hanging by a change of network would hold back all the others. A line
+ * that is only slow is not one: 16 kbps is enough for any piece to get there. */
+export const capOf = (bytes: number) => 10_000 + Math.ceil(bytes / 2);
+/** How many times a piece of the screen can run out of time. What happened and the sound
+ * have no such limit: they are small, so if they do not fit nothing else would either. */
+const LATE_TIMES = 3;
 /** After the call, until just before the room stops taking pieces. */
 const LATEST_MS = 25_000;
 const SOUND_TYPES = [
@@ -49,8 +54,11 @@ export type CallRecording = {
   end(): Promise<void>;
 };
 
-type Kind = "screen" | "notes" | "audio";
-type Piece = { name: string; body: BlobPart };
+/** In the order they matter. The screen last: it weighs the most, and one can be guessed
+ * from the one before it. */
+const KINDS = ["notes", "audio", "screen"] as const;
+type Kind = (typeof KINDS)[number];
+type Piece = { kind: Kind; name: string; body: BlobPart; late: number };
 
 const NOTHING: CallRecording = {
   hear: () => {},
@@ -93,35 +101,37 @@ function record(
     if (address !== null) notes.push({ at: Date.now(), what, ...more });
   };
 
-  const name = (kind: Kind, ending: string) =>
-    `${kind}-${String(++counts[kind]).padStart(5, "0")}.${ending}`;
+  const leave = (kind: Kind, ending: string, body: BlobPart) => {
+    const name = `${kind}-${String(++counts[kind]).padStart(5, "0")}.${ending}`;
+    waiting.push({ kind, name, body, late: 0 });
+  };
 
   const cut = () => {
-    if (screen.length) {
-      waiting.push({ name: name("screen", "json"), body: JSON.stringify(screen) });
-      screen = [];
-    }
-    if (notes.length) {
-      waiting.push({ name: name("notes", "json"), body: JSON.stringify(notes) });
-      notes = [];
-    }
+    if (screen.length) leave("screen", "json", JSON.stringify(screen));
+    if (notes.length) leave("notes", "json", JSON.stringify(notes));
+    screen = [];
+    notes = [];
   };
+
+  const inOrder = (pieces: Piece[]) =>
+    KINDS.flatMap((kind) => pieces.filter((piece) => piece.kind === kind));
 
   const sendAll = async (to: string) => {
     // ⚠ With nothing waiting this would finish before `send` had its promise,
     // which would then stay there as one still running, and nothing would go.
     await null;
     while (waiting.length) {
-      const [piece] = waiting;
+      const [piece] = inOrder(waiting);
       const answered = await deliver(to, piece);
-      // No line: it stays first, and the next beat tries again. Skipping it would
-      // lose the whole sound when it is the first piece, which holds the header.
-      if (answered === "unreachable") break;
-      // Gone while it was on its way: the page is closing and took them all.
-      if (waiting[0] === piece) waiting.shift();
-      if (answered === "refused") note("piece lost", { name: piece.name });
+      if (answered === "late") piece.late++;
+      const given = piece.kind === "screen" && piece.late >= LATE_TIMES;
+      // No line: it stays, and the next beat tries again. Skipping it would lose
+      // the whole sound when it is the first piece, which holds the header.
+      if (answered === "unreachable" || (answered === "late" && !given)) break;
+      waiting = waiting.filter((other) => other !== piece);
+      if (typeof answered === "string") note("piece lost", { name: piece.name, why: answered });
       // Three times make one reading of how far apart the two clocks are.
-      else if (piece.name.startsWith("audio")) note("clock", answered);
+      else if (piece.kind === "audio") note("clock", answered);
     }
     sending = null;
   };
@@ -142,18 +152,15 @@ function record(
     const last = waiting;
     waiting = [];
     let left = LEAVING_CAP;
-    // The screen last: one can be guessed from the one before it.
-    for (const kind of ["notes", "audio", "screen"]) {
-      for (const piece of last.filter((p) => p.name.startsWith(kind))) {
-        const body = new Blob([piece.body]);
-        if (body.size > left) continue;
-        left -= body.size;
-        void fetch(`${address}/${piece.name}`, {
-          method: "POST",
-          keepalive: true,
-          body,
-        }).catch(() => {});
-      }
+    for (const piece of inOrder(last)) {
+      const body = new Blob([piece.body]);
+      if (body.size > left) continue;
+      left -= body.size;
+      void fetch(`${address}/${piece.name}`, {
+        method: "POST",
+        keepalive: true,
+        body,
+      }).catch(() => {});
     }
   };
 
@@ -193,7 +200,7 @@ function record(
   try {
     sound = context && recordSound(context, microphone, (chunk, ending) => {
       if (address === null || !chunk.size) return;
-      waiting.push({ name: name("audio", ending), body: chunk });
+      leave("audio", ending, chunk);
       void send();
     });
     sound?.recorder.addEventListener("start", () => note("sound starts"));
@@ -305,17 +312,18 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function deliver(
   address: string,
   piece: Piece,
-): Promise<Record<string, number> | "refused" | "unreachable"> {
+): Promise<Record<string, number> | "refused" | "unreachable" | "late"> {
   const packed = await compressed(piece);
   for (const wait of [...RETRY_AFTER_MS, null]) {
     const sent = Date.now();
+    // Older browsers that record do not have it.
+    const cap = AbortSignal.timeout?.(capOf(packed.body.size));
     try {
       // No content type on purpose: with one, every piece would cost a preflight.
       const answer = await fetch(`${address}/${packed.name}`, {
         method: "POST",
         body: packed.body,
-        // Older browsers that record do not have it.
-        signal: AbortSignal.timeout?.(PIECE_CAP_MS),
+        signal: cap,
       });
       if (answer.ok) {
         const { at } = (await answer.json()) as { at: number };
@@ -324,7 +332,7 @@ async function deliver(
       // The room said no, and will say it again.
       if (answer.status < 500) return "refused";
     } catch {
-      return "unreachable";
+      return cap?.aborted ? "late" : "unreachable";
     }
     if (wait !== null) await pause(wait);
   }
