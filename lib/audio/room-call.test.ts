@@ -306,6 +306,60 @@ describe("joining the room", () => {
     expect(FakePeer.last.closed).toBe(true);
   });
 
+  const ANSWER = { type: "answer", sdp: "v=0 answer", pc_id: "pc-1" };
+  const hangUps = (fetcher: ReturnType<typeof answering>) =>
+    fetcher.mock.calls.filter(([url]) => String(url).endsWith("/hangup"));
+
+  it("tells the room when they hang up, once, so the next call is let in", async () => {
+    microphone();
+    withPeer();
+    const fetcher = answering(200, ANSWER);
+    const call = await opened();
+    await call.join(ROOM);
+    expect(hangUps(fetcher)).toHaveLength(0);
+
+    call.close();
+    call.close();
+    window.dispatchEvent(new Event("pagehide"));
+
+    const [[url, init], ...more] = hangUps(fetcher);
+    expect(more).toHaveLength(0);
+    expect(url).toBe("https://room.test/rooms/abc/hangup");
+    expect(init.keepalive).toBe(true);
+    expect(JSON.parse(init.body)).toEqual({ pc_id: "pc-1" });
+  });
+
+  it("tells the room when the page goes away mid-call", async () => {
+    microphone();
+    withPeer();
+    const fetcher = answering(200, ANSWER);
+    await (await opened()).join(ROOM);
+
+    window.dispatchEvent(new Event("pagehide"));
+    expect(hangUps(fetcher)).toHaveLength(1);
+  });
+
+  it("tells the room when they left while it was answering", async () => {
+    microphone();
+    withPeer();
+    const fetcher = answering(200, ANSWER);
+    let answer = () => {};
+    fetcher.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () => new Promise((resolve) => (answer = () => resolve(ANSWER))),
+    });
+    const call = await opened();
+    const joining = call.join(ROOM);
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
+    call.close();
+    expect(hangUps(fetcher)).toHaveLength(0);
+    answer();
+
+    expect(await joining).toEqual({ ok: false, failure: "unavailable" });
+    expect(hangUps(fetcher)).toHaveLength(1);
+  });
+
   it("says unavailable when the room cannot be reached at all", async () => {
     microphone();
     withPeer();

@@ -184,9 +184,17 @@ function buildCall(stream: MediaStream, context: AudioContext | null): RoomCall 
   let lost: () => void = () => {};
   let recovering: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
+  // Tells the room this call is over. Set once the room has answered.
+  let goodbye: (() => void) | null = null;
+  // A reload or a closed tab runs no cleanup of ours, and the room would keep
+  // the call just the same.
+  const leaving = () => goodbye?.();
 
   const release = () => {
     closed = true;
+    window.removeEventListener("pagehide", leaving);
+    goodbye?.();
+    goodbye = null;
     clearTimeout(recovering);
     stream.getTracks().forEach((track) => track.stop());
     if (player) {
@@ -305,8 +313,16 @@ function buildCall(stream: MediaStream, context: AudioContext | null): RoomCall 
       if (!response.ok) return fail(failureOf(response.status));
 
       try {
-        const answer = (await response.json()) as RTCSessionDescriptionInit;
-        if (closed) return { ok: false, failure: "unavailable" };
+        const answer = (await response.json()) as RTCSessionDescriptionInit & {
+          pc_id?: string;
+        };
+        const line = answer.pc_id;
+        if (line) {
+          goodbye = () => hangUpAt(roomUrl, line);
+          window.addEventListener("pagehide", leaving);
+        }
+        // Hung up while the room was answering: it has a call nobody is on.
+        if (closed) return fail("unavailable");
         await connection.setRemoteDescription({
           type: answer.type,
           sdp: answer.sdp,
@@ -317,6 +333,25 @@ function buildCall(stream: MediaStream, context: AudioContext | null): RoomCall 
       return { ok: true };
     },
   };
+}
+
+/**
+ * Says to the room that the call is over.
+ *
+ * ⚠ Closing the peer connection does not: the room only found out when the
+ * network gave the line up, about 30 s later, and refused every new call in
+ * between because that one was still open (Joaquin, 1/jan). Plain text and
+ * `keepalive`, so it goes out without a preflight and outlives the page.
+ */
+function hangUpAt(roomUrl: string, line: string): void {
+  void fetch(`${roomUrl.replace(/\/$/, "")}/hangup`, {
+    method: "POST",
+    keepalive: true,
+    headers: { "content-type": "text/plain" },
+    body: JSON.stringify({ pc_id: line }),
+  }).catch(() => {
+    // The room finds out by itself, later.
+  });
 }
 
 function failureOf(status: number): CallFailure {
