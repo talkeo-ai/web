@@ -553,6 +553,21 @@ describe("joining the room", () => {
       );
     });
 
+    it("sends nothing when they cancel before the room is asked", async () => {
+      microphone();
+      withPeer();
+      FakePeer.startsAs = "gathering";
+      const closed = recorder();
+      const fetcher = answering(200, { ...ANSWER, keep: { key: "k-9" } });
+      const call = await opened();
+      const joining = call.join(ROOM);
+      call.close();
+      FakePeer.last.gathering("complete");
+      expect(await joining).toEqual({ ok: false, failure: "unavailable" });
+      await vi.waitFor(() => expect(closed).toHaveBeenCalledOnce());
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
     it("sends nothing when the room never let them in", async () => {
       microphone();
       withPeer();
