@@ -11,7 +11,7 @@ vi.mock("@rrweb/record", () => ({
   },
 }));
 
-import { LEAVING_CAP, PIECE_MS, startRecording } from "./call-recording";
+import { LEAVING_CAP, PIECE_CAP_MS, PIECE_MS, startRecording } from "./call-recording";
 
 /** A recorder whose sound comes out when the test says so. */
 class FakeRecorder extends EventTarget {
@@ -206,6 +206,85 @@ describe("when something goes wrong", () => {
     await vi.waitFor(() =>
       expect(noted().find(({ what }) => what === "piece lost")?.name).toBe("audio-00001.webm"),
     );
+  });
+
+  /** Without a line `fetch` fails at once, however many times it is asked. */
+  const offline = () => {
+    const line = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    return () => void vi.mocked(fetch).mockImplementation(line);
+  };
+
+  it("keeps what it could not send until the line is back, in order", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const recording = await started();
+    const back = offline();
+    recording.keep(ROOM);
+    FakeRecorder.last.sounds("header");
+    for (let beat = 0; beat < 5; beat++) {
+      vi.advanceTimersByTime(PIECE_MS);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    FakeRecorder.last.sounds("more");
+    expect(names()).toEqual([]);
+
+    back();
+    vi.advanceTimersByTime(PIECE_MS);
+
+    await vi.waitFor(() => expect(names()).toContain("audio-00002.webm"));
+    const sound = sent.filter(({ url }) => url.includes("audio-")).map(({ body }) => body);
+    expect(sound).toEqual(["header", "more"]);
+    expect(noted().map(({ what }) => what)).not.toContain("piece lost");
+    await recording.end();
+  });
+
+  it("goes on trying after the call, when it ended with no line", async () => {
+    const recording = await started();
+    const back = offline();
+    recording.keep(ROOM);
+    FakeRecorder.last.sounds("header");
+    await recording.end();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(names()).toEqual([]);
+    back();
+    await vi.waitFor(() => expect(names()).toContain("audio-00002.webm"), 4000);
+  });
+
+  it("gives up on a request left hanging, and sends it again", async () => {
+    const cut = new AbortController();
+    const cap = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(cut.signal);
+    const line = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_done, fail) =>
+          init!.signal!.addEventListener("abort", () => fail(new DOMException("late"))),
+        ),
+    );
+    const recording = await started();
+    recording.keep(ROOM);
+    FakeRecorder.last.sounds("header");
+    await vi.waitFor(() => expect(cap).toHaveBeenCalledWith(PIECE_CAP_MS));
+    vi.mocked(fetch).mockImplementation(line);
+    expect(names()).toEqual([]);
+
+    cut.abort();
+
+    await recording.end();
+    await vi.waitFor(() => expect(names()).toContain("audio-00001.webm"), 4000);
+    cap.mockRestore();
+  });
+
+  it("keeps the screen and what happened when the sound cannot be recorded", async () => {
+    const broken = { ...context, createChannelMerger: () => { throw new Error("no"); } };
+    const recording = startRecording(microphone, broken as unknown as AudioContext, 0);
+    await vi.waitFor(() => expect(page.emit).not.toBe(nobody));
+    recording.keep(ROOM);
+    page.emit({ n: 1 });
+    await recording.end();
+    await vi.waitFor(() => expect(names()).toContain("screen-00001.json"));
+    await vi.waitFor(() => expect(noted().map(({ what }) => what)).toContain("sound not recorded"));
   });
 
   it("a page that closes sends what is left, under what the browser allows it", async () => {

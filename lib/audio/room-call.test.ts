@@ -482,23 +482,84 @@ describe("joining the room", () => {
           this.dispatchEvent(new Event("stop"));
         }
       }
-      const node = () => ({ connect: vi.fn(), gain: { value: 1 }, stream: {} });
+      type Node = { connect: (to: Node, from?: number, side?: number) => void; gain: { value: number }; stream: object };
+      const node = (): Node => ({ connect: vi.fn(), gain: { value: 1 }, stream: {} });
       const closed = vi.fn(async () => {});
+      // What is wired into each side of the file, through whatever is in between.
+      const both = node();
+      const speaker = node();
+      const sides: Record<number, unknown[]> = { 0: [], 1: [] };
+      const atSpeaker: unknown[] = [];
+      speaker.connect = (to, _from, side) => void (to === both && sides[side!]!.push(atSpeaker));
       vi.stubGlobal("MediaRecorder", Recorder);
       vi.stubGlobal(
         "AudioContext",
         class {
           state = "running";
           createAnalyser = node;
-          createChannelMerger = node;
-          createGain = node;
-          createMediaStreamSource = node;
+          createChannelMerger = () => both;
+          createGain = () => speaker;
+          createMediaStreamSource = (stream: unknown): Node => ({
+            ...node(),
+            connect: (to, _from, side) => {
+              if (to === both) sides[side!]!.push(stream);
+              if (to === speaker) atSpeaker.push(stream);
+            },
+          });
           createMediaStreamDestination = node;
           close = closed;
         },
       );
-      return closed;
+      return Object.assign(closed, { sides, speaker });
     }
+
+    it("records them on one side and Talkeo, as played, on the other", async () => {
+      const track = microphone();
+      withPeer();
+      const { sides, speaker } = recorder();
+      answering(200, { ...ANSWER, keep: { key: "k-9" } });
+      const call = await opened();
+      await call.join(ROOM);
+      const talkeo = { talkeo: true };
+      FakePeer.last.hears(talkeo);
+
+      const theirs = sides[0] as MediaStream[];
+      expect(theirs.map((stream) => stream.getAudioTracks())).toEqual([[track]]);
+      expect(sides[1]).toEqual([[talkeo]]);
+
+      call.silence(true);
+      expect(speaker.gain.value).toBe(0);
+      call.silence(false);
+      expect(speaker.gain.value).toBe(1);
+      call.close();
+    });
+
+    it("notes when they turn their microphone off and on", async () => {
+      microphone();
+      withPeer();
+      recorder();
+      vi.stubGlobal("CompressionStream", undefined);
+      const fetcher = answering(200, { ...ANSWER, keep: { key: "k-9" } });
+      const call = await opened();
+      await call.join(ROOM);
+      call.mute(true);
+      call.mute(false);
+      call.close();
+      await vi.waitFor(() => expect(pieces(fetcher).some((url) => url.includes("notes-"))).toBe(true));
+      const notes = fetcher.mock.calls.filter(([url]) => (url as string).includes("notes-"));
+      const read = await Promise.all(
+        notes.map(
+          ([, init]) =>
+            new Promise<string>((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result as string);
+              reader.readAsText(init.body as Blob);
+            }),
+        ),
+      );
+      expect(read.join()).toMatch(/"microphone off".*"microphone on"/);
+    });
+
     const pieces = (fetcher: ReturnType<typeof answering>) =>
       fetcher.mock.calls.map(([url]) => url as string).filter((url) => url.includes("/kept/"));
 

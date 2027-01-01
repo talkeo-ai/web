@@ -11,8 +11,10 @@
  * that key. An answer without one means it is not, and what was gathered is
  * dropped without leaving the device. There is no switch here to forget.
  *
- * ⚠ **Nothing here can cost the call anything.** No caller waits for it, and
- * whatever fails in it is swallowed: a recording lost is better than a call lost.
+ * ⚠ **The call never waits for this.** No caller does, and whatever fails in it
+ * is swallowed: a recording lost is better than a call lost. It is not free: the
+ * page is copied once and the sound encoded, also when the room turns out not to
+ * be recording, because what comes before its answer is part of what is kept.
  */
 
 /** Small enough for one to leave with a page that is closing (`LEAVING_CAP`). */
@@ -21,6 +23,10 @@ export const PIECE_MS = 2000;
 export const LEAVING_CAP = 60_000;
 const SOUND_BITRATE = 96_000;
 const RETRY_AFTER_MS = [500, 2000];
+/** A request left hanging by a change of network would hold back all the others. */
+export const PIECE_CAP_MS = 10_000;
+/** After the call, until just before the room stops taking pieces. */
+const LATEST_MS = 25_000;
 const SOUND_TYPES = [
   ["audio/webm;codecs=opus", "webm"],
   ["audio/mp4", "mp4"],
@@ -102,9 +108,12 @@ function record(
     while (waiting.length) {
       const [piece] = waiting;
       const answered = await deliver(to, piece);
+      // No line: it stays first, and the next beat tries again. Skipping it would
+      // lose the whole sound when it is the first piece, which holds the header.
+      if (answered === "unreachable") break;
       // Gone while it was on its way: the page is closing and took them all.
       if (waiting[0] === piece) waiting.shift();
-      if (!answered) note("piece lost", { name: piece.name });
+      if (answered === "refused") note("piece lost", { name: piece.name });
       // Three times make one reading of how far apart the two clocks are.
       else if (piece.name.startsWith("audio")) note("clock", answered);
     }
@@ -142,17 +151,17 @@ function record(
     }
   };
 
-  const beat = setInterval(() => {
-    cut();
-    void send();
-  }, PIECE_MS);
-
   /** The call is over: everything left, and then what sending it taught. */
   const settle = async () => {
-    cut();
-    await send();
-    cut();
-    await send();
+    const until = Date.now() + LATEST_MS;
+    for (let pass = 0; pass < 2; pass++) {
+      cut();
+      await send();
+      while (waiting.length && Date.now() < until) {
+        await pause(PIECE_MS);
+        await send();
+      }
+    }
     window.removeEventListener("pagehide", leaving);
   };
 
@@ -166,20 +175,32 @@ function record(
     waiting = [];
   };
 
-  const sound = context && recordSound(context, microphone, (chunk, ending) => {
-    if (address === null || !chunk.size) return;
-    waiting.push({ name: name("audio", ending), body: chunk });
-    void send();
-  });
-
   note("call pressed", { pressedAt });
   note("microphone open", {
     settings: settingsOf(microphone),
     agent: navigator.userAgent,
     window: [window.innerWidth, window.innerHeight],
   });
-  sound?.recorder.addEventListener("start", () => note("sound starts"));
-  sound?.recorder.start(PIECE_MS);
+
+  let sound: ReturnType<typeof recordSound> = null;
+  try {
+    sound = context && recordSound(context, microphone, (chunk, ending) => {
+      if (address === null || !chunk.size) return;
+      waiting.push({ name: name("audio", ending), body: chunk });
+      void send();
+    });
+    sound?.recorder.addEventListener("start", () => note("sound starts"));
+    sound?.recorder.start(PIECE_MS);
+  } catch {
+    // The screen and what happened are still worth having.
+    sound = null;
+  }
+  if (!sound) note("sound not recorded");
+
+  const beat = setInterval(() => {
+    cut();
+    void send();
+  }, PIECE_MS);
 
   void import("@rrweb/record")
     .then(({ record: recordPage }) => {
@@ -266,11 +287,13 @@ function recordSound(
   };
 }
 
-/** The room's time for one piece with this browser's before and after, or null if it never got there. */
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The room's time for one piece, with this browser's before and after. */
 async function deliver(
   address: string,
   piece: Piece,
-): Promise<Record<string, number> | null> {
+): Promise<Record<string, number> | "refused" | "unreachable"> {
   const packed = await compressed(piece);
   for (const wait of [...RETRY_AFTER_MS, null]) {
     const sent = Date.now();
@@ -279,20 +302,21 @@ async function deliver(
       const answer = await fetch(`${address}/${packed.name}`, {
         method: "POST",
         body: packed.body,
+        // Older browsers that record do not have it.
+        signal: AbortSignal.timeout?.(PIECE_CAP_MS),
       });
       if (answer.ok) {
         const { at } = (await answer.json()) as { at: number };
         return { sent, room: at, back: Date.now() };
       }
       // The room said no, and will say it again.
-      if (answer.status < 500) return null;
+      if (answer.status < 500) return "refused";
     } catch {
-      // The network; worth another try.
+      return "unreachable";
     }
-    if (wait === null) return null;
-    await new Promise((resolve) => setTimeout(resolve, wait));
+    if (wait !== null) await pause(wait);
   }
-  return null;
+  return "refused";
 }
 
 /** The page's text shrinks about ten times, on a line that is carrying a call. */
