@@ -17,7 +17,7 @@ import { MicIcon } from "./icons/generated/mic-icon";
 import { PhoneIcon } from "./icons/generated/phone-icon";
 
 import { OrbWidget } from "@/components/landing/orb-widget";
-import { VoiceGlow } from "@/components/onboarding/voice-glow";
+import { CornerGlow, VoiceGlow } from "@/components/onboarding/voice-glow";
 import { hush } from "@/lib/audio/say";
 import { voice } from "@/lib/audio/voice";
 import { followKeyboard } from "@/lib/keyboard";
@@ -286,29 +286,11 @@ export function ShellMock() {
               once it has arrived. The wrapper is the panel's own box, so
               what is placed against the panel inside it stays where it was. */}
           {/* The voice shows in the two lower corners, behind everything else
-              on the screen: one glow each, half the panel wide, laid across
-              its corner at a slant so the light comes in from the side and
-              from below at once. Each anchor has the middle of its top edge
-              on the corner and turns about that point, and its height is how
-              far out of the screen the light sits: about half of it is cut
-              by the corner. Set by eye, not worked out (Joaquin, 2/dic). */}
-          {[false, true].map((mirrored) => (
-            // The right one is the left one seen in a mirror, not a second
-            // one turned the other way: turned, the same end of the voice was
-            // up the side on the left and along the foot on the right.
-            <div
-              key={String(mirrored)}
-              data-rides-keyboard
-              className={cn(
-                "pointer-events-none absolute inset-0",
-                mirrored && "-scale-x-100",
-              )}
-            >
-              <div className="absolute top-full -left-[40%] aspect-[10/1] w-4/5 origin-top rotate-[40deg]">
-                <TalkeoCornerGlow />
-              </div>
-            </div>
-          ))}
+              on the screen, laid across each at a slant so the light comes in
+              from the side and from below at once. */}
+          <div data-rides-keyboard className="pointer-events-none absolute inset-0">
+            <TalkeoCornerGlow />
+          </div>
           <div className="pointer-events-none absolute inset-0 animate-[shell-arrive_380ms_cubic-bezier(0.2,0.8,0,1)_280ms_backwards] *:pointer-events-auto">
             {/* It never opens on zero: the first question already counts as
                 being on the way, and every answer moves it. */}
@@ -1351,14 +1333,9 @@ function TalkeoCornerGlow() {
     () => false,
   );
   return (
-    <VoiceGlow
-      shown
-      talking
-      talkingAloud
-      micMeter={null}
-      talkeoMeter={talkeoVoice}
-      talkeoColor={dark ? undefined : CORNER_GLOW_ON_WHITE}
-      shape="corner"
+    <CornerGlow
+      meter={talkeoVoice}
+      color={dark ? undefined : CORNER_GLOW_ON_WHITE}
     />
   );
 }
