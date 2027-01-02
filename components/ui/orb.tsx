@@ -67,6 +67,15 @@ const CIRCLE = 3.5 / (5 * Math.tan((75 * Math.PI) / 360));
 /** Sharp enough on a phone without shading three times the pixels for it. */
 const MAX_DPR = 2;
 const NOISE = "/noise.png";
+/**
+ * How many times a second it is drawn. It moves too slowly for more to be
+ * seen, and every drawing makes the browser put the page together again: at a
+ * quick screen's own 120 it was most of what the page cost with nobody talking.
+ */
+const DRAW_HZ = 24;
+
+/** `share` of the way at every sixtieth of a second, over `delta` seconds. */
+const eased = (share: number, delta: number) => 1 - (1 - share) ** (delta * 60);
 
 function draw(
   box: HTMLElement,
@@ -144,9 +153,13 @@ function draw(
   };
 
   let last = 0;
+  let beat = 0;
   const tick = (now: number) => {
     frame = 0;
     if (stopped) return;
+    const due = Math.floor((now * DRAW_HZ) / 1000);
+    if (last !== 0 && due === beat) return wake();
+    beat = due;
     // A tab that was away comes back with one long frame; the orb picks up
     // where it was instead of jumping ahead.
     const delta = last === 0 ? 0 : Math.min((now - last) / 1000, 0.1);
@@ -154,10 +167,11 @@ function draw(
 
     time += delta * 0.5;
     const [toInput, toOutput] = levels(agent(), time * 2);
-    input += (toInput - input) * 0.2;
-    output += (toOutput - output) * 0.2;
+    const level = eased(0.2, delta);
+    input += (toInput - input) * level;
+    output += (toOutput - output) * level;
     const toSpeed = 0.1 + (1 - (output - 1) ** 2) * 0.9;
-    speed += (toSpeed - speed) * 0.12;
+    speed += (toSpeed - speed) * eased(0.12, delta);
     animation += delta * speed;
 
     paint();
